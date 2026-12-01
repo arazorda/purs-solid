@@ -1,6 +1,6 @@
 {
   "name": "purs-solid",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "PureScript bindings for Solid 2.0",
   "type": "module",
@@ -59,8 +59,8 @@
     "@solidjs/meta": "^2.0.0",
     "@solidjs/router": "^2.0.0",
     "@solidjs/vite-plugin": "^3.0.0",
-    "@solidjs/web": "^2.0.0",
-    "solid-js": "^2.0.0",
+    "@solidjs/web": "^2.0.4",
+    "solid-js": "^2.0.4",
     "vite": "^8.3.8"
   },
   "peerDependenciesMeta": {

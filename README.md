@@ -4,7 +4,7 @@ PureScript bindings for [Solid 2.0](https://github.com/solidjs/solid): fine-grai
 
 The bindings use Solid's public APIs. Components create reactive state in `Setup`, and event handlers write it in `Effect`. The compiler checks props against each element and derives route parameter types from the path. See [design notes](docs/design.md).
 
-[Guide](https://purs-solid.vercel.app/docs/) · [API reference on Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid/0.1.0)
+[Guide](https://purs-solid.vercel.app/docs/) · [API reference on Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid/0.1.1)
 
 ## Example
 
@@ -66,9 +66,9 @@ main = mount (Component.element counter {})
 spago install purs-solid
 ```
 
-For a package set that predates the release, add `purs-solid: 0.1.0` under `workspace.extraPackages` in `spago.yaml`, then run the same command.
+For a package set that predates the release, add `purs-solid: 0.1.1` under `workspace.extraPackages` in `spago.yaml`, then run the same command.
 
-Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer.
+Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer, 2.0.4 or later.
 
 ```bash
 npm install solid-js@2 @solidjs/web@2
@@ -80,10 +80,10 @@ Install Router and Meta when using `Solid.Router` and `Solid.Meta`.
 npm install @solidjs/router@2 @solidjs/meta@2
 ```
 
-For compiled views or start mode, install the Git-hosted `purs-solid/vite` wrapper with the Vite and Solid plugin versions required by its `v0.1.0` tag.
+For compiled views or start mode, install Vite, Solid's Vite plugin and the Git-hosted `purs-solid/vite` wrapper.
 
 ```bash
-npm install --save-dev @solidjs/vite-plugin@3.0.0 vite@8.3.8 "git+https://github.com/arazorda/purs-solid.git#v0.1.0"
+npm install --save-dev @solidjs/vite-plugin@3 vite@8 "git+https://github.com/arazorda/purs-solid.git#v0.1.1"
 ```
 
 Commit `package-lock.json` and use `npm ci` for repeatable installs. Bundle development builds with the `development` export condition to get Solid's diagnostics.

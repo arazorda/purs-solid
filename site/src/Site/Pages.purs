@@ -18,7 +18,7 @@ repo :: String
 repo = "https://github.com/arazorda/purs-solid"
 
 pursuit :: String
-pursuit = "https://pursuit.purescript.org/packages/purescript-purs-solid/0.1.0"
+pursuit = "https://pursuit.purescript.org/packages/purescript-purs-solid/0.1.1"
 
 sample :: Snippets -> String -> JSX
 sample snippets name = H.pre { class: "code" } (H.code { innerHTML: snippets name } [])
@@ -152,13 +152,13 @@ guide snippets = case _ of
     { modules: []
     , content:
         [ plain "spago install purs-solid"
-        , H.p {} [ text "For a package set that predates the release, add ", c "purs-solid: 0.1.0", text " under ", c "workspace.extraPackages", text " in ", c "spago.yaml", text ", then run the same command." ]
-        , H.p {} "Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer."
+        , H.p {} [ text "For a package set that predates the release, add ", c "purs-solid: 0.1.1", text " under ", c "workspace.extraPackages", text " in ", c "spago.yaml", text ", then run the same command." ]
+        , H.p {} "Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer, 2.0.4 or later."
         , plain "npm install solid-js@2 @solidjs/web@2"
         , H.p {} [ text "Install Router and Meta when using ", c "Solid.Router", text " and ", c "Solid.Meta", text "." ]
         , plain "npm install @solidjs/router@2 @solidjs/meta@2"
-        , H.p {} [ text "For compiled views or start mode, install the Git-hosted ", c "purs-solid/vite", text " wrapper with the Vite and Solid plugin versions required by its ", c "v0.1.0", text " tag." ]
-        , plain ("npm install --save-dev @solidjs/vite-plugin@3.0.0 vite@8.3.8 \"git+" <> repo <> ".git#v0.1.0\"")
+        , H.p {} [ text "For compiled views or start mode, install Vite, Solid's Vite plugin and the Git-hosted ", c "purs-solid/vite", text " wrapper." ]
+        , plain ("npm install --save-dev @solidjs/vite-plugin@3 vite@8 \"git+" <> repo <> ".git#v0.1.1\"")
         , H.p {} [ text "Commit ", c "package-lock.json", text " and use ", c "npm ci", text " for repeatable installs." ]
         , H.p {} [ text "Bundle development builds with the ", c "development", text " export condition to get Solid's diagnostics." ]
         ]
