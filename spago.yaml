@@ -2,7 +2,7 @@ package:
   name: purs-solid
   description: PureScript bindings for Solid 2.0
   publish:
-    version: 0.1.0
+    version: 0.1.1
     license: ISC
     location:
       githubOwner: arazorda

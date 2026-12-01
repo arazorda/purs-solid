@@ -42,7 +42,7 @@ In Vite builds (unless `compileViews: false`), `vite/compile.mjs` rewrites eleme
 - `purs` rewrites a burst of output files per build. In dev the wrapper replaces Vite's per-file updates for compiled output with one reload once the burst settles: the server's modules first, then the browser. Otherwise a page can render on half-updated modules or hydrate against the other version.
 - With `renderToStringWithHead`, Solid delivers the title as a script that sets `document.title`.
 - The runtime renderer's browser path calls `template`, `insert`, `spread`, `assign`, `addEvent` and `claimElement` from `@solidjs/web`. Solid exports them for its compiled output and doesn't document them, so they are the bindings' most version-sensitive imports; `test:compiled` and `test:browser-smoke` cover them.
-- The npm manifest pins the toolchain this repository tests in `devDependencies`; Solid, Vite and the Solid Vite plugin are peer ranges. The Git-hosted `v0.1.0` wrapper declares exact Vite and Solid Vite plugin peer versions.
+- The npm manifest pins the toolchain this repository tests in `devDependencies`; Solid, Vite and the Solid Vite plugin are peer ranges.
 
 ## Not bound
 
