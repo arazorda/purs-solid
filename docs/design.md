@@ -21,7 +21,7 @@ In Vite builds (unless `compileViews: false`), `vite/compile.mjs` rewrites eleme
 3. **Async is part of the graph.** `createAsync :: Accessor (Aff a) -> Setup (Async a /\ Refresh a)` cancels superseded fibers. Render or derive from an `Async`, or await it with `resolve`. Supplying `loadingValue` gives an `Accessor`. Async projections are `AsyncStore`s, whose values read as `Async`. Optimistic writes run inside an `Action` or a router action's `onSubmit` hook.
 4. **Passing a prop isn't reading it.** Props are plain records; reactive fields are `Accessor a`.
 5. **JSX is a description.** Parents and control flow realize a view when they need it. Hydration expects the same tree on both sides. Use `clientOnly` for a view that requires the browser.
-6. **Stores are updated with typed paths and pure `Update` values**, applied to Solid's draft in the FFI. Non-structural values are frozen before entering a store (`StoreValue`), because Solid 2 proxies class instances and PureScript ADTs are class instances.
+6. **Stores are updated with typed paths and pure `Update` values**, applied to Solid's draft in the FFI. Non-structural values are marked raw (`markRaw`) before entering a store (`StoreValue`), because Solid 2 proxies class instances and PureScript ADTs are class instances.
 7. **Typed DOM.** Element props are records checked field by field against the element's `dom-indexed` row; every attribute accepts a value or an `Accessor`.
 8. **Data crossing server and client is `Serializable`** (primitives, `Nullable`, arrays, records) or goes through an explicit codec.
 
@@ -41,7 +41,8 @@ In Vite builds (unless `compileViews: false`), `vite/compile.mjs` rewrites eleme
 - Server-side `lazy` finds a module's client chunk (to preload it before hydration) through a `$$moduleUrl` export that Solid's JSX transform adds to JSX modules; the wrapper adds it to compiled modules for the server.
 - `purs` rewrites a burst of output files per build. In dev the wrapper replaces Vite's per-file updates for compiled output with one reload once the burst settles: the server's modules first, then the browser. Otherwise a page can render on half-updated modules or hydrate against the other version.
 - With `renderToStringWithHead`, Solid delivers the title as a script that sets `document.title`.
-- The npm manifest records the toolchain tested by this repository. The Git-hosted `v0.1.0` wrapper declares exact Vite and Solid Vite plugin peer versions.
+- The runtime renderer's browser path calls `template`, `insert`, `spread`, `assign`, `addEvent` and `claimElement` from `@solidjs/web`. Solid exports them for its compiled output and doesn't document them, so they are the bindings' most version-sensitive imports; `test:compiled` and `test:browser-smoke` cover them.
+- The npm manifest pins the toolchain this repository tests in `devDependencies`; Solid, Vite and the Solid Vite plugin are peer ranges. The Git-hosted `v0.1.0` wrapper declares exact Vite and Solid Vite plugin peer versions.
 
 ## Not bound
 

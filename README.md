@@ -165,15 +165,15 @@ npm run test:all
 
 ## Performance
 
-The keyed rows benchmark runs [the PureScript example](examples/src/Bench/Rows.purs) and [its Solid JSX counterpart](test/bench/reference/rows.jsx) on the same workload. These medians are from three runs per variant on an Apple M4 Pro with headless Chromium 145 and Solid 2.0.0.
+The keyed rows benchmark runs [the PureScript example](examples/src/Bench/Rows.purs) and [its Solid JSX counterpart](test/bench/reference/rows.jsx) on the same workload. These medians are from three runs per variant on an Apple M4 Pro with headless Chromium 159 and Solid 2.0.4.
 
 | Operation | Solid JSX | purs-solid (Vite plugin) | purs-solid, runtime path |
 |---|---|---|---|
-| create 1k rows | 12.45 ms | 12.60 ms | 17.50 ms |
-| replace 1k rows | 14.00 ms | 14.75 ms | 17.95 ms |
-| update every 10th row | 3.20 ms | 3.40 ms | 3.55 ms |
-| swap rows | 1.05 ms | 1.45 ms | 1.50 ms |
-| create 10k rows | 131.00 ms | 126.10 ms | 173.40 ms |
-| bundle (gzip) | 23.4 kB | 34.2 kB | 40.9 kB |
+| create 1k rows | 12.30 ms | 12.05 ms | 15.60 ms |
+| replace 1k rows | 14.05 ms | 12.95 ms | 16.20 ms |
+| update every 10th row | 3.35 ms | 3.15 ms | 3.30 ms |
+| swap rows | 1.15 ms | 1.40 ms | 1.20 ms |
+| create 10k rows | 130.40 ms | 120.30 ms | 152.40 ms |
+| bundle (gzip) | 23.4 kB | 34.3 kB | 41.1 kB |
 
 The Vite wrapper compiles eligible views into Solid templates. The runtime renderer clones templates as it creates views and took longer to create rows in this benchmark.
