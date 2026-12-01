@@ -22,7 +22,7 @@ foreign import data Store :: Type -> Type
 -- | projection): reading it gives `Async` values.
 foreign import data AsyncStore :: Type -> Type
 
--- | Freezes every atomic value inside an `a` so Solid stores it as-is. `null`
+-- | Marks every atomic value inside an `a` raw so Solid stores it as-is. `null`
 -- | means nothing to do.
 foreign import data Preparer :: Type -> Type
 

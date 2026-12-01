@@ -35,12 +35,13 @@ import Data.Maybe (Maybe)
 import Data.Nullable (Nullable, notNull, null, toNullable)
 import Data.Tuple.Nested ((/\), type (/\))
 import Effect (Effect)
-import Effect.Aff (Aff, Milliseconds, effectCanceler, killFiber, launchAff_, makeAff, runAff)
-import Effect.Exception (Error, error)
+import Effect.Aff (Aff, Milliseconds, effectCanceler, makeAff)
+import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1, EffectFn4, mkEffectFn1, runEffectFn1, runEffectFn4)
 import Prim.Row as Row
 import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
+import Solid.Internal.Aff (AffPromise, affPromise)
 import Solid.Internal.Equality (Equality)
 import Solid.Internal.Serializable (class Serializable)
 import Solid.Internal.Serializable (class Serializable) as Exports
@@ -112,7 +113,7 @@ createAsyncFromWith
   -> Async (Aff a)
   -> Setup (f a /\ Refresh a)
 createAsyncFromWith options compute = Setup do
-  parts <- runEffectFn4 createAsyncImpl start either options (toAccessor compute)
+  parts <- runEffectFn4 createAsyncImpl affPromise either options (toAccessor compute)
   pure (fromAccessor parts.value /\ parts.refresh)
 
 -- | `Accessor` when the options have a `loadingValue`, `Async` otherwise.
@@ -128,15 +129,10 @@ instance AsyncResultList RL.Nil Async
 else instance AsyncResultList (RL.Cons "loadingValue" a rest) Accessor
 else instance AsyncResultList rest f => AsyncResultList (RL.Cons label a rest) f
 
-start :: forall a. Aff a -> (a -> Effect Unit) -> (Error -> Effect Unit) -> Effect (Effect Unit)
-start aff onValue onError = do
-  fiber <- runAff (either onError onValue) aff
-  pure (launchAff_ (killFiber (error "purs-solid: superseded async value") fiber))
-
 foreign import createAsyncImpl
   :: forall options a
    . EffectFn4
-       (Aff a -> (a -> Effect Unit) -> (Error -> Effect Unit) -> Effect (Effect Unit))
+       AffPromise
        (forall r. (String -> r) -> (a -> r) -> Either String a -> r)
        { | options }
        (Accessor (Aff a))
