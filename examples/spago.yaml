@@ -1,18 +1,18 @@
 package:
   name: purs-solid-examples
+  build:
+    pedanticPackages: true
   dependencies:
     - aff
     - aff-promise
     - argonaut-codecs
     - arrays
-    - console
     - dom-indexed
     - effect
     - either
     - exceptions
     - fetch
     - foldable-traversable
-    - integers
     - js-uri
     - maybe
     - nullable
@@ -21,8 +21,7 @@ package:
     - prelude
     - purs-solid
     - refs
+    - transformers
     - tuples
     - web-dom
-    - web-events
-    - web-html
     - web-uievents

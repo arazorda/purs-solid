@@ -76,6 +76,10 @@ const rejected = [
 const moduleSource = (name, cases) =>
   `module ${name} where\n\n${imports}\n${cases.map(([type, expression], i) => `x${i} :: ${type}\nx${i} = ${expression}\n`).join("\n")}`;
 
+const bin = (name) => join(rootDir, "node_modules", ".bin", name);
+const sources = JSON.parse(execFileSync(bin("spago"), ["sources", "-p", "purs-solid", "--json"], { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
+  .filter((glob) => !glob.startsWith("test/"));
+
 const dir = mkdtempSync(join(tmpdir(), "purs-solid-types-"));
 try {
   cpSync(join(rootDir, "output"), join(dir, "output"), { recursive: true });
@@ -84,7 +88,7 @@ try {
 
   let output = "";
   try {
-    execFileSync(join(rootDir, "node_modules", ".bin", "purs"), ["compile", ".spago/p/*/src/**/*.purs", "src/**/*.purs", join(dir, "*.purs"), "-o", join(dir, "output")], {
+    execFileSync(bin("purs"), ["compile", ...sources, join(dir, "*.purs"), "-o", join(dir, "output")], {
       cwd: rootDir,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
