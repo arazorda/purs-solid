@@ -2,7 +2,6 @@ import {
   createMemo,
   isPending as solidIsPending,
   latest as solidLatest,
-  onCleanup,
   refresh as solidRefresh,
   resolve as solidResolve,
   until as solidUntil,
@@ -14,38 +13,17 @@ const onClient = { source: "client", encode: null, decode: null };
 
 // With a codec, the memo holds the encoded value (what Solid serializes) and a
 // second memo decodes it.
-export const createAsyncImpl = (start, either, options, compute) => {
+export const createAsyncImpl = (affPromise, either, options, compute) => {
   const { ssr = onClient, equals, ...rest } = options;
   const { encode, decode } = ssr;
   const sourceOptions = { ...rest, ssrSource: ssr.source };
   if ("loadingValue" in options && encode != null) sourceOptions.loadingValue = encode(options.loadingValue);
   if (encode == null && equals !== undefined) sourceOptions.equals = equals;
 
-  const source = createMemo(() => {
-    const aff = compute();
-
-    return new Promise((resolve, reject) => {
-      let done = false;
-      const cancel = start(aff)((result) => () => {
-        if (!done) {
-          done = true;
-          resolve(encode == null ? result : encode(result));
-        }
-      })((error) => () => {
-        if (!done) {
-          done = true;
-          reject(error);
-        }
-      })();
-
-      onCleanup(() => {
-        if (!done) {
-          done = true;
-          cancel();
-        }
-      });
-    });
-  }, sourceOptions);
+  const source = createMemo(
+    () => affPromise(compute(), (result) => (encode == null ? result : encode(result))),
+    sourceOptions
+  );
 
   if (decode == null) return { value: source, refresh: source };
 

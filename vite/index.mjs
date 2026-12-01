@@ -10,14 +10,13 @@ const compiledModule = /[\\/]output(-es)?[\\/]([^\\/]+)[\\/]index\.js$/;
 const compiledOutput = /[\\/]output(-es)?[\\/][^\\/]+[\\/][^\\/]+\.js$/;
 const entries = { app: "app", middleware: "middleware" };
 
-// The spago workspace's output directory: `output-es` when the workspace
-// builds with purs-backend-es.
+// The spago workspace's output directory: `output-es` when the workspace's
+// backend command is purs-backend-es.
 const findOutput = (from) => {
   for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
-    const config = path.join(dir, "spago.yaml");
-    if (existsSync(config) && /^workspace:/m.test(readFileSync(config, "utf8"))) {
-      return path.join(dir, /purs-backend-es/.test(readFileSync(config, "utf8")) ? "output-es" : "output");
-    }
+    const file = path.join(dir, "spago.yaml");
+    const config = existsSync(file) ? readFileSync(file, "utf8") : "";
+    if (/^workspace:/m.test(config)) return path.join(dir, /^\s+cmd:.*purs-backend-es/m.test(config) ? "output-es" : "output");
     if (dir === path.dirname(dir)) throw new Error(`purs-solid/vite: no spago workspace above ${from}`);
   }
 };

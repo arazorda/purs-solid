@@ -3,6 +3,7 @@
 // Each field is decoded from the element's props dictionary and keeps its
 // runtime meaning; an element whose props or children aren't literal stays a
 // runtime call.
+import { pathToFileURL } from "node:url";
 import { parse } from "@babel/parser";
 import generateModule from "@babel/generator";
 import * as t from "@babel/types";
@@ -437,12 +438,12 @@ export const pursViews = ({ generate: mode, hydratable = false } = {}) => {
     async transform(code, id, options) {
       if (!/[\\/]output(-es)?[\\/][^\\/]+[\\/]index\.js$/.test(id) || !/typedElement|Solid_DOM_(HTML|SVG)/.test(code)) return null;
       if (compile === undefined) {
-        const names = await import(new URL("../Solid.Internal.Names/index.js", `file://${id}`).href);
+        const names = await import(new URL("../Solid.Internal.Names/index.js", pathToFileURL(id)).href);
         compile = compileViews(names);
       }
       const server = mode ? mode === "ssr" : (this.environment?.config.consumer ?? (options?.ssr ? "server" : "client")) === "server";
       const modules = new Map();
-      for (const name of constantModules(code)) modules.set(name, await import(new URL(`../${name}/index.js`, `file://${id}`).href));
+      for (const name of constantModules(code)) modules.set(name, await import(new URL(`../${name}/index.js`, pathToFileURL(id)).href));
       const result = compile(code, { server, modules });
       if (result === undefined) return null;
       const { transformAsync } = await import("@solidjs/compiler");

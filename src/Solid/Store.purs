@@ -47,13 +47,12 @@ import Prelude
 import Data.Symbol (class IsSymbol, reflectSymbol)
 import Data.Tuple.Nested ((/\), type (/\))
 import Effect (Effect)
-import Data.Either (either)
-import Effect.Aff (Aff, killFiber, launchAff_, runAff)
-import Effect.Exception (Error, error)
+import Effect.Aff (Aff)
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, EffectFn4, runEffectFn1, runEffectFn2, runEffectFn3, runEffectFn4)
 import Solid.Async (Refresh)
 import Prim.Row as Row
 import Prim.TypeError (class Fail, Text)
+import Solid.Internal.Aff (AffPromise, affPromise)
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
 import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive)
 import Solid.Internal.Store (class StoreValue, AsyncStore, Preparer, Store, preparer)
@@ -235,18 +234,13 @@ createProjectionAsync
   -> s
   -> Setup (AsyncStore s /\ Refresh s)
 createProjectionAsync compute seed = Setup do
-  parts <- runEffectFn4 createProjectionAsyncImpl startAff (preparer :: Preparer s) compute seed
+  parts <- runEffectFn4 createProjectionAsyncImpl affPromise (preparer :: Preparer s) compute seed
   pure (parts.store /\ parts.refresh)
-
-startAff :: forall a. Aff a -> (a -> Effect Unit) -> (Error -> Effect Unit) -> Effect (Effect Unit)
-startAff aff onValue onError = do
-  fiber <- runAff (either onError onValue) aff
-  pure (launchAff_ (killFiber (error "purs-solid: superseded store update") fiber))
 
 foreign import createProjectionAsyncImpl
   :: forall s
    . EffectFn4
-       (forall a. Aff a -> (a -> Effect Unit) -> (Error -> Effect Unit) -> Effect (Effect Unit))
+       AffPromise
        (Preparer s)
        (Accessor (Aff (Update s)))
        s

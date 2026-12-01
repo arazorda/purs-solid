@@ -27,7 +27,7 @@ const configure = (options, root) => {
   }
 };
 
-const plain = workspace("workspace:\n  packageSet:\n    registry: 1.0.0\n", { output: "App" });
+const plain = workspace("package:\n  name: purs-backend-es-demo\nworkspace:\n  packageSet:\n    registry: 1.0.0\n", { output: "App" });
 expect(
   "start.app defaults to the module App",
   configure({ start: true, ssr: true }, plain),

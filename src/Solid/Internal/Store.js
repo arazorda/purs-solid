@@ -1,11 +1,11 @@
-import { isWrappable as solidIsWrappable } from "solid-js";
-
-// Freeze atomic values so Solid doesn't proxy PureScript ADTs.
+import { markRaw } from "solid-js";
 
 export const noPreparer = null;
 
+// Atomic values stay raw so Solid doesn't proxy PureScript ADTs. `markRaw`
+// reads a function as a class whose instances are raw.
 export const atomicPreparer = (value) => {
-  if (solidIsWrappable(value)) Object.freeze(value);
+  if (typeof value !== "function") markRaw(value);
 };
 
 export const noFields = [];

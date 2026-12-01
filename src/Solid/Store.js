@@ -1,7 +1,6 @@
 import {
   $PROXY,
   affects as solidAffects,
-  onCleanup,
   createOptimisticStore as solidCreateOptimisticStore,
   createProjection as solidCreateProjection,
   createStore as solidCreateStore,
@@ -119,7 +118,7 @@ export const pushImpl = (prepare) => (element) => (ref) => {
   ref.get().push(element);
 };
 
-// Predicates see draft proxies; atomic fields are frozen, so matching works.
+// Predicates see draft proxies; atomic fields are raw, so matching works.
 export const filter = (keep) => (ref) => {
   const array = ref.get();
   for (let i = array.length - 1; i >= 0; i -= 1) {
@@ -206,29 +205,14 @@ export const createDerivedStoreImpl = (prepare, compute, seed) => {
 };
 
 // The derive function resolves after the Aff's update is applied to the draft.
-export const createProjectionAsyncImpl = (start, prepare, compute, seed) => {
+export const createProjectionAsyncImpl = (affPromise, prepare, compute, seed) => {
   runPreparer(prepare, seed);
-  const store = solidCreateProjection((draft) => {
-    const aff = compute();
-    return new Promise((resolve, reject) => {
-      let done = false;
-      const cancel = start(aff)((change) => () => {
-        if (done) return;
-        done = true;
+  const store = solidCreateProjection(
+    (draft) =>
+      affPromise(compute(), (change) => {
         change(rootRef(draft));
-        resolve();
-      })((error) => () => {
-        if (done) return;
-        done = true;
-        reject(error);
-      })();
-      onCleanup(() => {
-        if (!done) {
-          done = true;
-          cancel();
-        }
-      });
-    });
-  }, seed);
+      }),
+    seed
+  );
   return { store: () => store, refresh: store };
 };

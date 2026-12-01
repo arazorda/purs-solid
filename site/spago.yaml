@@ -1,8 +1,9 @@
 package:
   name: purs-solid-site
+  build:
+    pedanticPackages: true
   dependencies:
     - aff
-    - aff-promise
     - arrays
     - console
     - dom-indexed

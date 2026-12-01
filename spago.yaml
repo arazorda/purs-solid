@@ -7,6 +7,8 @@ package:
     location:
       githubOwner: arazorda
       githubRepo: purs-solid
+  build:
+    pedanticPackages: true
   dependencies:
     - aff: ">=8.0.0 <9.0.0"
     - aff-promise: ">=4.0.0 <5.0.0"
@@ -42,6 +44,7 @@ package:
     - web-xhr: ">=5.0.1 <6.0.0"
   test:
     main: Test.Main
+    pedanticPackages: true
     dependencies:
       - partial
       - refs
@@ -51,5 +54,5 @@ package:
       - unsafe-reference
 workspace:
   packageSet:
-    registry: 73.0.0
+    registry: 85.3.0
   extraPackages: {}
