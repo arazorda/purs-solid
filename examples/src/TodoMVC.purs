@@ -84,7 +84,7 @@ todoApp = Component.component \_ -> do
         }
         label
 
-    renderTodo row _ = do
+    renderTodo row = do
       let
         todo = value row
         completed = value (focusKey @"completed" row)

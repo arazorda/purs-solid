@@ -6,11 +6,13 @@ module Bench.Rows
 import Prelude
 
 import DOM.HTML.Indexed.ButtonType (ButtonType(..))
+import Control.Monad.ST.Class (liftST)
 import Data.Array as Array
+import Data.Array.ST as STArray
+import Data.Foldable (for_)
 import Data.Maybe (fromMaybe)
-import Data.Traversable (for_, traverse)
 import Data.Tuple.Nested ((/\))
-import Effect (Effect)
+import Effect (Effect, forE)
 import Effect.Ref as Ref
 import Solid.Component as Component
 import Solid.Control as Control
@@ -88,16 +90,16 @@ pick seed words = do
   pure (fromMaybe "" (Array.index words index))
 
 buildRows :: Ref.Ref Int -> Ref.Ref Int -> Int -> Effect (Array RowItem)
-buildRows seed nextId count =
-  traverse (const buildRow) (Array.range 1 count)
-  where
-  buildRow = do
+buildRows seed nextId count = do
+  rows <- liftST STArray.new
+  forE 0 count \_ -> do
     id <- Ref.modify (_ + 1) nextId
     adjective <- pick seed adjectives
     colour <- pick seed colours
     noun <- pick seed nouns
     label /\ setLabel <- createSignal (adjective <> " " <> colour <> " " <> noun)
-    pure { id, label, setLabel }
+    void $ liftST $ STArray.push { id, label, setLabel } rows
+  liftST (STArray.unsafeFreeze rows)
 
 swapAt :: Int -> Int -> Array RowItem -> Array RowItem
 swapAt i j rows = fromMaybe rows do
@@ -111,7 +113,7 @@ app = Component.component \_ -> do
   nextId <- liftSetup (Ref.new 0)
   rows /\ setRows <- createSignal ([] :: Array RowItem)
   selected /\ setSelected <- createSignal 0
-  isSelected <- createSelector show selected
+  isSelected <- createSelector identity selected
 
   let
     replaceWith count = buildRows seed nextId count >>= set setRows
@@ -122,35 +124,45 @@ app = Component.component \_ -> do
 
     updateEveryTenth = do
       current <- get rows
-      for_ (Array.mapWithIndex (\i row -> { i, row }) current) \{ i, row } ->
-        when (i `mod` 10 == 0) do
+      forE 0 ((Array.length current + 9) / 10) \i ->
+        for_ (Array.index current (i * 10)) \row ->
           modify_ row.setLabel (_ <> " !!!")
 
     removeRow id = modify_ setRows (Array.filter (\row -> row.id /= id))
 
-    button id label action =
-      H.button { id, type: ButtonButton, onClick: \_ -> action } label
+    button id label action = H.div { class: "col-sm-6 smallpad" }
+      [ H.button { id, type: ButtonButton, class: "btn btn-primary btn-block", onClick: \_ -> action } label ]
 
-    renderRow :: RowItem -> Accessor Int -> Setup JSX
-    renderRow row _ = pure $ H.tr { class: { danger: isSelected row.id } }
-      [ H.td { class: "col-md-1" } (show row.id)
-      , H.td { class: "col-md-4" } [ H.a { onClick: \_ -> set setSelected row.id } row.label ]
+    renderRow :: RowItem -> Setup JSX
+    renderRow row = pure $ H.tr { class: { danger: isSelected row.id } }
+      [ H.td { class: "col-md-1", textContent: show row.id } []
+      , H.td { class: "col-md-4" } [ H.a { onClick: \_ -> set setSelected row.id, textContent: row.label } [] ]
       , H.td { class: "col-md-1" }
-          [ H.a { class: "remove", onClick: \_ -> removeRow row.id } "x" ]
+          [ H.a { onClick: \_ -> removeRow row.id }
+              [ H.span { class: "glyphicon glyphicon-remove", "aria-hidden": true } [] ]
+          ]
       , H.td { class: "col-md-6" } []
       ]
 
   pure $ H.div { class: "container" }
     [ H.div { class: "jumbotron" }
-        [ button "run" "Create 1,000 rows" (replaceWith 1000)
-        , button "runlots" "Create 10,000 rows" (replaceWith 10000)
-        , button "add" "Append 1,000 rows" (append 1000)
-        , button "update" "Update every 10th row" updateEveryTenth
-        , button "clear" "Clear" (set setRows [])
-        , button "swaprows" "Swap Rows" (modify_ setRows (swapAt 1 998))
+        [ H.div { class: "row" }
+            [ H.div { class: "col-md-6" } [ H.h1 {} "purs-solid" ]
+            , H.div { class: "col-md-6" }
+                [ H.div { class: "row" }
+                    [ button "run" "Create 1,000 rows" (replaceWith 1000)
+                    , button "runlots" "Create 10,000 rows" (replaceWith 10000)
+                    , button "add" "Append 1,000 rows" (append 1000)
+                    , button "update" "Update every 10th row" updateEveryTenth
+                    , button "clear" "Clear" (set setRows [])
+                    , button "swaprows" "Swap Rows" (modify_ setRows (swapAt 1 998))
+                    ]
+                ]
+            ]
         ]
-    , H.table { class: "table" }
+    , H.table { class: "table table-hover table-striped test-data" }
         [ H.tbody { id: "tbody" } [ Control.forEachByReference rows renderRow ] ]
+    , H.span { class: "preloadicon glyphicon glyphicon-remove", "aria-hidden": true } []
     ]
 
 main :: Effect Unit

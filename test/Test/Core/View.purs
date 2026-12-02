@@ -251,12 +251,19 @@ spec = describe "views" do
 
     solidIt "forEach keeps each item's DOM when the list reorders" do
       items <- signal [ "a", "b", "c" ]
-      mounted <- mount $ H.ul {} (Control.forEach items.get \item _ -> pure (H.li { id: item } item))
+      mounted <- mount $ H.ul {} (Control.forEach items.get \item -> pure (H.li { id: item } item))
       firstA <- expectElement "#a" mounted
       write items [ "c", "a" ]
       html mounted >>= shouldEqual """<ul><li id="c">c</li><li id="a">a</li></ul>"""
       laterA <- expectElement "#a" mounted
       unsafeRefEq firstA laterA `shouldEqual` true
+      liftEffect mounted.dispose
+
+    solidIt "forEachWithIndex updates a moved row's index" do
+      items <- signal [ "a", "b" ]
+      mounted <- mount $ H.ul {} (Control.forEachWithIndex items.get \item index -> pure (H.li { id: item } (show <$> index)))
+      write items [ "b", "a" ]
+      html mounted >>= shouldEqual """<ul><li id="b">0</li><li id="a">1</li></ul>"""
       liftEffect mounted.dispose
 
     solidIt "forEachUnkeyed and repeat" do
@@ -275,7 +282,7 @@ spec = describe "views" do
     solidIt "forEachBy updates a view in place when its key stays" do
       items <- signal [ { id: 1, label: "a" }, { id: 2, label: "b" } ]
       mounted <- mount $ H.ul {}
-        (Control.forEachByElse _.id items.get (\item _ -> pure (H.li { id: show <<< _.id <$> item } (_.label <$> item))) (text "empty"))
+        (Control.forEachByElse _.id items.get (\item -> pure (H.li { id: show <<< _.id <$> item } (_.label <$> item))) (text "empty"))
       first <- expectElement "[id='1']" mounted
       write items [ { id: 2, label: "b" }, { id: 1, label: "A" } ]
       html mounted >>= shouldEqual """<ul><li id="2">b</li><li id="1">A</li></ul>"""

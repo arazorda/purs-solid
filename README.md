@@ -162,18 +162,56 @@ npm run test:all
 | `npm run gen:dom` | regenerates `Solid.DOM.HTML`, `Solid.DOM.SVG` and `Solid.Internal.Names` |
 | `npm run format`, `npm run format:check` | purs-tidy over the library, tests, examples and site |
 | `npm run bench`, `npm run bench -- --compiled`, `npm run bench:reference` | the rows benchmark with the runtime renderer, compiled views, and plain Solid JSX |
+| `npm run bench:jfb -- <dir>` | js-framework-benchmark for purs-solid, vanilla JS and Solid (see [Performance](#performance)) |
 
 ## Performance
 
-The keyed rows benchmark runs [the PureScript example](examples/src/Bench/Rows.purs) and [its Solid JSX counterpart](test/bench/reference/rows.jsx) on the same workload. These medians are from three runs per variant on an Apple M4 Pro with headless Chromium 159 and Solid 2.0.4.
+### js-framework-benchmark
+
+[The keyed rows example](examples/src/Bench/Rows.purs), built with the Vite plugin, runs in [krausest/js-framework-benchmark](https://github.com/krausest/js-framework-benchmark) at revision `0f4e789`, the revision [Effect UI's benchmark](https://github.com/Effect-TS/ui/blob/main/packages/ui/benchmark/js-framework-benchmark/README.md) uses. The other entries are the harness's own: vanilla JS, Solid 1.9.3, and `solid-next` moved to Solid 2.0.4, the release purs-solid binds.
+
+Each cell is the median of two full runs (one in reverse order) with the harness defaults, on an Apple M4 Pro with headless Chromium 159. Script time is the JavaScript in each operation; total time runs from the click to the end of paint. `vs vanilla` is the geometric mean over the nine operations of each median divided by vanilla's.
+
+| Script time (ms) | vanilla | purs-solid | Solid 2.0.4 | Solid 1.9.3 |
+|---|---:|---:|---:|---:|
+| create 1,000 rows | 1.6 | 3.0 | 2.9 | 2.6 |
+| replace 1,000 rows | 3.3 | 5.5 | 5.0 | 4.9 |
+| update every 10th row | 0.6 | 2.7 | 2.1 | 1.2 |
+| select row | 0.3 | 1.0 | 1.1 | 0.9 |
+| swap rows | 0.1 | 1.0 | 0.9 | 1.0 |
+| remove row | 0.5 | 0.6 | 0.6 | 0.4 |
+| create 10,000 rows | 14.4 | 27.1 | 24.5 | 22.5 |
+| append 1,000 rows | 1.6 | 3.3 | 3.0 | 2.9 |
+| clear 1,000 rows | 6.4 | 8.6 | 9.6 | 9.1 |
+| **vs vanilla, script** | **1.00** | **2.41** | **2.27** | **1.96** |
+| **vs vanilla, total** | **1.00** | **1.09** | **1.12** | **1.10** |
+
+| Load and memory | vanilla | purs-solid | Solid 2.0.4 | Solid 1.9.3 |
+|---|---:|---:|---:|---:|
+| compressed size | 2.5 kB | 30.5 kB | 20.3 kB | 4.5 kB |
+| first paint | 44.9 ms | 127 ms | 87.5 ms | 48.4 ms |
+| memory after load | 0.5 MB | 0.8 MB | 0.7 MB | 0.6 MB |
+| memory with 1,000 rows | 1.9 MB | 3.1 MB | 2.8 MB | 2.7 MB |
+
+Effect UI publishes 4.12× vanilla script time for itself and 1.87× for Solid 1.9.3, measured on a different machine.
+
+```bash
+npm run bench:jfb -- ../js-framework-benchmark
+```
+
+The argument is where the harness is cloned. `FRAMEWORKS=vanillajs,purs-solid` runs only those entries, `EFFECT_UI=<path>` adds Effect UI built from a checkout of Effect-TS/ui, `REVERSE=1` runs the entries in reverse order, and further arguments go to the harness (`--count 3 --benchmark 01_ 07_`). [`summarize.mjs`](test/bench/js-framework-benchmark/summarize.mjs) pools result directories into these tables.
+
+### Rows benchmark
+
+`npm run bench` runs the same example and [its Solid JSX counterpart](test/bench/reference/rows.jsx) in headless Chromium, timing each operation from the click until Solid's updates have flushed. Medians of three runs per variant on the same machine:
 
 | Operation | Solid JSX | purs-solid (Vite plugin) | purs-solid, runtime path |
 |---|---|---|---|
-| create 1k rows | 12.30 ms | 12.05 ms | 15.60 ms |
-| replace 1k rows | 14.05 ms | 12.95 ms | 16.20 ms |
-| update every 10th row | 3.35 ms | 3.15 ms | 3.30 ms |
-| swap rows | 1.15 ms | 1.40 ms | 1.20 ms |
-| create 10k rows | 130.40 ms | 120.30 ms | 152.40 ms |
-| bundle (gzip) | 23.4 kB | 34.3 kB | 41.1 kB |
+| create 1k rows | 12.40 ms | 12.60 ms | 16.10 ms |
+| replace 1k rows | 13.45 ms | 13.15 ms | 17.40 ms |
+| update every 10th row | 2.55 ms | 2.65 ms | 2.80 ms |
+| swap rows | 0.80 ms | 0.85 ms | 0.80 ms |
+| create 10k rows | 133.20 ms | 135.70 ms | 176.90 ms |
+| bundle (gzip) | 23.6 kB | 34.1 kB | 41.0 kB |
 
 The Vite wrapper compiles eligible views into Solid templates. The runtime renderer clones templates as it creates views and took longer to create rows in this benchmark.

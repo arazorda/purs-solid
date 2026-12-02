@@ -14,12 +14,18 @@ module Solid.Control
   , showMaybeKeyedElse
   , forEach
   , forEachElse
+  , forEachWithIndex
+  , forEachWithIndexElse
   , forEachByReference
   , forEachByReferenceElse
+  , forEachByReferenceWithIndex
+  , forEachByReferenceWithIndexElse
   , forEachUnkeyed
   , forEachUnkeyedElse
   , forEachBy
   , forEachByElse
+  , forEachByWithIndex
+  , forEachByWithIndexElse
   , repeat
   , repeatElse
   , Case
@@ -65,7 +71,7 @@ import Solid.Internal.Identity (class StableIdentity)
 import Solid.Internal.Identity (class StableIdentity) as Exports
 import Solid.Internal.Setup (Setup, runSetup)
 import Prim.Row as Row
-import Solid.Internal.View (JSX, WhenValue, empty, erroredImpl, forImpl, hydrationImpl, keyedBy, keyedByIdentity, keyedByPosition, loadingImpl, matchImpl, matchMaybeImpl, noHydrationImpl, portalImpl, repeatImpl, revealImpl, showImpl, showMaybeImpl, switchImpl, whenValue)
+import Solid.Internal.View (JSX, WhenValue, empty, erroredImpl, forImpl, forWithIndexImpl, hydrationImpl, keyedBy, keyedByIdentity, keyedByPosition, loadingImpl, matchImpl, matchMaybeImpl, noHydrationImpl, portalImpl, repeatImpl, revealImpl, showImpl, showMaybeImpl, switchImpl, whenValue)
 import Solid.Internal.View as View
 import Solid.Internal.Tracked (class Tracked, Accessor, toAccessor)
 import Solid.Signal (sample)
@@ -97,34 +103,54 @@ showMaybeKeyedElse value render fallback = runFn4 showMaybeImpl true (toWhen val
 
 -- | Keyed by the items themselves: an item's view is created once and moved
 -- | with the item. For primitives and store cursors (`Store.items`).
-forEach :: forall f a. Tracked f => StableIdentity a => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX
+-- | The `WithIndex` variants also pass each row's current index, which costs
+-- | a signal per row and Solid's fast path for small moves.
+forEach :: forall f a. Tracked f => StableIdentity a => f (Array a) -> (a -> Setup JSX) -> JSX
 forEach = forEachByReference
 
-forEachElse :: forall f a. Tracked f => StableIdentity a => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX -> JSX
+forEachElse :: forall f a. Tracked f => StableIdentity a => f (Array a) -> (a -> Setup JSX) -> JSX -> JSX
 forEachElse = forEachByReferenceElse
+
+forEachWithIndex :: forall f a. Tracked f => StableIdentity a => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX
+forEachWithIndex = forEachByReferenceWithIndex
+
+forEachWithIndexElse :: forall f a. Tracked f => StableIdentity a => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX -> JSX
+forEachWithIndexElse = forEachByReferenceWithIndexElse
 
 -- | `forEach` for any values, keyed by reference (`===`). Rows survive only
 -- | while the list keeps the same values (moving or filtering them, not
 -- | rebuilding them).
-forEachByReference :: forall f a. Tracked f => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX
+forEachByReference :: forall f a. Tracked f => f (Array a) -> (a -> Setup JSX) -> JSX
 forEachByReference items render = forEachByReferenceElse items render empty
 
-forEachByReferenceElse :: forall f a. Tracked f => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX -> JSX
-forEachByReferenceElse items render fallback = runFn4 forImpl keyedByIdentity (toAccessor items) fallback (\item index -> runSetup (render item index))
+forEachByReferenceElse :: forall f a. Tracked f => f (Array a) -> (a -> Setup JSX) -> JSX -> JSX
+forEachByReferenceElse items render fallback = runFn4 forImpl keyedByIdentity (toAccessor items) fallback (runSetup <<< render)
+
+forEachByReferenceWithIndex :: forall f a. Tracked f => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX
+forEachByReferenceWithIndex items render = forEachByReferenceWithIndexElse items render empty
+
+forEachByReferenceWithIndexElse :: forall f a. Tracked f => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX -> JSX
+forEachByReferenceWithIndexElse items render fallback = runFn4 forWithIndexImpl keyedByIdentity (toAccessor items) fallback (\item index -> runSetup (render item index))
 
 -- | Keyed by position: the view at each index stays and its item accessor updates.
 forEachUnkeyed :: forall f a. Tracked f => f (Array a) -> (Accessor a -> Int -> Setup JSX) -> JSX
 forEachUnkeyed items render = forEachUnkeyedElse items render empty
 
 forEachUnkeyedElse :: forall f a. Tracked f => f (Array a) -> (Accessor a -> Int -> Setup JSX) -> JSX -> JSX
-forEachUnkeyedElse items render fallback = runFn4 forImpl keyedByPosition (toAccessor items) fallback (\item index -> runSetup (render item index))
+forEachUnkeyedElse items render fallback = runFn4 forWithIndexImpl keyedByPosition (toAccessor items) fallback (\item index -> runSetup (render item index))
 
 -- | Keyed by a derived key (e.g. `_.id`); the item accessor updates to the newest value.
-forEachBy :: forall f a k. Tracked f => (a -> k) -> f (Array a) -> (Accessor a -> Accessor Int -> Setup JSX) -> JSX
+forEachBy :: forall f a k. Tracked f => (a -> k) -> f (Array a) -> (Accessor a -> Setup JSX) -> JSX
 forEachBy key items render = forEachByElse key items render empty
 
-forEachByElse :: forall f a k. Tracked f => (a -> k) -> f (Array a) -> (Accessor a -> Accessor Int -> Setup JSX) -> JSX -> JSX
-forEachByElse key items render fallback = runFn4 forImpl (keyedBy key) (toAccessor items) fallback (\item index -> runSetup (render item index))
+forEachByElse :: forall f a k. Tracked f => (a -> k) -> f (Array a) -> (Accessor a -> Setup JSX) -> JSX -> JSX
+forEachByElse key items render fallback = runFn4 forImpl (keyedBy key) (toAccessor items) fallback (runSetup <<< render)
+
+forEachByWithIndex :: forall f a k. Tracked f => (a -> k) -> f (Array a) -> (Accessor a -> Accessor Int -> Setup JSX) -> JSX
+forEachByWithIndex key items render = forEachByWithIndexElse key items render empty
+
+forEachByWithIndexElse :: forall f a k. Tracked f => (a -> k) -> f (Array a) -> (Accessor a -> Accessor Int -> Setup JSX) -> JSX -> JSX
+forEachByWithIndexElse key items render fallback = runFn4 forWithIndexImpl (keyedBy key) (toAccessor items) fallback (\item index -> runSetup (render item index))
 
 -- | Renders the indices `0 .. count - 1`.
 repeat :: forall f. Tracked f => f Int -> (Int -> Setup JSX) -> JSX

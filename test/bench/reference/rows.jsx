@@ -25,9 +25,11 @@ const buildRows = (count) => {
 };
 
 const Button = (props) => (
-  <button id={props.id} type="button" onClick={props.onClick}>
-    {props.text}
-  </button>
+  <div class="col-sm-6 smallpad">
+    <button id={props.id} class="btn btn-primary btn-block" type="button" onClick={props.onClick}>
+      {props.text}
+    </button>
+  </div>
 );
 
 const App = () => {
@@ -59,25 +61,34 @@ const App = () => {
   return (
     <div class="container">
       <div class="jumbotron">
-        <Button id="run" text="Create 1,000 rows" onClick={() => setRows(buildRows(1000))} />
-        <Button id="runlots" text="Create 10,000 rows" onClick={() => setRows(buildRows(10000))} />
-        <Button id="add" text="Append 1,000 rows" onClick={() => setRows((current) => [...current, ...buildRows(1000)])} />
-        <Button id="update" text="Update every 10th row" onClick={updateEveryTenth} />
-        <Button id="clear" text="Clear" onClick={() => setRows([])} />
-        <Button id="swaprows" text="Swap Rows" onClick={swapRows} />
+        <div class="row">
+          <div class="col-md-6">
+            <h1>Solid</h1>
+          </div>
+          <div class="col-md-6">
+            <div class="row">
+              <Button id="run" text="Create 1,000 rows" onClick={() => setRows(buildRows(1000))} />
+              <Button id="runlots" text="Create 10,000 rows" onClick={() => setRows(buildRows(10000))} />
+              <Button id="add" text="Append 1,000 rows" onClick={() => setRows((current) => [...current, ...buildRows(1000)])} />
+              <Button id="update" text="Update every 10th row" onClick={updateEveryTenth} />
+              <Button id="clear" text="Clear" onClick={() => setRows([])} />
+              <Button id="swaprows" text="Swap Rows" onClick={swapRows} />
+            </div>
+          </div>
+        </div>
       </div>
-      <table class="table">
+      <table class="table table-hover table-striped test-data">
         <tbody id="tbody">
           <For each={rows()}>
             {(row) => (
               <tr class={{ danger: isSelected[row.id] === true }}>
-                <td class="col-md-1">{row.id}</td>
+                <td class="col-md-1" textContent={row.id} />
                 <td class="col-md-4">
-                  <a onClick={() => setSelected(row.id)}>{row.label()}</a>
+                  <a onClick={() => setSelected(row.id)} textContent={row.label()} />
                 </td>
                 <td class="col-md-1">
-                  <a class="remove" onClick={() => setRows((current) => current.filter((r) => r.id !== row.id))}>
-                    x
+                  <a onClick={() => setRows((current) => current.filter((r) => r.id !== row.id))}>
+                    <span class="glyphicon glyphicon-remove" aria-hidden="true" />
                   </a>
                 </td>
                 <td class="col-md-6" />
@@ -86,6 +97,7 @@ const App = () => {
           </For>
         </tbody>
       </table>
+      <span class="preloadicon glyphicon glyphicon-remove" aria-hidden="true" />
     </div>
   );
 };
