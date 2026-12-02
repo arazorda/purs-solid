@@ -201,7 +201,7 @@ spec = describe "Solid.Store" do
     log <- liftEffect (Ref.new [])
     setSelected <- liftEffect $ createRoot \_ -> do
       selected /\ setSelected <- createSignal 1
-      isSelected <- Store.createSelector show selected
+      isSelected <- Store.createSelector identity selected
       for_' [ 1, 2, 3 ] \id ->
         createEffect_ (isSelected id) \on -> logTo log (show id <> "=" <> show on)
       pure setSelected
@@ -262,7 +262,7 @@ spec = describe "Solid.Store" do
           (pure (delay (Milliseconds 5.0) $> Store.atKey @"people" (Store.set [ { name: "ada" }, { name: "lin" } ])))
           { people: [] :: Array { name :: String } }
         pure $ Control.loading (text "loading") $
-          H.ul {} [ Control.forEach (Store.items (Store.focusKey @"people" store)) \row _ -> pure (H.li {} (value (Store.focusKey @"name" row))) ]
+          H.ul {} [ Control.forEach (Store.items (Store.focusKey @"people" store)) \row -> pure (H.li {} (value (Store.focusKey @"name" row))) ]
     { mounted, first } <- mountFirstText (Component.element list {})
     first `shouldEqual` "loading"
     waitForHtml "<ul><li>ada</li><li>lin</li></ul>" mounted

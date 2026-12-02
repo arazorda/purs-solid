@@ -1,0 +1,15 @@
+{
+  "name": "js-framework-benchmark-purs-solid",
+  "version": "1.0.0",
+  "private": true,
+  "js-framework-benchmark": {
+    "frameworkVersion": "0.0.0",
+    "frameworkHomeURL": "https://github.com/arazorda/purs-solid",
+    "language": "PureScript",
+    "repoURL": "https://github.com/arazorda/purs-solid"
+  },
+  "scripts": {
+    "build-prod": "echo built by purs-solid's test/bench/js-framework-benchmark/run.mjs"
+  },
+  "license": "ISC"
+}

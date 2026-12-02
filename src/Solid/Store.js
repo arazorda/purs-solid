@@ -173,7 +173,10 @@ export const createSelectorImpl = (toKey, source) => {
     draft[next] = true;
     previous = next;
   }, {});
-  return (candidate) => () => selected[toKey(candidate)] === true;
+  return (candidate) => {
+    const key = toKey(candidate);
+    return () => selected[key] === true;
+  };
 };
 
 export const createOptimisticStoreImpl = (prepare, initial) => {

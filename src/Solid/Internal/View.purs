@@ -34,6 +34,7 @@ module Solid.Internal.View
   , keyedByPosition
   , keyedBy
   , forImpl
+  , forWithIndexImpl
   , repeatImpl
   , switchImpl
   , matchImpl
@@ -175,6 +176,9 @@ keyedBy :: forall a k. (a -> k) -> Keyed a (Accessor a) (Accessor Int)
 keyedBy = unsafeCoerce
 
 foreign import forImpl
+  :: forall a item index. Fn4 (Keyed a item index) (Accessor (Array a)) JSX (item -> Effect JSX) JSX
+
+foreign import forWithIndexImpl
   :: forall a item index. Fn4 (Keyed a item index) (Accessor (Array a)) JSX (item -> index -> Effect JSX) JSX
 
 foreign import repeatImpl :: Fn3 (Accessor Int) JSX (Int -> Effect JSX) JSX

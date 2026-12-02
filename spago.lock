@@ -136,6 +136,7 @@
             "prelude",
             "purs-solid",
             "refs",
+            "st",
             "transformers",
             "tuples",
             "web-dom",

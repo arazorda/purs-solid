@@ -74,7 +74,7 @@ feedPage feed = do
         , H.span {} (("page " <> _) <<< show <$> page)
         , H.a { href: (\p -> feedPath feed <> "?page=" <> show (p + 1)) <$> page } "more >"
         ]
-    , H.ul { class: "news-list" } [ Control.forEachBy _.id items \row _ -> pure (storyRow row) ]
+    , H.ul { class: "news-list" } [ Control.forEachBy _.id items \row -> pure (storyRow row) ]
     ]
 
 storyRow :: Accessor Story -> JSX

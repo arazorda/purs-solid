@@ -18,7 +18,7 @@ todoList todos error = H.section {}
   [ Control.whenElse (Array.null <$> todos)
       (H.p {} "Nothing to do")
       (H.h2 {} "Todos")
-  , H.ul {} $ Control.forEachBy _.id todos \todo _ ->
+  , H.ul {} $ Control.forEachBy _.id todos \todo ->
       pure (H.li {} (_.title <$> todo))
   , Control.showMaybe error \message -> pure (H.p { role: "alert" } message)
   ]

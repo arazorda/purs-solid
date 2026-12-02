@@ -35,6 +35,7 @@ module Solid.Store
   , createProjectionAsync
   , createDerivedStore
   , createSelector
+  , class SelectorKey
   , OptimisticStore
   , createOptimisticStore
   , createOptimisticProjection
@@ -264,11 +265,19 @@ foreign import createDerivedStoreImpl
    . EffectFn3 (Preparer s) (Accessor (Update s)) s { store :: Store s, setter :: StoreSetter s }
 
 -- | `isSelected x` is true when `source` equals `x` (compared by `toKey`). A
--- | selection change notifies only the two affected readers.
-createSelector :: forall f a. Tracked f => (a -> String) -> f a -> Setup (a -> Accessor Boolean)
+-- | selection change notifies only the two affected readers. Keys are `Int`s
+-- | or `String`s: `createSelector identity` for an `Int` id.
+createSelector :: forall f a key. Tracked f => SelectorKey key => (a -> key) -> f a -> Setup (a -> Accessor Boolean)
 createSelector toKey source = Setup (runEffectFn2 createSelectorImpl toKey (toAccessor source))
 
-foreign import createSelectorImpl :: forall a. EffectFn2 (a -> String) (Accessor a) (a -> Accessor Boolean)
+foreign import createSelectorImpl :: forall a key. EffectFn2 (a -> key) (Accessor a) (a -> Accessor Boolean)
+
+-- | Values a selector indexes by as they are.
+class SelectorKey :: Type -> Constraint
+class SelectorKey key
+
+instance SelectorKey Int
+instance SelectorKey String
 
 -- | Updated only from a `Solid.Action.Action`; its updates show immediately
 -- | and revert when the action settles.

@@ -23,6 +23,7 @@
     "test:all": "npm test && npm run test:browser-smoke && npm run test:hydration && npm run test:start && npm run test:dev && npm run test:vite && npm run test:types && npm run test:compiled && npm run test:apps:runtime",
     "bench": "spago build && node test/bench/run-bench.mjs",
     "bench:reference": "node test/bench/run-bench.mjs --reference",
+    "bench:jfb": "node test/bench/js-framework-benchmark/run.mjs",
     "gen:dom": "node scripts/gen-dom.mjs",
     "build:site": "spago build && node site/build.mjs",
     "format": "purs-tidy format-in-place \"src/**/*.purs\" \"test/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",

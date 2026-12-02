@@ -372,7 +372,8 @@ export const keyedByIdentity = true;
 
 export const keyedByPosition = false;
 
-export const forImpl = (keyed, each, fallback, render) => () =>
+// Solid creates an index signal per row only for children that take an index.
+const forComponent = (keyed, each, fallback, children) =>
   createComponent(For, {
     get each() {
       return each();
@@ -381,8 +382,14 @@ export const forImpl = (keyed, each, fallback, render) => () =>
     get fallback() {
       return realize(fallback);
     },
-    children: (item, index) => realize(render(item)(index)()),
+    children,
   });
+
+export const forImpl = (keyed, each, fallback, render) => () =>
+  forComponent(keyed, each, fallback, (item) => realize(render(item)()));
+
+export const forWithIndexImpl = (keyed, each, fallback, render) => () =>
+  forComponent(keyed, each, fallback, (item, index) => realize(render(item)(index)()));
 
 export const repeatImpl = (count, fallback, render) => () =>
   createComponent(Repeat, {

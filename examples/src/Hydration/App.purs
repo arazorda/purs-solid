@@ -50,7 +50,7 @@ root = Component.component \{ onFetch } -> do
         }
         [ text "clicked ", text (show <$> count), text " times" ]
     , H.ul { id: "items" }
-        (Control.forEach items \item _ -> pure (H.li {} item))
+        (Control.forEach items \item -> pure (H.li {} item))
     , H.button { id: "add", type: ButtonButton, onClick: \_ -> modify_ setItems (_ <> [ "gamma" ]) } "add"
     , H.button { id: "toggle", type: ButtonButton, onClick: \_ -> modify_ setDetail (maybe' (Just "shown")) } "toggle"
     , Control.showMaybeElse detail (\value -> pure (H.p { id: "detail" } value)) (H.p { id: "no-detail" } "hidden")

@@ -369,13 +369,24 @@ export const compileViews = ({ attributeName, eventName }) => {
     const { elements, flatten, rootName, lastArgument } = analyse(ast);
     if (elements.size === 0) return undefined;
 
+    // A text child is a pure `String` or `Accessor String`, bound to a constant
+    // before the element so Solid inserts a string once and tracks an accessor
+    // itself, without a thunk and an effect per text.
+    const texts = [];
+    const text = (node) => {
+      if (t.isStringLiteral(node)) return container(node);
+      const id = t.identifier(`$$text${texts.length}`);
+      texts.push(t.variableDeclarator(id, node));
+      return container(t.cloneNode(id));
+    };
+
     // `text(x)` (purs) / `textBindingImpl(x)` (purs-backend-es) in an array of children.
     const textChild = (node) => {
       if (!t.isCallExpression(node)) return undefined;
       const chain = flatten(node);
       const name = rootName(chain);
       const isText = name === "textBindingImpl" || (name === "text" && /JSX$/.test(moduleOf(chain.root) ?? ""));
-      return isText ? container(lastArgument(chain)) : undefined;
+      return isText ? text(lastArgument(chain)) : undefined;
     };
 
     const convert = (node, parentSvg) => {
@@ -402,7 +413,7 @@ export const compileViews = ({ attributeName, eventName }) => {
       if (info.kind === "array") {
         if (!t.isArrayExpression(children)) return undefined;
         for (const item of children.elements) content.push(childOf(item));
-      } else if (info.kind === "text") content.push(container(children));
+      } else if (info.kind === "text") content.push(text(children));
       else if (info.kind === "jsx") content.push(childOf(children));
       const name = t.jsxIdentifier(info.tag);
       const empty = info.kind === "void";
@@ -416,7 +427,9 @@ export const compileViews = ({ attributeName, eventName }) => {
       const jsx = convert(node, false);
       if (jsx !== undefined) {
         rewritten += 1;
-        return t.arrowFunctionExpression([], visit(jsx));
+        const bound = texts.splice(0).map((declarator) => t.variableDeclarator(declarator.id, visit(declarator.init)));
+        const body = visit(jsx);
+        return t.arrowFunctionExpression([], bound.length === 0 ? body : t.blockStatement([t.variableDeclaration("const", bound), t.returnStatement(body)]));
       }
       for (const key of t.VISITOR_KEYS[node.type] ?? []) node[key] = visit(node[key]);
       return node;

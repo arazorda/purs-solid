@@ -23,7 +23,7 @@ todos = Component.component \_ -> do
     rows = Store.items (Store.focusKey @"todos" state)
   pure $ H.div {}
     [ H.button { onClick: \_ -> add "Write docs" } "Add"
-    , H.ul {} $ Control.forEach rows \row _ -> pure $
+    , H.ul {} $ Control.forEach rows \row -> pure $
         H.li
           { onClick: \_ -> Store.snapshot (Store.focusKey @"id" row) >>= toggle }
           (Store.value (Store.focusKey @"title" row))

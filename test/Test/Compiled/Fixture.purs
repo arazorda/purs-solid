@@ -67,7 +67,7 @@ fixture = Component.component \_ -> do
     , S.svg { viewBox: "0 0 10 10", width: "10" } (S.circle { cx: "5", cy: "5", r: "4", fill: label } [])
     , H.br {}
     , element "x-widget" { "label-text": "hi", count: 2 } [ text "custom" ]
-    , H.ul {} (Control.forEach items \item _ -> pure (H.li { "data-item": item } item))
+    , H.ul {} (Control.forEach items \item -> pure (H.li { "data-item": item } item))
     , H.p {} [ text "a", H.b {} "b", text label, H.i {} [], text "c" ]
     , H.p {} (H.span {} "single child")
     , Control.when odd (H.em {} "odd")
