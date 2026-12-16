@@ -20,8 +20,9 @@ import Effect.Class (liftEffect)
 import Effect.Exception (throw)
 import Effect.Ref as Ref
 import Partial.Unsafe (unsafeCrashWith)
+import Prim.Row as Row
 import Solid.JSX (JSX)
-import Solid.KeyedArray (KeyedArray, class StableIdentity, keyedBy)
+import Solid.KeyedArray (KeyedArray, class StableIdentity, fromArray)
 import Solid.Reactivity (flush)
 import Solid.Testing (Mounted, click, html, inputText, mount, mountUsing, query, settle) as Exports
 import Solid.Testing (Mounted, collectDiagnostics, html, ignoreDiagnostic, mountUsing, settle)
@@ -31,8 +32,8 @@ import Test.Spec.Assertions (shouldEqual)
 import Web.DOM.Element as Element
 import Web.DOM.Node (textContent)
 
-keyed :: forall a k. StableIdentity k => (a -> k) -> Array a -> KeyedArray k a
-keyed project = either (\_ -> unsafeCrashWith "unexpected duplicate in fixture") identity <<< keyedBy project
+keyed :: forall rest k. Row.Lacks "id" rest => StableIdentity k => Array (Record (id :: k | rest)) -> KeyedArray "id" k (Record (id :: k | rest))
+keyed xs = either (\_ -> unsafeCrashWith "unexpected duplicate in fixture") identity (fromArray @"id" xs)
 
 -- | A spec that fails on any Solid diagnostic above `info`.
 solidIt :: String -> Aff Unit -> Spec Unit

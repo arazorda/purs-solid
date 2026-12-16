@@ -18,6 +18,7 @@ import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX)
+import Solid.KeyedArray (Reference, reference, deref)
 import Solid.Setup (Setup, newRef)
 import Solid.Signal (Accessor, Setter, createSignal, getCommitted, modify_, set)
 import Solid.Store (createSelector)
@@ -89,7 +90,7 @@ pick seed words = do
   index <- nextIndex seed (Array.length words)
   pure (fromMaybe "" (Array.index words index))
 
-buildRows :: Ref.Ref Int -> Ref.Ref Int -> Int -> Effect (Array RowItem)
+buildRows :: Ref.Ref Int -> Ref.Ref Int -> Int -> Effect (Array (Reference RowItem))
 buildRows seed nextId count = do
   rows <- liftST STArray.new
   forE 0 count \_ -> do
@@ -98,10 +99,11 @@ buildRows seed nextId count = do
     colour <- pick seed colours
     noun <- pick seed nouns
     label /\ setLabel <- createSignal (adjective <> " " <> colour <> " " <> noun)
-    void $ liftST $ STArray.push { id, label, setLabel } rows
+    ref <- reference { id, label, setLabel }
+    void $ liftST $ STArray.push ref rows
   liftST (STArray.unsafeFreeze rows)
 
-swapAt :: Int -> Int -> Array RowItem -> Array RowItem
+swapAt :: Int -> Int -> Array (Reference RowItem) -> Array (Reference RowItem)
 swapAt i j rows = fromMaybe rows do
   a <- Array.index rows i
   b <- Array.index rows j
@@ -111,7 +113,7 @@ app :: Component.Component {}
 app = Component.component \_ -> do
   seed <- newRef 42
   nextId <- newRef 0
-  rows /\ setRows <- createSignal ([] :: Array RowItem)
+  rows /\ setRows <- createSignal ([] :: Array (Reference RowItem))
   selected /\ setSelected <- createSignal 0
   isSelected <- createSelector identity selected
 
@@ -126,9 +128,9 @@ app = Component.component \_ -> do
       current <- getCommitted rows
       forE 0 ((Array.length current + 9) / 10) \i ->
         for_ (Array.index current (i * 10)) \row ->
-          modify_ row.setLabel (_ <> " !!!")
+          modify_ (deref row).setLabel (_ <> " !!!")
 
-    removeRow id = modify_ setRows (Array.filter (\row -> row.id /= id))
+    removeRow id = modify_ setRows (Array.filter (\row -> (deref row).id /= id))
 
     button id label action = H.div { class: "col-sm-6 smallpad" }
       [ H.button { id, type: ButtonButton, class: "btn btn-primary btn-block", onClick: \_ -> action } label ]

@@ -13,7 +13,7 @@ import Solid.Signal (Accessor)
 type Todo = { id :: Int, title :: String }
 
 -- region control
-todoList :: Accessor (Keyed.KeyedArray Int Todo) -> Accessor (Maybe String) -> JSX
+todoList :: Accessor (Keyed.KeyedArray "id" Int Todo) -> Accessor (Maybe String) -> JSX
 todoList todos error = H.section {}
   [ Control.whenElse (Keyed.null <$> todos)
       (H.p {} "Nothing to do")

@@ -157,7 +157,7 @@ spec = describe "Solid.Store" do
         pure { rows, setState }
       flush
       withFlush $ Store.update parts.setState $ Store.at (key @"todos") $
-        Store.reconcileBy (keyed _.id [ todo 3 "c", { id: 1, title: "a2", done: true } ])
+        Store.reconcileBy (keyed [ todo 3 "c", { id: 1, title: "a2", done: true } ])
       traverseGet =<< getCommitted parts.rows
     result `shouldEqual` [ "c", "a2" ]
     liftEffect (Ref.read calls) >>= shouldEqual 3

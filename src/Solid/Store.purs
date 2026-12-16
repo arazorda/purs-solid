@@ -28,7 +28,6 @@ module Solid.Store
   , atIndex
   , each
   , eachWhere
-  , reconcile
   , reconcileBy
   , reconcileByPosition
   , createProjection
@@ -56,7 +55,7 @@ import Solid.Internal.Aff (AffPromise, affPromise)
 import Solid.Internal.Identity (KeyedArray(..), Entry)
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
 import Solid.Internal.Optimistic (class MonadOptimistic) as Exports
-import Solid.Internal.Scope (Load)
+import Solid.Internal.Scope (class CanWrite, write, Load)
 import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive)
 import Solid.Internal.Store (class StoreValue, AsyncStore, Preparer, Store, preparer)
 import Solid.Internal.Store (Store, AsyncStore, class StoreValue, class StoreFields) as Exports
@@ -157,8 +156,8 @@ instance Monoid (Update a) where
   mempty = emptyUpdate
 
 -- | Applies an update. Readers see it after the next flush.
-update :: forall s. StoreSetter s -> Update s -> Effect Unit
-update setter change = runEffectFn2 updateImpl setter change
+update :: forall m s. CanWrite m => StoreSetter s -> Update s -> m Unit
+update setter change = write (runEffectFn2 updateImpl setter change)
 
 foreign import updateImpl :: forall s. EffectFn2 (StoreSetter s) (Update s) Unit
 
@@ -193,20 +192,14 @@ foreign import each :: forall a. Update a -> Update (Array a)
 
 foreign import eachWhere :: forall a. (a -> Boolean) -> Update a -> Update (Array a)
 
--- | Replaces the value with `next`, keeping everything that didn't change
--- | (and its readers). Array elements are matched by their `id` field.
-reconcile :: forall a. StoreValue a => a -> Update a
-reconcile next = reconcileImpl (preparer :: Preparer a) next
-
 -- | Match the existing store against validated incoming rows.
-reconcileBy :: forall a k. StoreValue a => KeyedArray k a -> Update (Array a)
+reconcileBy :: forall field a k. StoreValue a => KeyedArray field k a -> Update (Array a)
 reconcileBy (KeyedArray project rows) = reconcileByImpl (preparer :: Preparer (Array a)) project rows
 
 -- | `reconcile` for an array, matching elements by position.
 reconcileByPosition :: forall a. StoreValue a => Array a -> Update (Array a)
 reconcileByPosition next = reconcileByPositionImpl (preparer :: Preparer (Array a)) next
 
-foreign import reconcileImpl :: forall a. Preparer a -> a -> Update a
 foreign import reconcileByPositionImpl :: forall a. Preparer (Array a) -> Array a -> Update (Array a)
 foreign import reconcileByImpl :: forall a k. Preparer (Array a) -> (a -> k) -> Array (Entry k a) -> Update (Array a)
 

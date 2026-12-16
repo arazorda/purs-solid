@@ -55,7 +55,7 @@ spec = describe "Solid.Utility" do
     labels <- liftEffect do
       parts <- createRoot \_ -> do
         items /\ setItems <- createSignal [ { id: 1, label: "one" } ]
-        mapped <- mapArrayBy (keyed _.id <$> items) \item _ -> do
+        mapped <- mapArrayBy (keyed <$> items) \item _ -> do
           liftSetup (Ref.modify_ (_ + 1) calls)
           pure (_.label <$> item)
         pure { mapped, setItems }
@@ -88,10 +88,13 @@ spec = describe "Solid.Utility" do
     result `shouldEqual` { before: [ "10", "11", "12" ], after: [ "20", "21", "22" ] }
 
   solidIt "validation reports the first duplicate and filtering keeps cached keys" do
-    (Keyed.keys <$> Keyed.keyedBy identity [ 1, 2, 2, 1 ]) `shouldEqual` Left (Keyed.DuplicateKey 2)
-    let rows = Keyed.filter (_ > 1) (keyed show [ 1, 2, 3 ])
-    Keyed.keys rows `shouldEqual` [ "2", "3" ]
-    Keyed.toArray rows `shouldEqual` [ 2, 3 ]
+    (Keyed.keys <$> Keyed.fromArray @"id" [ { id: 1 }, { id: 2 }, { id: 2 }, { id: 1 } ]) `shouldEqual` Left (Keyed.DuplicateKey 2)
+    let rows = keyed [ { id: 1, n: 0 }, { id: 2, n: 3 } ]
+    (Keyed.keys <$> Keyed.insert { id: 1, n: 42 } rows) `shouldEqual` Left (Keyed.DuplicateKey 1)
+    let changed = Keyed.sortBy (comparing _.n) (Keyed.update 1 { n: 5 } rows)
+    Keyed.keys changed `shouldEqual` [ 2, 1 ]
+    Keyed.toArray (Keyed.remove 2 changed) `shouldEqual` [ { id: 1, n: 5 } ]
+    Keyed.keys (Keyed.filter (\r -> r.n < 4) changed) `shouldEqual` [ 2 ]
 
   where
   traverseGet = traverse getCommitted

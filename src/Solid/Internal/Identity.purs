@@ -1,6 +1,7 @@
 -- | Internal: not part of the public API.
 module Solid.Internal.Identity
   ( class StableIdentity
+  , Reference(..)
   , KeyedArray(..)
   , Entry
   , entries
@@ -27,7 +28,7 @@ else instance
     ( Above (Text "Rows keyed by identity (===) are rebuilt whenever a ")
         ( Above (Quote (Record a))
             ( Text
-                " is rebuilt. Key by a field (keyedBy _.id), render Store.items, or use forEachByReference when the list keeps the same values."
+                " is rebuilt. Key by a field (fromArray @\"id\"), render Store.items, or use forEachByReference when the list keeps the same values."
             )
         )
     ) =>
@@ -38,9 +39,13 @@ else instance (Newtype a b, StableIdentity b) => StableIdentity a
 -- the projection for existing rows in the destination store.
 type Entry k a = { key :: k, value :: a }
 
-data KeyedArray k a = KeyedArray (a -> k) (Array (Entry k a))
+data Reference a = Reference a
 
-type role KeyedArray nominal nominal
+type role Reference nominal
 
-entries :: forall k a. KeyedArray k a -> Array (Entry k a)
+data KeyedArray (field :: Symbol) k a = KeyedArray (a -> k) (Array (Entry k a))
+
+type role KeyedArray nominal nominal nominal
+
+entries :: forall field k a. KeyedArray field k a -> Array (Entry k a)
 entries (KeyedArray _ rows) = rows

@@ -157,8 +157,6 @@ const reconcileWith = (prepare, next, key) => (ref) => {
   else ref.set(next);
 };
 
-export const reconcileImpl = (prepare) => (next) => reconcileWith(prepare, next, undefined);
-
 export const reconcileByPositionImpl = (prepare) => (next) => reconcileWith(prepare, next, null);
 
 export const reconcileByImpl = (prepare) => (project) => (rows) => {

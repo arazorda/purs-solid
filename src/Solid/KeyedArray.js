@@ -9,3 +9,7 @@ export const validate = (duplicate, success, project, values) => {
   }
   return success(rows);
 };
+
+// SameValueZero, matching Set in validate (including NaN).
+export const same = (a) => (b) => a === b || (a !== a && b !== b);
+export const applyPatch = (patch) => (value) => ({ ...value, ...patch });

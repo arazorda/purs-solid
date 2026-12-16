@@ -322,7 +322,7 @@ spec = describe "views" do
     solidIt "forEachBy updates a view in place when its key stays" do
       items <- signal [ { id: 1, label: "a" }, { id: 2, label: "b" } ]
       mounted <- mount $ H.ul {}
-        (Control.forEachByElse (keyed _.id <$> items.get) (\item -> pure (H.li { id: show <<< _.id <$> item } (_.label <$> item))) (text "empty"))
+        (Control.forEachByElse (keyed <$> items.get) (\item -> pure (H.li { id: show <<< _.id <$> item } (_.label <$> item))) (text "empty"))
       first <- expectElement "[id='1']" mounted
       write items [ { id: 2, label: "b" }, { id: 1, label: "A" } ]
       html mounted >>= shouldEqual """<ul><li id="2">b</li><li id="1">A</li></ul>"""

@@ -38,7 +38,7 @@ spec = describe "Solid.Async" do
       row = Codec.record { id: Codec.int, active: Codec.boolean }
       rows = Codec.array row
       values = [ { id: 1, active: true }, { id: 2, active: false } ]
-      checked = Codec.decodeKeyedArray _.id row
+      checked = Codec.decodeKeyedArray @"id" row
       malformed = Codec.array (Codec.record { id: Codec.int, active: Codec.string })
     shouldEqual (Codec.decode rows (Codec.encode rows values)) (Right values)
     shouldEqual (Keyed.keys <$> checked (Codec.encode rows values)) (Right [ 1, 2 ])

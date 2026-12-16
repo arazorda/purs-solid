@@ -81,7 +81,7 @@ feedPage feed = do
         ]
     , H.ul { class: "news-list" }
         [ Control.await (H.li {} "Loading…") items \rows ->
-            Control.showMaybeElse ((hush <<< Keyed.keyedBy _.id) <$> rows)
+            Control.showMaybeElse ((hush <<< Keyed.fromArray @"id") <$> rows)
               (\valid -> pure (Control.forEachBy valid (pure <<< storyRow)))
               (H.li { role: "alert" } "Duplicate story IDs")
         ]

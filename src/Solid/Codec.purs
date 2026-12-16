@@ -40,7 +40,7 @@ import Prim.RowList as RL
 import Record as Record
 import Solid.Internal.Codec (Codec(..))
 import Solid.Internal.Codec (Codec) as Exports
-import Solid.KeyedArray (class StableIdentity, KeyedArray, keyedBy)
+import Solid.KeyedArray (class StableIdentity, KeyedArray, fromArray)
 import Type.Proxy (Proxy(..))
 
 encode :: forall a. Codec a -> a -> Json
@@ -89,9 +89,9 @@ wrapped codec = Codec { encode: encode codec <<< unwrap, decode: map wrap <<< de
 
 -- | Project after decoding. The projection is not recoverable from JSON,
 -- | so this is a one-way validation step rather than a Codec (KeyedArray k a).
-decodeKeyedArray :: forall k a. StableIdentity k => (a -> k) -> Codec a -> Json -> Either String (KeyedArray k a)
-decodeKeyedArray project item json =
-  decode (array item) json >>= lmap (const "duplicate key") <<< keyedBy project
+decodeKeyedArray :: forall @field k row rest. IsSymbol field => Row.Cons field k rest row => Row.Lacks field rest => StableIdentity k => Codec (Record row) -> Json -> Either String (KeyedArray field k (Record row))
+decodeKeyedArray item json =
+  decode (array item) json >>= lmap (const "duplicate key") <<< fromArray @field
 
 record :: forall schema list row. RL.RowToList schema list => Fields list schema row => Record schema -> Codec (Record row)
 record schema = Codec
