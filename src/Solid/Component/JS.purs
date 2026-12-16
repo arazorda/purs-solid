@@ -8,23 +8,27 @@
 -- | foreign import datePicker
 -- |   :: JsComponent
 -- |        ( value :: Accessor String
--- |        , onChange :: String -> Effect Unit
+-- |        , onChange :: Callback String
 -- |        , placeholder :: Maybe String
 -- |        , children :: JSX
 -- |        )
 -- |
--- | picker = jsElement datePicker { value: date, onChange: set setDate, children: text "Pick" }
+-- | picker = jsElement datePicker { value: date, onChange: callback Codec.string (Event.handler handleDate), children: text "Pick" }
 -- | ```
 -- |
 -- | Fields are converted (top level only):
 -- | - `Accessor a`, `JSX`, `Array JSX`: getters, read reactively
--- | - `a -> Effect b`: one-argument callback; `a -> JSX`: render callback
+-- | - Callback and Renderer decode incoming JavaScript values.
 -- | - `Maybe a`: value or `undefined` (the component's default applies)
 -- | Only a Maybe prop can be left out, as if it were `Nothing`.
 -- | - anything else as is (use `EffectFn2`.. for more arguments, `Nullable` for `null`)
 module Solid.Component.JS
   ( JsComponent
   , jsElement
+  , Callback
+  , callback
+  , Renderer
+  , renderer
   , class OptionalFields
   , JsValue
   , class ToJsValue
@@ -37,16 +41,19 @@ module Solid.Component.JS
 
 import Prelude
 
+import Data.Argonaut.Core (Json)
+import Data.Either (Either)
 import Data.Function.Uncurried (runFn2)
 import Data.Maybe (Maybe, maybe)
 import Data.Symbol (class IsSymbol, reflectSymbol)
-import Effect (Effect)
 import Effect.Uncurried (mkEffectFn1)
 import Prim.Row as Row
 import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
 import Prim.TypeError (class Fail, Text)
 import Record.Unsafe (unsafeGet)
+import Solid.Codec (Codec, decode)
+import Solid.Internal.Scope (Dispatch(..))
 import Solid.Internal.Tracked (Accessor, Async)
 import Solid.Internal.View (JSX, JsPropEntry, fragment, jsPropsComponentElement, realize)
 import Type.Proxy (Proxy(..))
@@ -76,6 +83,20 @@ foreign import data JsValue :: Type
 
 foreign import undefinedValue :: JsValue
 
+newtype Callback (a :: Type) = Callback (Json -> Dispatch)
+
+type role Callback nominal
+
+callback :: forall a. Codec a -> (Either String a -> Dispatch) -> Callback a
+callback codec respond = Callback (respond <<< decode codec)
+
+newtype Renderer (a :: Type) = Renderer (Json -> JSX)
+
+type role Renderer nominal
+
+renderer :: forall a. Codec a -> (Either String a -> JSX) -> Renderer a
+renderer codec render = Renderer (render <<< decode codec)
+
 class ToJsValue a where
   toJsValue :: a -> JsValue
 
@@ -83,10 +104,12 @@ instance ToJsValue a => ToJsValue (Maybe a) where
   toJsValue = maybe undefinedValue toJsValue
 else instance Fail (Text "JSX can only be passed as a prop of its own (a field of type JSX, Array JSX or Accessor JSX).") => ToJsValue JSX where
   toJsValue = unsafeCoerce
-else instance ToJsValue (a -> JSX) where
-  toJsValue render = unsafeCoerce \a -> realize (render a)
-else instance ToJsValue (a -> Effect b) where
-  toJsValue callback = unsafeCoerce (mkEffectFn1 callback)
+else instance ToJsValue (Renderer a) where
+  toJsValue (Renderer render) = unsafeCoerce \a -> realize (render a)
+else instance ToJsValue (Callback a) where
+  toJsValue (Callback respond) = unsafeCoerce (mkEffectFn1 \a -> case respond a of Dispatch run -> run)
+else instance Fail (Text "Use callback or renderer with an input codec for JavaScript functions.") => ToJsValue (a -> b) where
+  toJsValue = unsafeCoerce
 else instance ToJsValue a where
   toJsValue = unsafeCoerce
 

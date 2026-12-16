@@ -3,6 +3,7 @@
 module Solid.Web.SSR
   ( RenderOptions
   , StreamOptions
+  , renderServer
   , renderToString
   , renderChild
   , renderToStringWith
@@ -27,7 +28,7 @@ import Effect.Uncurried (EffectFn1, EffectFn3, runEffectFn1, runEffectFn3)
 import Prim.Row as Row
 import Solid.DOM (Html, html)
 import Solid.Internal.Html (TrustedHtml(..))
-import Solid.Internal.View (JSX, Realized, realize)
+import Solid.Internal.View (JSX, Realized, realize, View, Server, runView)
 import Solid.Scope (Sink)
 import Web.Fetch.AbortController (AbortSignal)
 import Web.Streams.ReadableStream (ReadableStream)
@@ -138,3 +139,6 @@ foreign import renderToReadableStreamImpl
   :: forall options. EffectFn3 (JSX -> Realized) { | options } JSX (ReadableStream Uint8Array)
 
 foreign import hydrationScriptImpl :: forall options. EffectFn1 { | options } String
+
+renderServer :: View Server -> Effect (Either Error String)
+renderServer = renderToString <<< runView

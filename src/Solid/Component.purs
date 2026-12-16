@@ -2,6 +2,10 @@
 -- | record: pass `Accessor`s for values that change.
 module Solid.Component
   ( Component
+  , ComponentFor
+  , module Environments
+  , browserComponent
+  , serverComponent
   , component
   , element
   , children
@@ -19,15 +23,23 @@ import Effect (Effect)
 import Effect.Uncurried (runEffectFn1)
 import Prim.Row as Row
 import Solid.Internal.Setup (Setup(..), runSetup)
-import Solid.Internal.View (ComponentRep, JSX, childrenArrayImpl, childrenImpl, clientOnlyImpl, componentElement, componentRep, lazyImpl, preloadImpl)
+import Solid.Internal.View (View, Browser, Server, Universal, ComponentRep, JSX, childrenArrayImpl, childrenImpl, clientOnlyImpl, componentElement, componentRep, lazyImpl, preloadImpl)
+import Solid.Internal.View (View, Browser, Server, Universal) as Environments
 import Solid.Signal (Accessor)
 
-type Component props = ComponentRep props
+type ComponentFor env props = ComponentRep env props
+type Component props = ComponentFor Universal props
+
+browserComponent :: forall props. ({ | props } -> Setup JSX) -> ComponentFor Browser { | props }
+browserComponent render = componentRep (runSetup <<< render)
+
+serverComponent :: forall props. ({ | props } -> Setup JSX) -> ComponentFor Server { | props }
+serverComponent render = componentRep (runSetup <<< render)
 
 component :: forall props. ({ | props } -> Setup JSX) -> Component { | props }
 component render = componentRep (runSetup <<< render)
 
-element :: forall props. Component { | props } -> { | props } -> JSX
+element :: forall env props. ComponentFor env { | props } -> { | props } -> View env
 element = runFn2 componentElement
 
 -- | Resolves children once, so a component can inspect or place them without
@@ -51,7 +63,7 @@ lazy :: forall props. Row.Lacks "fallback" props => Component { | props } -> Com
 lazy = lazyImpl
 
 -- | Like lazy, but the server always renders the fallback.
-clientOnly :: forall props. Row.Lacks "fallback" props => Component { | props } -> Component { fallback :: JSX | props }
+clientOnly :: forall props. Row.Lacks "fallback" props => ComponentFor Browser { | props } -> Component { fallback :: JSX | props }
 clientOnly = clientOnlyImpl
 
 -- | Starts loading a `lazy` component early (e.g. on hover). Does nothing for

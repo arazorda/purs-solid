@@ -2,6 +2,7 @@
 module Solid.Web
   ( isServer
   , ClientRenderOptions
+  , renderBrowser
   , render
   , renderWith
   , hydrate
@@ -21,7 +22,7 @@ import Effect (Effect)
 import Effect.Exception (Error, error, throw, throwException, try)
 import Effect.Uncurried (EffectFn4, runEffectFn4)
 import Prim.Row as Row
-import Solid.Internal.View (JSX, Realized, realize)
+import Solid.Internal.View (JSX, Realized, realize, View, Browser, runView)
 import Solid.Scope (Sink)
 import Web.DOM.Element (Element)
 import Web.DOM.NonElementParentNode (getElementById)
@@ -102,3 +103,6 @@ hydrateAt id view = void (requireElementById id >>= rethrow >>= hydrate view >>=
 
 rethrow :: forall a. Either Error a -> Effect a
 rethrow = either throwException pure
+
+renderBrowser :: View Browser -> Element -> Effect (Either Error (Effect Unit))
+renderBrowser = render <<< runView

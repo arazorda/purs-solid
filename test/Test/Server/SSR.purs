@@ -6,7 +6,7 @@ import Prelude
 
 import Control.Promise (Promise, toAffE)
 import Data.ArrayBuffer.Types (Uint8Array)
-import Data.Either (Either, either)
+import Data.Either (Either(..), either)
 import Data.Generic.Rep (class Generic)
 import Data.String (Pattern(..), contains)
 import Data.Tuple.Nested ((/\))
@@ -16,6 +16,7 @@ import Effect.Class (liftEffect)
 import Effect.Exception (Error, message)
 import Effect.Ref as Ref
 import Partial.Unsafe (unsafeCrashWith)
+import Solid.Application as Application
 import Solid.Async (Load, delay, createAsync, createAsyncWith, serialized, withCodec)
 import Solid.Codec as Codec
 import Solid.Component as Component
@@ -68,6 +69,17 @@ statusCodec = Codec.generic (Codec.sum Codec.nullary (Codec.constructor Codec.st
 
 spec :: Spec Unit
 spec = describe "Solid.Web.SSR" do
+  solidIt "a shared application renders the decoded props with a named schema" do
+    let
+      app = Application.application @"hello-v1" (Codec.record { name: Codec.string })
+        (Component.component \props -> pure (H.p {} props.name))
+    result <- Application.render app { name: "Ada" }
+    case result of
+      Left err -> throwError err
+      Right page -> do
+        shouldSatisfy page.html (has "Ada")
+        shouldEqual (Codec.decode (Codec.versioned @"hello-v1" (Codec.record { name: Codec.string })) page.props) (Right { name: "Ada" })
+
   solidIt "renders elements, attributes and escaped text with hydration keys" do
     html <- render $ H.div { id: "root", class: "box" } (H.span {} "<b>&</b>")
     html `shouldSatisfy` has """id="root""""

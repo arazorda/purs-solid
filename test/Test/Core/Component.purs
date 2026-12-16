@@ -5,6 +5,7 @@ module Test.Core.Component
 import Prelude
 
 import Data.Array as Array
+import Data.Either (either)
 import Data.Maybe (Maybe(..))
 import Data.String as String
 import Data.Tuple.Nested ((/\))
@@ -12,13 +13,16 @@ import Effect (Effect)
 import Effect.Aff (Milliseconds(..), delay)
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
+import Solid.Codec as Codec
 import Solid.Component as Component
-import Solid.Component.JS (JsComponent, jsElement)
+import Solid.Component.JS (JsComponent, jsElement, Callback, Renderer, callback, renderer)
 import Solid.DOM.HTML as H
+import Solid.Event as Event
 import Solid.JSX as JSX
 import Solid.JSX (JSX)
-import Solid.Unsafe (createRoot)
+import Solid.Scope as Scope
 import Solid.Signal (Accessor, createSignal, set)
+import Solid.Unsafe (createRoot)
 import Test.Core.Component.Chart as Chart
 import Test.Core.Component.Greeting as Greeting
 import Test.Solid (html, jsxValue, mount, mountFirstText, solidIt, waitForHtml)
@@ -33,8 +37,8 @@ foreign import badge
   :: JsComponent
        ( label :: Accessor String
        , suffix :: Maybe String
-       , onPick :: String -> Effect Unit
-       , renderItem :: Int -> JSX
+       , onPick :: Callback String
+       , renderItem :: Renderer Int
        , children :: Array JSX
        )
 
@@ -50,8 +54,8 @@ spec = describe "Solid.Component" do
         use suffix = jsElement badge
           { label
           , suffix
-          , onPick: \l -> Ref.write l picked
-          , renderItem: \n -> H.em {} [ JSX.text (show n) ]
+          , onPick: callback Codec.string (Event.handler \result -> Event.perform (Scope.writeRef (either identity identity result) picked))
+          , renderItem: renderer Codec.int (either JSX.text \n -> H.em {} [ JSX.text (show n) ])
           , children: [ JSX.text "a", H.u {} [ JSX.text "b" ] ]
           }
       mounted <- mount (H.div {} [ use Nothing, use (Just "?") ])
@@ -66,7 +70,7 @@ spec = describe "Solid.Component" do
 
     solidIt "props can be left out" do
       label /\ _ <- liftEffect (createSignal "ada")
-      mounted <- mount (jsElement badge { label, onPick: \_ -> pure unit, renderItem: \_ -> JSX.empty, children: [] })
+      mounted <- mount (jsElement badge { label, onPick: callback Codec.string (Event.handler \_ -> pure unit), renderItem: renderer Codec.int (const JSX.empty), children: [] })
       html mounted >>= shouldEqual "<span>ada!</span><i></i><b></b>"
       liftEffect mounted.dispose
 

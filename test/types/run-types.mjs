@@ -45,6 +45,8 @@ import Solid.Component as Component
 import Solid.Router.Path (href)
 import Solid.Signal (createSignal, createSignalWith, getCommitted, set, modify_)
 import Solid.Web (isServer)
+import Solid.Web as Web
+import Solid.Web.SSR as SSR
 import Solid.Signal as Signal
 import Solid.Lifecycle as Life
 import Solid.Refined as Refined
@@ -127,6 +129,10 @@ const rejected = [
   ["missing request label", "Request.RequestEvent -> Effect (Maybe String)", "Request.readLocal @\"other\" (Request.registry @\"test\" { user: Codec.string })", "other"],
   ["wrong request value", "Request.RequestEvent -> Effect Unit", "Request.writeLocal @\"user\" (Request.registry @\"test\" { user: Codec.string }) 1", "String"],
   ["namespace substitution", "Request.Registry \"a\" () -> Request.Registry \"b\" ()", "coerce", "Coercible"],
+  ["a browser view on the server", "Component.View Component.Browser -> Effect Unit", "void <<< SSR.renderToString", "Browser"],
+  ["a server view on the client", "Component.View Component.Server -> Effect Unit", "Web.mount", "Server"],
+  ["environment coercion", "Component.View Component.Server -> JSX", "coerce", "Coercible"],
+  ["component coercion", "Component.ComponentFor Component.Browser {} -> Component.Component {}", "coerce", "Coercible"],
   ["raw binding", "Accessor Int -> Setter Int -> Binding Int", "Signal.customBinding", "Unknown value"],
   ["effect in settled", "Effect Unit -> Setup Unit", "Life.onSettled", "Managed"],
   ["forged url", "String -> Refined.SafeUrl", "coerce", "Coercible"],
@@ -143,7 +149,9 @@ const rejected = [
   ["optional nested dependency", "Accessor (Maybe (Accessor Int)) -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Accessor"],
   ["nested async dependency", "Accessor { source :: Async Int } -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Async"],
   ["loading dependency returning a function", "Accessor (Int -> Int) -> JSX", "\\key -> Control.loadingOn key empty empty", "computed dependency"],
+  ["unchecked JavaScript callback", "JS.JsComponent (pick :: String -> Effect Unit) -> JSX", "\\widget -> JS.jsElement widget { pick: \\_ -> pure unit }", "input codec"],
   ["self migration", "Codec.Codec Int", "Codec.migrate @\"v1\" @\"v1\" Codec.int pure Codec.int", "distinct versions"],
+  ["forged callback schema", "JS.Callback String -> JS.Callback Int", "coerce", "Coercible"],
   ["omitted JS component prop", "JS.JsComponent (label :: String) -> JSX", "\\widget -> JS.jsElement widget {}", "OptionalFields"],
   ["invented lazy props", "Component.Component { name :: String } -> Component.Component { fallback :: JSX, id :: Int }", "Component.lazy", "name"],
   ["reserved fallback prop", "Component.Component { fallback :: String } -> Component.Component { fallback :: JSX, fallback :: String }", "Component.lazy", "fallback"],
@@ -192,7 +200,7 @@ const rejected = [
   ["an empty aria-relevant", "JSX", `H.div { "aria-relevant": [] } []`, "with type Relevant"],
   ["a combined aria-relevant", "JSX", `H.div { "aria-relevant": Aria.Additions <> Aria.Additions } []`, "Semigroup Relevant"],
   ["an on: handler for a specific event type", "JSX", `H.div { "on:ping": Event.handler \\(_ :: MouseEvent) -> pure unit } []`, "MouseEvent"],
-  ["text mixed into an array of elements", "JSX", `H.div {} [ "a", H.span {} "b" ]`, "JSX"],
+  ["text mixed into an array of elements", "JSX", `H.div {} [ "a", H.span {} "b" ]`, "View Universal"],
   ["a signal write during setup", "Component.Component {}", `Component.component \\_ -> createSignal 0 >>= \\(_ /\\ setCount) -> set setCount 1 *> pure (text "")`, "CanWrite Setup"],
   ["reading an Async with getCommitted", "Component.Component {}", `Component.component \\_ -> createAsync (pure (pure 1)) >>= \\(user /\\ _) -> getCommitted user *> pure (text "")`, "Could not match type Async with type Accessor"],
   ["a view that branches on isServer", "Component.Component {}", `Component.component \\_ -> pure (if isServer then text "server" else text "browser")`, "Could not match type Effect Boolean with type Boolean"],

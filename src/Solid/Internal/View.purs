@@ -2,6 +2,11 @@
 -- | rendered creates fresh DOM.
 module Solid.Internal.View
   ( JSX
+  , View
+  , Universal
+  , Browser
+  , Server
+  , runView
   , Prop
   , class ToBinding
   , textJsx
@@ -65,7 +70,17 @@ import Solid.Internal.Tracked (Accessor)
 import Unsafe.Coerce (unsafeCoerce)
 import Web.DOM.Element (Element)
 
-foreign import data JSX :: Type
+foreign import data View :: Type -> Type
+
+type role View nominal
+data Universal
+data Browser
+data Server
+type JSX = View Universal
+
+-- Only the matching renderer may erase the environment.
+runView :: forall env. View env -> JSX
+runView = unsafeCoerce
 
 -- | A property for an element whose supported properties are `r`.
 foreign import data Prop :: Row Type -> Type
@@ -129,11 +144,13 @@ foreign import data Realized :: Type
 -- | Call inside an owner.
 foreign import realize :: JSX -> Realized
 
-foreign import data ComponentRep :: Type -> Type
+foreign import data ComponentRep :: Type -> Type -> Type
 
-foreign import componentRep :: forall props. (props -> Effect JSX) -> ComponentRep props
+type role ComponentRep nominal nominal
 
-foreign import componentElement :: forall props. Fn2 (ComponentRep props) props JSX
+foreign import componentRep :: forall env props. (props -> Effect JSX) -> ComponentRep env props
+
+foreign import componentElement :: forall env props. Fn2 (ComponentRep env props) props (View env)
 
 foreign import propsComponentElement :: forall component r. Fn3 component (Array (Prop r)) (Array JSX) JSX
 
@@ -187,7 +204,7 @@ foreign import revealImpl :: forall options. Fn2 { | options } (Array JSX) JSX
 
 foreign import portalImpl :: Fn2 (Nullable Element) JSX JSX
 
-foreign import dynamicImpl :: forall props. Fn2 (Accessor (ComponentRep props)) props JSX
+foreign import dynamicImpl :: forall props. Fn2 (Accessor (ComponentRep Universal props)) props JSX
 
 foreign import noHydrationImpl :: JSX -> JSX
 
@@ -199,8 +216,8 @@ foreign import childrenImpl :: EffectFn1 (Effect JSX) (Accessor JSX)
 
 foreign import childrenArrayImpl :: EffectFn1 (Effect JSX) (Accessor (Array JSX))
 
-foreign import lazyImpl :: forall props. ComponentRep { | props } -> ComponentRep { fallback :: JSX | props }
+foreign import lazyImpl :: forall props. ComponentRep Universal { | props } -> ComponentRep Universal { fallback :: JSX | props }
 
-foreign import clientOnlyImpl :: forall props. ComponentRep { | props } -> ComponentRep { fallback :: JSX | props }
+foreign import clientOnlyImpl :: forall props. ComponentRep Browser { | props } -> ComponentRep Universal { fallback :: JSX | props }
 
-foreign import preloadImpl :: forall props. EffectFn1 (ComponentRep props) Unit
+foreign import preloadImpl :: forall props. EffectFn1 (ComponentRep Universal props) Unit

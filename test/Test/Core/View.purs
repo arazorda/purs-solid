@@ -5,6 +5,7 @@ module Test.Core.View
 import Prelude
 
 import DOM.HTML.Indexed.InputType (InputType(..))
+import Data.Either (isLeft)
 import Data.Generic.Rep (class Generic)
 import Data.Maybe (Maybe(..))
 import Data.Traversable (traverse)
@@ -15,8 +16,10 @@ import Effect.Class (liftEffect)
 import Effect.Exception (error, message)
 import Effect.Ref as Ref
 import Partial.Unsafe (unsafeCrashWith)
+import Solid.Application as Application
 import Solid.Async as Async
 import Solid.Async (createAsync)
+import Solid.Codec as Codec
 import Solid.Component as Component
 import Solid.Context (createContext, provide, useContext)
 import Solid.Control as Control
@@ -67,6 +70,17 @@ expectElement selector mounted = query selector mounted >>= case _ of
 
 spec :: Spec Unit
 spec = describe "views" do
+  solidIt "rejects a different application version before touching the hydration root" do
+    let
+      schema = Codec.record { name: Codec.string }
+      app = Application.application @"v2" schema (Component.component \props -> pure (H.div {} props.name))
+      previous = Codec.encode (Codec.versioned @"v1" schema) { name: "outdated" }
+    mounted <- mount (H.div {} "unchanged")
+    result <- liftEffect (Application.hydrate app previous mounted.root)
+    shouldEqual (isLeft result) true
+    html mounted >>= shouldEqual "<div>unchanged</div>"
+    liftEffect mounted.dispose
+
   describe "elements and props" do
     solidIt "an effect listener may write on dispatch and is removed on disposal" do
       count /\ setter <- liftEffect (createSignal 0)
