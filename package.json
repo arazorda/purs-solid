@@ -46,13 +46,13 @@
     "@solidjs/meta": "2.0.0",
     "@solidjs/router": "2.0.1",
     "@solidjs/vite-plugin": "3.0.1",
-    "@solidjs/web": "2.0.4",
+    "@solidjs/web": "2.0.5",
     "esbuild": "0.28.2",
     "playwright": "^1.65.1",
     "purescript": "0.15.17",
     "purs-backend-es": "1.4.3",
     "purs-tidy": "0.11.1",
-    "solid-js": "2.0.4",
+    "solid-js": "2.0.5",
     "spago": "1.0.6",
     "vite": "8.4.0"
   },
@@ -60,8 +60,8 @@
     "@solidjs/meta": "^2.0.0",
     "@solidjs/router": "^2.0.0",
     "@solidjs/vite-plugin": "^3.0.0",
-    "@solidjs/web": "^2.0.4",
-    "solid-js": "^2.0.4",
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5",
     "vite": "^8.3.8"
   },
   "peerDependenciesMeta": {

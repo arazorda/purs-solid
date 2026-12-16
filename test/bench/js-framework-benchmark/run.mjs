@@ -19,7 +19,7 @@ import { chromium as playwright } from "playwright";
 import { rootDir } from "../../support.mjs";
 
 const HARNESS_REV = "0f4e78932bf85ed60b163b801bbdbd720fdda54f";
-const SOLID_2 = { "solid-js": "2.0.4", "@solidjs/web": "2.0.4", "@solidjs/babel-plugin": "2.0.3" };
+const SOLID_2 = { "solid-js": "2.0.5", "@solidjs/web": "2.0.5", "@solidjs/babel-plugin": "2.0.4" };
 
 const [target, ...harnessArgs] = argv.slice(2);
 if (!target) throw new Error("usage: run.mjs <dir> [harness args...]");
