@@ -12,7 +12,7 @@ export const serverActionImpl = (fn) => (encode) => (decode) => {
   return createFormAction(Object.assign(run, { url: fn.url }));
 };
 
-export const formAction = (act) => act.url;
+export const formActionImpl = (act) => act.url;
 
 export const useActionImpl = (act) => () => {
   const run = useAction(act);

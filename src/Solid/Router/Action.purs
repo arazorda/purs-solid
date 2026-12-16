@@ -35,6 +35,7 @@ import Solid.Internal.Scope (Event(..), Load(..))
 import Solid.Internal.Serializable (class Serializable, wire)
 import Solid.Internal.ServerFunction (ServerFunction, checked)
 import Solid.Internal.Setup (Setup, SetupFor(..))
+import Solid.Refined (SafeUrl, safeUrl)
 import Solid.Signal (Accessor)
 import Solid.Start.Response (Reply)
 import Web.XHR.FormData (FormData)
@@ -53,7 +54,10 @@ serverAction fn = serverActionImpl (checked fn) wire.encode
 
 -- | The URL a `<form method="post">` posts to. The router submits the form's
 -- | `FormData`.
-foreign import formAction :: forall b. RouterAction FormData b -> String
+formAction :: forall b. RouterAction FormData b -> Either String SafeUrl
+formAction = safeUrl <<< formActionImpl
+
+foreign import formActionImpl :: forall b. RouterAction FormData b -> String
 
 -- | Runs the action. `Nothing` when it replied with a redirect or a reload.
 -- | Router 2 deprecates programmatic form action calls. Use a form for

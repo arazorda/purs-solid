@@ -6,7 +6,7 @@ import Prelude
 import Solid.Lifecycle as Life
 
 import DOM.HTML.Indexed.InputType (InputType(..))
-import Data.Either (isLeft)
+import Data.Either (either, isLeft)
 import Data.Generic.Rep (class Generic)
 import Data.Maybe (Maybe(..))
 import Data.Traversable (traverse)
@@ -26,7 +26,6 @@ import Solid.Context (createContext, provide, useContext)
 import Solid.Control as Control
 import Solid.DOM as DOM
 import Data.Maybe as Maybe
-import Solid.JSX as View
 import Solid.DOM (customElement)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
@@ -243,9 +242,24 @@ spec = describe "views" do
       liftEffect (getAttribute "aria-expanded" button) >>= shouldEqual (Just "true")
       liftEffect mounted.dispose
 
+    solidIt "rejects standard tag names and validates custom event detail" do
+      Maybe.isNothing (customElement "button" {} []) `shouldEqual` true
+      Maybe.isNothing (customElement "bad-tag onclick=x" {} []) `shouldEqual` true
+      log <- liftEffect (Ref.new [])
+      let receive result = void (Event.modifyRef (_ <> [ result ]) log)
+      mounted <- mount $ Maybe.fromMaybe JSX.empty $ customElement "x-count"
+        { "on:count": DOM.customEvent Codec.int receive }
+        []
+      widget <- expectElement "x-count" mounted
+      liftEffect (dispatchDetails widget)
+      results <- liftEffect (Ref.read log)
+      map (either (const 0) identity) results `shouldEqual` [ 7, 0 ]
+      map isLeft results `shouldEqual` [ false, true ]
+      liftEffect mounted.dispose
+
     solidIt "customElement checks the name and preserves DOM events" do
       clicks <- signal 0
-      mounted <- mount $ Maybe.fromMaybe View.empty $ customElement "my-widget"
+      mounted <- mount $ Maybe.fromMaybe JSX.empty $ customElement "my-widget"
         { "data-label": "hi", "data-count": "2", onClick: Event.handler \_ -> Signal.modify_ clicks.set (_ + 1) }
         (show <$> clicks.get)
       widget <- expectElement "my-widget" mounted
@@ -508,4 +522,6 @@ spec = describe "views" do
 foreign import inputValue :: Element -> Effect String
 foreign import tagName :: Element -> Effect String
 foreign import documentTitle :: Effect String
+foreign import dispatchDetails :: Element -> Effect Unit
+
 foreign import dispatch :: String -> Element -> Effect Unit

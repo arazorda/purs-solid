@@ -9,6 +9,7 @@ export const createTaskImpl = (policy) => () => {
   const running = new Set();
   const pending = [];
   let closed = false;
+  let generation = 0;
 
   // Invalidate first. Aff cancelers may complete asynchronously or re-enter.
   const cancel = () => {
@@ -49,8 +50,10 @@ export const createTaskImpl = (policy) => () => {
       pending.push({ launch, deliver });
       drain();
     } else {
+      const id = ++generation;
       if (policy === "latest") cancel();
-      if (!closed) start({ launch, deliver });
+      // A synchronous canceler can submit newer work in the same lane.
+      if (!closed && generation === id) start({ launch, deliver });
     }
   };
 };

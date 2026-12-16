@@ -106,12 +106,15 @@ const accepted = [
 
 // [why, type, expression, a fragment of the error]
 const rejected = [
+  ["forged URL binding dictionary", "Unit", "unit\nnewtype FakeUrl = FakeUrl String\ninstance DOM.ToBinding FakeUrl Refined.SafeUrl", "Overlapping type class instances"],
+  ["forged identity dictionary", "Unit", "unit\ndata FakeKey = FakeKey Int\ninstance Keyed.StableIdentity FakeKey", "Overlapping type class instances"],
+  ["forged selector dictionary", "Unit", "unit\ndata FakeKey = FakeKey Int\ninstance Store.SelectorKey FakeKey", "Overlapping type class instances"],
   ["a memo in unscoped setup", "Accessor Int -> Setup (Accessor Int)", "Reactivity.createMemo", "Owned"],
   ["coercing a component memo between owners", "forall s t. Reactivity.Memo s Accessor Int -> Reactivity.Memo t Accessor Int", "coerce", "Coercible"],
   ["a component memo in an external ref", "forall s. Ref (Reactivity.Memo s Accessor Int) -> Reactivity.Memo s Accessor Int -> Scope.Sink Unit", "\\r m -> Scope.writeRef m r", "Component memos"],
   ["a captured accessor in a ref", "Ref (Maybe (Accessor Int)) -> Maybe (Accessor Int) -> Scope.Sink Unit", "\\r m -> Scope.writeRef m r", "nested Accessor"],
   ["an exported memo writer", "forall s. Accessor Int -> Component.Owned s (Accessor Int /\\ Setter Int)", "Reactivity.createWritableMemo", "Memo"],
-  ["a region chosen by its caller", "forall s. Component.Owned s JSX -> Setup JSX", "\\program -> Component.region program", "s"],
+  ["a region chosen by its caller", "forall s. Component.Owned s JSX -> Setup JSX", "\\program -> Component.region program", "Owned"],
   ["server setup in a browser component", "Component.ComponentFor Component.Browser {}", "Component.browserComponent (\\_ -> Response.httpStatus 404 $> empty)", "Server"],
   ["coercing server setup to browser setup", "SetupFor Component.Server Unit -> SetupFor Component.Browser Unit", "coerce", "Coercible"],
   ["unrestricted effects in actions", "Effect Unit -> Action Unit", "liftEffect", "MonadEffect Action"],

@@ -145,7 +145,7 @@ spec = describe "Solid.Router" do
   solidIt "plain links navigate and the active link is marked" do
     r <- withRouter "/"
       [ Router.route @"/" \_ -> pure (H.a { href: urlOrHash (href @"/users/:id/:tab?" { id: "9", tab: Nothing }) } "open")
-      , Router.route @"/users/:id/:tab?" \props -> pure (H.div {} [ user props, H.a { id: "self", href: urlOrHash ("/users/9") } "me" ])
+      , Router.route @"/users/:id/:tab?" \props -> pure (H.div {} [ user props, H.a { id: "self", href: urlOrHash "/users/9" } "me" ])
       ]
     link <- query "a" r.mounted >>= maybe (throwError (error "no link")) pure
     liftEffect (click link)

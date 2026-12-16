@@ -118,7 +118,7 @@ subscribe :: forall a. Internal.Load a -> (Either Error a -> Event Unit) -> Sett
 subscribe (Internal.Load work) respond = acquire do
   live <- Ref.new true
   fiber <- launchAff do
-    -- A synchronous load must not dispatch from an effect apply step.
+    -- Give the mount time to register teardown even for a synchronous load.
     delay (Milliseconds 0.0)
     outcome <- try work
     liftEffect do

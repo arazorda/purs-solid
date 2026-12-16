@@ -7,7 +7,6 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Internal.Setup (Setup, SetupFor, class MonadReactive) as Exports
-
 import Solid.Internal.View (Server)
 import Solid.Web (isServer)
 
