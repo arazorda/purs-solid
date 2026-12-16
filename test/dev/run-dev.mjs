@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "vite";
-import { checks, launch, rootDir, watchProblems } from "../support.mjs";
+import { checks, freePort, launch, rootDir, watchProblems } from "../support.mjs";
 
 const { expect, report } = checks("dev-mode");
 const example = join(rootDir, "examples", "src", "StartMode");
@@ -21,7 +21,7 @@ for (const level of ["log", "warn", "error"]) {
 }
 
 const build = () => execFileSync("spago", ["build"], { stdio: "ignore" });
-const port = 5000 + Math.floor(Math.random() * 1000);
+const port = await freePort();
 const origin = `http://localhost:${port}`;
 const server = await createServer({
   configFile: join(example, "Host", "vite.config.mjs"),

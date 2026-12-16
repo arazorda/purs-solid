@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { env } from "node:process";
-import { checks, launch, rootDir, run, watchProblems } from "../support.mjs";
+import { checks, freePort, launch, rootDir, run, watchProblems } from "../support.mjs";
 
 const { expect, report } = checks("start-mode");
 const host = join(rootDir, "examples", "src", "StartMode", "Host");
@@ -16,7 +16,7 @@ expect("server module code is not in the client bundle", clientCode.includes("no
 expect("middleware is not in the client bundle", clientCode.includes("x-middleware"), false);
 expect("a lazy component is its own chunk", clientFiles.some((f) => f.startsWith("Examples.StartMode.Footer-")), true);
 
-const port = 4000 + Math.floor(Math.random() * 1000);
+const port = await freePort();
 const server = spawn("node", [join(dist, "server", "node.js")], { env: { ...env, PORT: String(port) }, stdio: "ignore" });
 const origin = `http://127.0.0.1:${port}`;
 for (let i = 0; i < 50; i += 1) {

@@ -33,6 +33,18 @@ export const serve = (routes) =>
 
 export const launch = async () => (await import("playwright")).chromium.launch();
 
+// An unused port the OS picks. Its ephemeral range sits above the ports
+// `fetch` and browsers refuse to connect to (e.g. 4045, 5060).
+export const freePort = () =>
+  new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+
 export const watchProblems = (tab) => {
   const problems = [];
   tab.on("pageerror", (error) => problems.push(error.message));
