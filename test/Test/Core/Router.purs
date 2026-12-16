@@ -3,34 +3,41 @@ module Test.Core.Router
   ) where
 
 import Prelude
+import Solid.Refined (urlOrHash)
 
+import Data.Argonaut.Core (fromString, toString)
 import Data.Array as Array
+import Data.Either (either)
 import Data.Foldable (traverse_)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple.Nested ((/\))
-import Effect.Aff (Aff, Milliseconds(..), delay, launchAff_, throwError)
+import Effect.Aff (Aff, Milliseconds(..), delay, throwError)
 import Effect.Class (liftEffect)
+import Effect.Exception (error)
 import Effect.Ref as Ref
-import Solid.Async (createAsync)
-import Solid.Component as Component
+import Solid.Action (createOptimistic, setOptimistic)
+import Solid.Setup (shared)
 import Solid.Control as Control
 import Solid.DOM.HTML as H
+import Solid.Event as Event
 import Solid.JSX (JSX, text)
+import Solid.Reactivity (createEffect_)
+import Solid.Refined as Refined
 import Solid.Router (href)
 import Solid.Router as Router
-import Data.Argonaut.Core (fromString, toString)
-import Solid.Action (createOptimistic, setOptimistic)
-import Solid.Router.Action (onSettled, onSubmit, routerAction, useAction, useSubmissions)
-import Solid.Signal (get)
-import Solid.Router.Query (Query, revalidate, runQuery)
-import Solid.Router.Search (searchParams, setSearch, useSearch)
-import Solid.Start.Response (redirect, reply)
+import Solid.Router.Action (onSettled, onSubmit, routerAction, useSubmit, useSubmissions)
+import Solid.Router.Query (Query, revalidate, createQuery)
 import Solid.Router.Query as Query
-import Solid.Setup (liftSetup)
+import Solid.Router.Search (searchParams, setSearch, useSearch)
+import Solid.Scope as Scope
+import Solid.Signal (getCommitted)
+import Solid.Start.Response (redirect, reply)
+import Solid.Unsafe (liftSetup)
+import Solid.Unsafe as Unsafe
+import Test.Core.Router.Admin as Admin
 import Test.Solid (Mounted, click, html, mount, query, settle, solidIt, waitForHtml)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
-import Effect.Exception (error)
 import Web.DOM.Element (getAttribute, toNode)
 import Web.DOM.Node (textContent)
 
@@ -40,11 +47,10 @@ withRouter url routes = do
   history <- liftEffect (Router.memoryHistory url)
   router <- liftEffect (Router.createRouter { routes, history })
   let
-    shell = Component.component \props -> do
+    view = Router.routerView router \content -> do
       nav <- Router.useNavigate
-      liftSetup (Ref.write (Just nav) navigateRef)
-      pure (H.main {} [ props.content ])
-    view = Router.routerView router \content -> pure (Component.element shell { content })
+      shared (liftSetup (Ref.write (Just nav) navigateRef))
+      pure (H.main {} [ content ])
   mounted <- mount view
   pure { mounted, navigate: navigateRef }
 
@@ -74,14 +80,15 @@ countingQuery name = do
       liftEffect (Ref.modify_ (_ + 1) loads)
       delay (Milliseconds 2.0)
       pure ("item " <> id)
-  pure { query: Query.query name load, loads }
+  cached <- liftEffect (Query.query name (Unsafe.load <<< load))
+  pure { query: cached, loads }
 
 itemRoutes :: Query String String -> Array Router.Route
 itemRoutes q =
   [ Router.route @"/" \_ -> pure (text "home")
   , Router.route @"/items/:id" \props -> do
-      item /\ _ <- createAsync (runQuery q <<< _.id <$> props.params)
-      pure (Control.loading (text "loading") (H.p {} item))
+      item /\ _ <- createQuery q (_.id <$> props.params)
+      pure (Control.await (text "loading") item (H.p {}))
   ]
 
 waitLoad :: Aff Unit
@@ -91,11 +98,11 @@ spec :: Spec Unit
 spec = describe "Solid.Router" do
   describe "href" do
     solidIt "builds URLs from typed params" do
-      href @"/users/:id/:tab?" { id: "42", tab: Nothing } `shouldEqual` "/users/42"
-      href @"/users/:id/:tab?" { id: "a b", tab: Just "posts" } `shouldEqual` "/users/a%20b/posts"
-      href @"/files/*rest" { rest: "docs/read me.md" } `shouldEqual` "/files/docs/read%20me.md"
-      href @"/" {} `shouldEqual` "/"
-      href @"/items/:id<int>/:page<int>?" { id: 42, page: Just 2 } `shouldEqual` "/items/42/2"
+      Refined.href (href @"/users/:id/:tab?" { id: "42", tab: Nothing }) `shouldEqual` "/users/42"
+      Refined.href (href @"/users/:id/:tab?" { id: "a b", tab: Just "posts" }) `shouldEqual` "/users/a%20b/posts"
+      Refined.href (href @"/files/*rest" { rest: "docs/read me.md" }) `shouldEqual` "/files/docs/read%20me.md"
+      Refined.href (href @"/" {}) `shouldEqual` "/"
+      Refined.href (href @"/items/:id<int>/:page<int>?" { id: 42, page: Just 2 }) `shouldEqual` "/items/42/2"
 
   solidIt "renders the matched route with its typed params" do
     r <- withRouter "/users/7"
@@ -110,16 +117,31 @@ spec = describe "Solid.Router" do
     r <- withRouter "/"
       [ Router.route @"/" \_ -> pure (text "home")
       , Router.route @"/users/:id/:tab?" \props -> do
-          liftSetup (Ref.modify_ (_ + 1) created)
+          shared (liftSetup (Ref.modify_ (_ + 1) created))
           pure (user props)
       ]
     html r.mounted >>= shouldEqual "<main>home</main>"
-    go r.navigate (href @"/users/:id/:tab?" { id: "1", tab: Nothing })
+    go r.navigate (Refined.href (href @"/users/:id/:tab?" { id: "1", tab: Nothing }))
     html r.mounted >>= shouldEqual "<main><p>user 1 / profile</p></main>"
-    go r.navigate (href @"/users/:id/:tab?" { id: "2", tab: Just "posts" })
+    go r.navigate (Refined.href (href @"/users/:id/:tab?" { id: "2", tab: Just "posts" }))
     html r.mounted >>= shouldEqual "<main><p>user 2 / posts</p></main>"
     -- Same route: the component is reused.
     liftEffect (Ref.read created) >>= shouldEqual 1
+    liftEffect r.mounted.dispose
+
+  solidIt "keeps the router in a keyed page branch and disposes it on navigation" do
+    r <- withRouter "/items/1"
+      [ Router.route @"/items/:id<int>" $ Router.page \params ->
+          Router.branch (Just <<< _.id <$> params)
+            ( \id -> do
+                location <- Router.useLocation
+                pure (H.p {} ((show id <> _) <$> Router.pathname location))
+            )
+            (text "missing")
+      ]
+    html r.mounted >>= shouldEqual "<main><p>1/items/1</p></main>"
+    go r.navigate "/items/2"
+    html r.mounted >>= shouldEqual "<main><p>2/items/2</p></main>"
     liftEffect r.mounted.dispose
 
   solidIt "layout routes render the matched child" do
@@ -138,7 +160,7 @@ spec = describe "Solid.Router" do
   solidIt "plain links navigate and the active link is marked" do
     r <- withRouter "/"
       [ Router.route @"/" \_ -> pure (H.a { href: href @"/users/:id/:tab?" { id: "9", tab: Nothing } } "open")
-      , Router.route @"/users/:id/:tab?" \props -> pure (H.div {} [ user props, H.a { id: "self", href: "/users/9" } "me" ])
+      , Router.route @"/users/:id/:tab?" \props -> pure (H.div {} [ user props, H.a { id: "self", href: urlOrHash "/users/9" } "me" ])
       ]
     link <- query "a" r.mounted >>= maybe (throwError (error "no link")) pure
     liftEffect (click link)
@@ -192,27 +214,27 @@ spec = describe "Solid.Router" do
       liftEffect r.mounted.dispose
 
   describe "actions" do
-    solidIt "useAction returns the result, redirects navigate, submissions are listed" do
+    solidIt "useSubmit delivers results while mounted and suppresses callbacks after a redirect" do
       results <- liftEffect (Ref.new [])
       let
-        rename = routerAction "rename" \name -> pure (if name == "" then redirect "/done" else reply ("renamed " <> name))
-        page = Component.component \_ -> do
-          run <- useAction rename
+        rename = routerAction "rename" \name -> pure (if name == "" then redirect (href @"/done" {}) else reply ("renamed " <> name))
+        page = Router.page \_ -> do
+          run <- useSubmit Event.Queue rename
           submissions <- useSubmissions rename
-          let submit name = launchAff_ (run name >>= \result -> liftEffect (Ref.modify_ (_ <> [ result ]) results))
+          let submit name = run name (either (const (pure unit)) \result -> void (Event.modifyRef (_ <> [ result ]) results))
           pure $ H.div {}
-            [ H.button { id: "go", onClick: \_ -> submit "ada" } "go"
-            , H.button { id: "leave", onClick: \_ -> submit "" } "leave"
+            [ H.button { id: "go", onClick: Event.handler \_ -> submit "ada" } "go"
+            , H.button { id: "leave", onClick: Event.handler \_ -> submit "" } "leave"
             , text (submissions <#> \list -> show (Array.length list) <> " " <> show (_.result <$> list))
             ]
-      r <- withRouter "/" [ Router.route @"/" \_ -> pure (Component.element page {}), Router.route @"/done" \_ -> pure (text "done") ]
+      r <- withRouter "/" [ Router.route @"/" page, Router.route @"/done" \_ -> pure (text "done") ]
       query "#go" r.mounted >>= traverse_ (liftEffect <<< click)
       waitLoad
       liftEffect (Ref.read results) >>= shouldEqual [ Just "renamed ada" ]
       html r.mounted >>= shouldEqual """<main><div><button id="go">go</button><button id="leave">leave</button>1 [(Just "renamed ada")]</div></main>"""
       query "#leave" r.mounted >>= traverse_ (liftEffect <<< click)
       waitLoad
-      liftEffect (Ref.read results) >>= shouldEqual [ Just "renamed ada", Nothing ]
+      liftEffect (Ref.read results) >>= shouldEqual [ Just "renamed ada" ]
       html r.mounted >>= shouldEqual "<main>done</main>"
 
   describe "route data and navigation" do
@@ -241,7 +263,7 @@ spec = describe "Solid.Router" do
     solidIt "lazy layouts load their child routes on first match" do
       r <- withRouter "/"
         [ Router.route @"/" \_ -> pure (text "home")
-        , Router.layoutLazy @"/admin" @"Test.Core.Router.Admin" \props -> pure (H.section {} [ props.children ])
+        , Router.layoutLazy @"/admin" (Router.lazyRoutes Admin.routes) \props -> pure (H.section {} [ props.children ])
         ]
       go r.navigate "/admin/users"
       waitForHtml "<main><section>admin users</section></main>" r.mounted
@@ -262,6 +284,19 @@ spec = describe "Solid.Router" do
       html r.mounted >>= shouldEqual "<main>Nothing</main>"
       liftEffect r.mounted.dispose
 
+    solidIt "search tracks only declared fields and decodes repeated values in order" do
+      seen <- liftEffect (Ref.new [])
+      r <- withRouter "/list?tag=a+b&tag=%2B"
+        [ Router.route @"/list" \_ -> do
+            search <- useSearch @(tag :: Array String)
+            shared $ createEffect_ (searchParams search) \params -> Scope.modifyRef (_ <> [ params.tag ]) seen
+            pure (text "list")
+        ]
+      go r.navigate "/list?tag=a%20b&tag=%2B&other=1"
+      go r.navigate "/list?tag=%2B&tag=a+b&other=1"
+      liftEffect (Ref.read seen) >>= shouldEqual [ [ "a b", "+" ], [ "+", "a b" ] ]
+      liftEffect r.mounted.dispose
+
     solidIt "navigation state, search params and link state" do
       r <- withRouter "/list?tag=a&tag=b"
         [ Router.route @"/list" \_ -> do
@@ -272,8 +307,8 @@ spec = describe "Solid.Router" do
               [ text (show <<< _.tag <$> searchParams search)
               , text (show <<< map toString <$> Router.locationState location)
               , text (link.current <#> \c -> if c then " current" else "")
-              , H.button { id: "page", onClick: \_ -> setSearch search { page: Just 2 } } ""
-              , H.button { id: "tags", onClick: \_ -> setSearch search { tag: [ "x", "y" ], page: Nothing } } ""
+              , H.button { id: "page", onClick: Event.handler \_ -> setSearch search { page: Just 2 } } ""
+              , H.button { id: "tags", onClick: Event.handler \_ -> setSearch search { tag: [ "x", "y" ], page: Nothing } } ""
               , text (show <<< _.page <$> searchParams search)
               ]
         ]
@@ -310,24 +345,32 @@ spec = describe "Solid.Router" do
       html r.mounted >>= shouldEqual "<main>done</main>"
       liftEffect r.mounted.dispose
 
-  solidIt "onSubmit makes optimistic writes; onSettled sees every run" do
+  solidIt "onSubmit makes optimistic writes; onSettled sees every run (including Unit replies)" do
     settled <- liftEffect (Ref.new [])
+    unitResults <- liftEffect (Ref.new [])
     saving /\ setSaving <- liftEffect (createOptimistic false)
     let
       save = routerAction "save" (\n -> delay (Milliseconds 10.0) $> reply (n * 2))
-        # onSubmit (\_ -> setOptimistic setSaving true)
-        # onSettled (\s -> Ref.modify_ (_ <> [ s.result ]) settled)
-      page = Component.component \_ -> do
-        run <- useAction save
-        pure (H.button { id: "save", onClick: \_ -> launchAff_ (void (run 21)) } (show <$> saving))
-    r <- withRouter "/" [ Router.route @"/" \_ -> pure (Component.element page {}) ]
+      ping = routerAction "ping" (\_ -> pure (reply unit))
+      page = Router.page \_ -> do
+        onSubmit save \_ -> setOptimistic setSaving true
+        onSettled save \s -> void (Event.modifyRef (_ <> [ s.result ]) settled)
+        onSettled ping \s -> void (Event.modifyRef (_ <> [ s.result ]) unitResults)
+        run <- useSubmit Event.Queue save
+        runPing <- useSubmit Event.Queue ping
+        pure $ H.div {}
+          [ H.button { id: "save", onClick: Event.handler \_ -> run 21 (const (pure unit)) } (show <$> saving)
+          , H.button { id: "ping", onClick: Event.handler \_ -> runPing unit (const (pure unit)) } "ping"
+          ]
+    r <- withRouter "/" [ Router.route @"/" page ]
     query "#save" r.mounted >>= traverse_ (liftEffect <<< click)
     settle
-    during <- liftEffect (get saving)
+    during <- liftEffect (getCommitted saving)
     delay (Milliseconds 30.0)
+    query "#ping" r.mounted >>= traverse_ (liftEffect <<< click)
     waitLoad
-    after <- liftEffect (get saving)
+    after <- liftEffect (getCommitted saving)
     { during, after } `shouldEqual` { during: true, after: false }
     liftEffect (Ref.read settled) >>= shouldEqual [ Just 42 ]
+    liftEffect (Ref.read unitResults) >>= shouldEqual [ Just unit ]
     liftEffect r.mounted.dispose
-

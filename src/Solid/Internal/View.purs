@@ -2,6 +2,11 @@
 -- | rendered creates fresh DOM.
 module Solid.Internal.View
   ( JSX
+  , View
+  , Universal
+  , Browser
+  , Server
+  , runView
   , Prop
   , class ToBinding
   , textJsx
@@ -49,10 +54,6 @@ module Solid.Internal.View
   , provideImpl
   , childrenImpl
   , childrenArrayImpl
-  , LazyModule
-  , loadModule
-  , class LazyName
-  , lazyName
   , lazyImpl
   , clientOnlyImpl
   , preloadImpl
@@ -60,21 +61,26 @@ module Solid.Internal.View
 
 import Prelude
 
-import Control.Promise (Promise)
 import Data.Function.Uncurried (Fn2, Fn3, Fn4, runFn2, runFn3, runFn4)
 import Data.Nullable (Nullable)
 import Effect (Effect)
 import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1)
-import Solid.Internal.Tracked (Accessor, Async)
+import Solid.Internal.Tracked (Accessor, Memo)
 import Unsafe.Coerce (unsafeCoerce)
-import Data.String as String
-import Data.Symbol (class IsSymbol, reflectSymbol)
-import Prim.Symbol as Symbol
-import Type.Proxy (Proxy(..))
 import Web.DOM.Element (Element)
 
-foreign import data JSX :: Type
+foreign import data View :: Type -> Type
+
+type role View nominal
+data Universal
+data Browser
+data Server
+type JSX = View Universal
+
+-- Only the matching renderer may erase the environment.
+runView :: forall env. View env -> JSX
+runView = unsafeCoerce
 
 -- | A property for an element whose supported properties are `r`.
 foreign import data Prop :: Row Type -> Type
@@ -85,8 +91,8 @@ foreign import data Prop :: Row Type -> Type
 class ToBinding :: Type -> Type -> Constraint
 class ToBinding v a | v -> a
 
-instance ToBinding (Accessor a) a
-else instance ToBinding (Async a) a
+instance ToBinding (Memo s Accessor a) a
+else instance ToBinding (Accessor a) a
 else instance ToBinding a a
 
 foreign import textJsx :: String -> JSX
@@ -139,11 +145,13 @@ foreign import data Realized :: Type
 -- | Call inside an owner.
 foreign import realize :: JSX -> Realized
 
-foreign import data ComponentRep :: Type -> Type
+foreign import data ComponentRep :: Type -> Type -> Type
 
-foreign import componentRep :: forall props. (props -> Effect JSX) -> ComponentRep props
+type role ComponentRep nominal nominal
 
-foreign import componentElement :: forall props. Fn2 (ComponentRep props) props JSX
+foreign import componentRep :: forall env props. (props -> Effect JSX) -> ComponentRep env props
+
+foreign import componentElement :: forall env props. Fn2 (ComponentRep env props) props (View env)
 
 foreign import propsComponentElement :: forall component r. Fn3 component (Array (Prop r)) (Array JSX) JSX
 
@@ -197,7 +205,7 @@ foreign import revealImpl :: forall options. Fn2 { | options } (Array JSX) JSX
 
 foreign import portalImpl :: Fn2 (Nullable Element) JSX JSX
 
-foreign import dynamicImpl :: forall props. Fn2 (Accessor (ComponentRep props)) props JSX
+foreign import dynamicImpl :: forall props. Fn2 (Accessor (ComponentRep Universal props)) props JSX
 
 foreign import noHydrationImpl :: JSX -> JSX
 
@@ -209,23 +217,8 @@ foreign import childrenImpl :: EffectFn1 (Effect JSX) (Accessor JSX)
 
 foreign import childrenArrayImpl :: EffectFn1 (Effect JSX) (Accessor (Array JSX))
 
--- | A module namespace from a dynamic `import()`.
-foreign import data LazyModule :: Type
+foreign import lazyImpl :: forall props. ComponentRep Universal { | props } -> ComponentRep Universal { fallback :: JSX | props }
 
-foreign import loadModule :: String -> Effect (Promise LazyModule)
+foreign import clientOnlyImpl :: forall props. ComponentRep Browser { | props } -> ComponentRep Universal { fallback :: JSX | props }
 
--- | The name of a lazily loaded module or value. It reaches the compiled call
--- | site as a `"purs-solid:lazy:<name>"` literal, which is how
--- | `purs-solid/vite` finds what to split into chunks.
-class LazyName :: Symbol -> Constraint
-class LazyName name where
-  lazyName :: Proxy name -> String
-
-instance (Symbol.Append "purs-solid:lazy:" name tagged, IsSymbol tagged) => LazyName name where
-  lazyName _ = String.drop 16 (reflectSymbol (Proxy :: Proxy tagged))
-
-foreign import lazyImpl :: forall props. Fn3 String String (Effect (Promise LazyModule)) (ComponentRep props)
-
-foreign import clientOnlyImpl :: forall props. Fn3 String String (Effect (Promise LazyModule)) (ComponentRep props)
-
-foreign import preloadImpl :: forall props. EffectFn1 (ComponentRep props) Unit
+foreign import preloadImpl :: forall props. EffectFn1 (ComponentRep Universal props) Unit

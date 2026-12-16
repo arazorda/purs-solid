@@ -1,24 +1,34 @@
 import { query as solidQuery, revalidate } from "@solidjs/router";
 
-export const queryImpl = (name, load) => solidQuery((argument) => load(argument)(), name);
+let nextQuery = 0;
+export const queryImpl = (name, load) => solidQuery((argument) => load(argument)(), "purs-local:" + (++nextQuery) + ":" + name);
 
-export const queryServerImpl = (fn) => solidQuery(fn, fn.id);
+// Vite supplies the same id in both bundles. A standalone server function
+// has no id, so give it process-local identity instead of sharing "undefined".
+const localIds = new WeakMap();
+export const queryServerImpl = (fn) => {
+  if (fn.id != null) return solidQuery(fn, fn.id);
+  if (!localIds.has(fn)) localIds.set(fn, "purs-unbundled:" + (++nextQuery));
+  return solidQuery(fn, localIds.get(fn));
+};
 
 export const runQueryImpl = (q, argument) => Promise.resolve(q(argument));
 
 export const prefetchImpl = (q, argument) => {
-  Promise.resolve(q(argument)).catch(() => {});
+  try {
+    Promise.resolve(q(argument)).catch(() => {});
+  } catch {}
 };
 
 // Revalidation prefix-matches keys; the `[` keeps "user" from matching "userPosts".
-export const queryKey = (q) => q.key + "[";
+export const queryKeyImpl = (q) => q.key + "[";
 
 export const queryKeyForImpl = (q, argument) => q.keyFor(argument);
 
-export const revalidateKeys = (keys) => () => {
+export const revalidateKeysImpl = (keys) => () => {
   revalidate(keys);
 };
 
-export const revalidateAll = () => {
+export const revalidateAllImpl = () => {
   revalidate();
 };

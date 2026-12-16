@@ -46,3 +46,11 @@ export const withRequestEventImpl = (request) => (action) => () => {
     trace: event.response.headers.get("x-trace") ?? "",
   };
 };
+
+export const queryName = (key) => key;
+
+export const rawCall = (fn) => (raw) => () => fn(raw);
+export const invalidResult = async () => "not an integer";
+export const runMutation = (fn) => () => fn(7);
+
+export const roundTrip = (value) => JSON.parse(JSON.stringify(value));

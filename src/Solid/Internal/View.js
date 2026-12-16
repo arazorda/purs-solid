@@ -6,6 +6,8 @@ import {
   For,
   Hydration,
   isHydrating,
+  getOwner,
+  isDisposed,
   lazy as solidLazy,
   Loading,
   Match,
@@ -105,8 +107,21 @@ export const fieldProps = (entry, value) => propsObject(0, "", [entry(value)], n
 export const fieldPart = (entry, value, k) => {
   const find = (prop) => (prop.m === PROPS ? prop.v.map(find).find((part) => part !== undefined) : prop.k === k ? prop : undefined);
   const part = find(entry(value));
-  return part.m === REACTIVE ? part.v() : part.v;
+  return part.m === REACTIVE ? part.v() : part.m === EVENT ? ownedHandler(part.v) : part.v;
 };
+
+export const bindProp = (entry, value, propKey, eventKey) => {
+  const find = (prop, k) => (prop.m === PROPS ? prop.v.map((p) => find(p, k)).find((p) => p !== undefined) : prop.k === k ? prop : undefined);
+  const tree = entry(value);
+  const prop = find(tree, propKey);
+  const ev = find(tree, eventKey);
+  return {
+    get: prop.m === REACTIVE ? prop.v : () => prop.v,
+    on: ownedHandler(ev.v),
+  };
+};
+
+export const htmlValue = (prop) => (prop.m === REACTIVE ? prop.v() : prop.v);
 
 export const textJsx = (value) => value;
 
@@ -128,6 +143,12 @@ export const bindingPropImpl = (k, convert, v) =>
   typeof v === "function" ? { k, m: REACTIVE, v: () => convert(v()) } : { k, m: STATIC, v: convert(v) };
 
 export const eventPropImpl = (k, handler) => ({ k, m: EVENT, v: (event) => handler(event)() });
+
+// Capture on realization. A JSX description can be reused by several owners.
+export const ownedHandler = (run) => {
+  const owner = getOwner();
+  return owner ? (arg) => { if (!isDisposed(owner)) return run(arg); } : run;
+};
 
 export const listen = (node, name, handler) => {
   addEvent(node, name, handler, false);
@@ -167,6 +188,7 @@ const defineMerged = (object, k, entries, read) => {
 const staticComponents = new Map();
 
 const staticComponent = (tag) => {
+  if (tag.includes("-")) return dynamic(() => tag, { static: true });
   let component = staticComponents.get(tag);
   if (component === undefined) {
     component = dynamic(() => tag, { static: true });
@@ -191,7 +213,7 @@ const propsObject = (namespace, tag, props, children) => {
     for (let i = 0; i < props.length; i += 1) {
       const prop = props[i];
       if (prop.m === PROPS) add(prop.v);
-      else if (prop.m === REF) (refs ??= []).push(prop.v);
+      else if (prop.m === REF) (refs ??= []).push(ownedHandler(prop.v));
       else if (prop.k === "class") (classes ??= []).push(prop);
       else if (prop.k === "style") (styles ??= []).push(prop);
       else if (prop.m === REACTIVE) {
@@ -200,9 +222,10 @@ const propsObject = (namespace, tag, props, children) => {
       }
       else if (prop.m === EVENT && isServer) continue;
       else if (prop.m === EVENT && prop.k.startsWith("on:")) {
-        (refs ??= []).push((node) => listen(node, prop.k.slice(3), prop.v));
+        const callback = ownedHandler(prop.v);
+        (refs ??= []).push((node) => listen(node, prop.k.slice(3), callback));
       }
-      else object[prop.k] = prop.v;
+      else object[prop.k] = prop.m === EVENT ? ownedHandler(prop.v) : prop.v;
     }
   };
   add(props);
@@ -232,7 +255,8 @@ const realizeElement = (el) =>
     ? createComponent(staticComponent(el.tag), propsObject(el.ns, el.tag, el.props, el.children))
     : untrack(() => cloneElement(el));
 
-const untemplatable = new Set(["html", "head", "body", "template"]);
+// Elements whose <template> parsing implicitly inserts wrapper nodes (e.g. <table><tr> -> <tbody>).
+const untemplatable = new Set(["html", "head", "body", "template", "table", "thead", "tbody", "tfoot", "tr"]);
 const templatable = (tag) => !untemplatable.has(tag) && !tag.includes("-");
 
 const inTemplate = (child, ns) =>
@@ -310,37 +334,59 @@ const fill = (node, el) => {
   }
 };
 
-// Marks the values `lazy` may load: a loaded export without it isn't a component.
-const componentTag = Symbol.for("purs-solid/component");
-const tagged = (component) => Object.assign(component, { [componentTag]: true });
-
-export const componentRep = (render) => tagged((props) => realize(render(props)()));
+export const componentRep = (render) => (props) => realize(render(props)());
 
 export const componentElement = (component, props) => () => createComponent(component, props);
 
 export const propsComponentElement = (component, props, children) => () =>
   createComponent(component, propsObject(0, "", props, children));
 
+const jsCallbackTag = Symbol.for("purs-solid/js-callback");
+
+const unwrapJsValue = (value) =>
+  value != null && typeof value === "object" && jsCallbackTag in value
+    ? ownedHandler(value[jsCallbackTag])
+    : value;
+
 // `undefined` values are left out so the component's defaults apply.
 export const jsPropsComponentElement = (component, entries) => () => {
   const object = {};
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i];
-    if (entry.get !== undefined) Object.defineProperty(object, entry.key, { get: entry.get, enumerable: true });
-    else if (entry.value !== undefined) object[entry.key] = entry.value;
+    if (entry.get !== undefined) {
+      const get = entry.get;
+      Object.defineProperty(object, entry.key, { get: () => unwrapJsValue(get()), enumerable: true });
+    } else if (entry.value !== undefined) {
+      object[entry.key] = unwrapJsValue(entry.value);
+    }
   }
   return createComponent(component, object);
 };
 
 // Falsy values inside a `Just` are boxed so `Show` / `Match` treat them as present.
+// Reuse singletons so keyed Show/Match keep their DOM when a falsy value is unchanged.
 class Falsy {
   constructor(value) {
     this.value = value;
   }
 }
 
-export const whenValue = (value) =>
-  value === false || value === 0 || value === "" || value == null || Number.isNaN(value) ? new Falsy(value) : value;
+const FALSY_FALSE = new Falsy(false);
+const FALSY_ZERO = new Falsy(0);
+const FALSY_EMPTY = new Falsy("");
+const FALSY_NULL = new Falsy(null);
+const FALSY_UNDEF = new Falsy(undefined);
+const FALSY_NAN = new Falsy(NaN);
+
+export const whenValue = (value) => {
+  if (value === false) return FALSY_FALSE;
+  if (value === 0) return FALSY_ZERO;
+  if (value === "") return FALSY_EMPTY;
+  if (value === null) return FALSY_NULL;
+  if (value === undefined) return FALSY_UNDEF;
+  if (Number.isNaN(value)) return FALSY_NAN;
+  return value;
+};
 
 const fromWhen = (value) => (value instanceof Falsy ? value.value : value);
 
@@ -510,43 +556,33 @@ export const childrenArrayImpl = (resolve) => {
   return () => resolved.toArray().map((child) => new Prerealized(child));
 };
 
-// purs-solid/vite registers each lazily loaded module; unbundled, modules load
-// from next to this one. The specifier is a variable so that bundlers don't
-// read it as a pattern matching every compiled module.
-const lazyModules = new Map();
+// Vite turns a direct import into a loader. In unbundled code we have
+// the component itself, so preserve the asynchronous rendering semantics.
+const lazySource = (source) =>
+  typeof source === "function"
+    ? { load: () => Promise.resolve({ default: source }), name: "default" }
+    : source;
 
-export const registerLazyModule = (name, load) => {
-  lazyModules.set(name, load);
+export const lazyImpl = (source) => {
+  const { load, name } = lazySource(source);
+  const component = solidLazy(load, { export: name });
+  const wrapper = ({ fallback, ...props }) => loadingImpl(null, fallback, componentElement(component, props))();
+  wrapper.preload = () => component.preload();
+  return wrapper;
 };
 
-const importCompiled = (name) => {
-  const specifier = `../${name}/index.js`;
-  return import(/* @vite-ignore */ specifier);
-};
-
-export const loadModule = (name) => () => (lazyModules.get(name) ?? importCompiled)(name);
-
-const loadComponent = (moduleName, exportName, load) => () =>
-  load().then((module) => {
-    if (module[exportName]?.[componentTag] !== true) {
-      throw new Error(`purs-solid: ${moduleName}.${exportName} is loaded lazily, but it isn't a component`);
-    }
-    return module;
-  });
-
-export const lazyImpl = (moduleName, exportName, load) =>
-  tagged(solidLazy(loadComponent(moduleName, exportName, load), { export: exportName }));
-
-export const clientOnlyImpl = (moduleName, exportName, load) => {
-  const component = solidClientOnly(loadComponent(moduleName, exportName, load), { export: exportName, lazy: true });
-  return tagged((props) =>
+export const clientOnlyImpl = (source) => {
+  const { load, name } = lazySource(source);
+  const component = solidClientOnly(load, { export: name, lazy: true });
+  const wrapper = (props) =>
     component({
       ...props,
       get fallback() {
         return realize(props.fallback);
       },
-    })
-  );
+    });
+  wrapper.preload = () => component.preload?.();
+  return wrapper;
 };
 
 export const preloadImpl = (component) => {

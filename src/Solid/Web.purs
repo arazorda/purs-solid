@@ -2,6 +2,7 @@
 module Solid.Web
   ( isServer
   , ClientRenderOptions
+  , renderBrowser
   , render
   , renderWith
   , hydrate
@@ -21,8 +22,8 @@ import Effect (Effect)
 import Effect.Exception (Error, error, throw, throwException, try)
 import Effect.Uncurried (EffectFn4, runEffectFn4)
 import Prim.Row as Row
-import Solid.Owner (Owner)
-import Solid.Internal.View (JSX, Realized, realize)
+import Solid.Internal.View (JSX, Realized, realize, View, Browser, runView)
+import Solid.Scope (Sink)
 import Web.DOM.Element (Element)
 import Web.DOM.NonElementParentNode (getElementById)
 import Web.HTML (window)
@@ -39,11 +40,9 @@ foreign import isServer :: Effect Boolean
 type ClientRenderOptions =
   ( -- | Sees every error an `errored` boundary under this root renders a
     -- | fallback for, once per error.
-    onError :: Error -> Effect Unit
+    onError :: Error -> Sink Unit
   -- | Distinguishes several independently hydrated roots on one page.
   , renderId :: String
-  -- | Parent the root under an existing owner.
-  , owner :: Owner
   )
 
 -- | Appends the view to `mount`'s children. The result disposes it.
@@ -104,3 +103,6 @@ hydrateAt id view = void (requireElementById id >>= rethrow >>= hydrate view >>=
 
 rethrow :: forall a. Either Error a -> Effect a
 rethrow = either throwException pure
+
+renderBrowser :: View Browser -> Element -> Effect (Either Error (Effect Unit))
+renderBrowser = render <<< runView

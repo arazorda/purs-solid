@@ -4,26 +4,94 @@ module Test.Core.Reactivity
 
 import Prelude
 
+import Control.Promise (fromAff)
 import Data.Array as Array
+import Data.Foldable (for_)
+import Effect.Exception as Exception
+import Data.Either (isLeft)
 import Data.Tuple.Nested ((/\))
-import Effect (Effect)
+import Effect.Aff as Aff
 import Effect.Class (liftEffect)
 import Effect.Exception (message)
 import Effect.Ref as Ref
 import Partial.Unsafe (unsafeCrashWith)
-import Solid.Reactivity (createEffect, createEffectWith, createEffect_, createMemo, createReaction, createRenderEffect_, createWritableMemo, createWritableMemoWith, flush, track, withFlush)
-import Solid.Root (createRoot)
-import Solid.Signal (createSignal, createSignalWith, eqEquality, get, set)
-import Test.Solid (settle, solidIt)
+import Solid.Async as Async
+import Solid.Internal.Setup (Owned(..))
+import Solid.Internal.Scope (EventFor(..))
+import Solid.Internal.Tracked (Memo(..))
+import Solid.Owned as Owned
+import Solid.Internal.Memo (createMemo, createWritableMemo, createWritableMemoWith)
+import Solid.Reactivity (createEffect, createEffectWith, createEffect_, createReaction, createRenderEffect_, flush, track, withFlush)
+import Solid.Scope as Scope
+import Solid.Signal (Accessor, createSignal, createSignalWith, eqEquality, getCommitted, set)
+import Solid.Unsafe (createRoot)
+import Test.Solid (settle, solidIt, expectDiagnostic)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
+import Unsafe.Reference (unsafeRefEq)
 
-logTo :: Ref.Ref (Array String) -> String -> Effect Unit
-logTo ref entry = Ref.modify_ (_ <> [ entry ]) ref
+logTo :: Ref.Ref (Array String) -> String -> Scope.Sink Unit
+logTo ref entry = Scope.modifyRef (_ <> [ entry ]) ref
 
 spec :: Spec Unit
 spec = describe "Solid.Reactivity" do
+  solidIt "rejects a memo read after disposal even through an escaped foreign callback" do
+    parts <- liftEffect $ createRoot \dispose -> do
+      memo <- createMemo (pure 1 :: Accessor Int)
+      pure { memo, dispose }
+    liftEffect parts.dispose
+    result <- liftEffect (Exception.try (getCommitted parts.memo))
+    isLeft result `shouldEqual` true
+
+  solidIt "guards both sides of a scoped signal if foreign code retains the callbacks" do
+    let Owned setup = Owned.signal 1
+    parts <- liftEffect $ createRoot \dispose -> do
+      state <- setup
+      let
+        Memo read = state.value
+        Event write = state.set 2
+      pure { read, write, dispose }
+    liftEffect parts.write
+    liftEffect flush
+    liftEffect (getCommitted parts.read) >>= flip shouldEqual 2
+    liftEffect parts.dispose
+    liftEffect (Exception.try (getCommitted parts.read)) >>= isLeft >>> shouldEqual true
+    liftEffect (Exception.try parts.write) >>= isLeft >>> shouldEqual true
+
+  solidIt "refuses escaped async reads and reaction tracking after disposal" do
+    parts <- liftEffect $ createRoot \dispose -> do
+      source /\ _ <- Async.createAsync (pure (pure 1))
+      reaction <- createReaction (pure unit)
+      pure { source, reaction, dispose }
+    liftEffect parts.dispose
+    liftEffect (Exception.try (track parts.reaction (pure 1 :: Accessor Int))) >>= isLeft >>> shouldEqual true
+    Aff.try (Async.resolve parts.source) >>= isLeft >>> shouldEqual true
+
+  solidIt "reports a sustained burst of effect applications in development" do
+    expectDiagnostic "purs-solid:rapid-effect" do
+      liftEffect do
+        source /\ setter <- createSignal 0
+        dispose <- createRoot \dispose -> do
+          createEffect_ source (const (pure unit))
+          pure dispose
+        for_ (Array.range 1 110) \n -> withFlush (set setter n)
+        dispose
+
   describe "createMemo" do
+    solidIt "a synchronous memo preserves a promise as data" do
+      promise <- liftEffect (fromAff (pure 7))
+      result <- liftEffect $ createRoot \_ -> do
+        source /\ _ <- createSignal promise
+        createMemo source
+      actual <- liftEffect (getCommitted result)
+      shouldEqual (unsafeRefEq promise actual) true
+      settled <- Async.resolve result
+      shouldEqual (unsafeRefEq promise settled) true
+      source /\ reload <- liftEffect $ createRoot \_ -> Async.createAsync (pure (pure promise))
+      loaded <- Async.resolve source
+      refreshed <- Async.refreshAff reload
+      shouldEqual (unsafeRefEq promise loaded && unsafeRefEq promise refreshed) true
+
     solidIt "notifies only when its result changes" do
       log <- liftEffect (Ref.new [])
       setSource <- liftEffect $ createRoot \_ -> do
@@ -66,11 +134,11 @@ spec = describe "Solid.Reactivity" do
           source /\ setSource <- createSignal 5
           derived /\ setDerived <- createWritableMemo ((_ * 10) <$> source)
           pure { derived, setSource, setDerived }
-        initial <- withFlush (get parts.derived)
+        initial <- withFlush (getCommitted parts.derived)
         withFlush (set parts.setDerived 99)
-        written <- get parts.derived
+        written <- getCommitted parts.derived
         withFlush (set parts.setSource 6)
-        rederived <- get parts.derived
+        rederived <- getCommitted parts.derived
         pure [ initial, written, rederived ]
       result `shouldEqual` [ 50, 99, 60 ]
 
@@ -80,8 +148,8 @@ spec = describe "Solid.Reactivity" do
       parts <- liftEffect $ createRoot \dispose -> do
         value /\ setValue <- createSignal 0
         createEffect value \v -> do
-          logTo log ("apply " <> show v)
-          pure (logTo log ("cleanup " <> show v))
+          Scope.perform (logTo log ("apply " <> show v))
+          Scope.release (Scope.cleanupRef (_ <> [ "cleanup " <> show v ]) log)
         pure { setValue, dispose }
       settle
       liftEffect (set parts.setValue 1)
@@ -94,8 +162,7 @@ spec = describe "Solid.Reactivity" do
       setValue <- liftEffect $ createRoot \_ -> do
         value /\ setValue <- createSignal 0
         createEffectWith { defer: true } value \v -> do
-          logTo log (show v)
-          pure (pure unit)
+          Scope.perform (logTo log (show v))
         pure setValue
       settle
       liftEffect (set setValue 1)
@@ -108,8 +175,8 @@ spec = describe "Solid.Reactivity" do
         value /\ setValue <- createSignal 0
         let checked = value <#> \v -> if v > 0 then unsafeCrashWith "boom" else v
         createEffectWith { onError: logTo log <<< message } checked \v -> do
-          logTo log ("apply " <> show v)
-          pure (pure unit)
+          Scope.perform (logTo log ("apply " <> show v))
+          pure unit
         pure setValue
       settle
       liftEffect (set setValue 1)
@@ -133,7 +200,7 @@ spec = describe "Solid.Reactivity" do
       fired <- liftEffect (Ref.new 0)
       parts <- liftEffect $ createRoot \_ -> do
         value /\ setValue <- createSignal 0
-        reaction <- createReaction (Ref.modify_ (_ + 1) fired)
+        reaction <- createReaction (Scope.modifyRef (_ + 1) fired)
         pure { value, setValue, reaction }
       liftEffect (track parts.reaction parts.value)
       liftEffect (set parts.setValue 1)
@@ -147,13 +214,13 @@ spec = describe "Solid.Reactivity" do
       value /\ setValue <- createSignal "old"
       set setValue "new"
       flush
-      get value
+      getCommitted value
     result `shouldEqual` "new"
 
   solidIt "unobserved runs when a signal loses its last reader" do
     calls <- liftEffect (Ref.new 0)
     dispose <- liftEffect $ createRoot \disposeRoot -> do
-      value /\ _ <- createSignalWith { unobserved: Ref.modify_ (_ + 1) calls } 1
+      value /\ _ <- createSignalWith { unobserved: Scope.modifyRef (_ + 1) calls } 1
       createEffect_ value \_ -> pure unit
       pure disposeRoot
     settle
@@ -166,9 +233,19 @@ spec = describe "Solid.Reactivity" do
     setValue <- liftEffect $ createRoot \_ -> do
       source /\ setSource <- createSignal { n: 1 }
       derived /\ _ <- createWritableMemoWith { equals: eqEquality } source
-      createEffect_ derived \_ -> Ref.modify_ (_ + 1) runs
+      createEffect_ derived \_ -> Scope.modifyRef (_ + 1) runs
       pure setSource
     settle
     liftEffect (set setValue { n: 1 })
     settle
     liftEffect (Ref.read runs) >>= shouldEqual 1
+
+  solidIt "createWritableMemoWith lazy allows set before first read" do
+    result <- liftEffect do
+      parts <- createRoot \_ -> do
+        source /\ _ <- createSignal 1
+        memo /\ setter <- createWritableMemoWith { lazy: true } source
+        pure { memo, setter }
+      withFlush (set parts.setter 9)
+      getCommitted parts.memo
+    result `shouldEqual` 9

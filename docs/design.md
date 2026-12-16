@@ -1,5 +1,7 @@
 # Design
 
+The [migration guide](type-safety.md) explains the guarantees and runtime checks in the Solid 2.0.5 bindings.
+
 ## Scope
 
 purs-solid adds type-checked bindings to the public APIs of `solid-js`, `@solidjs/web`, `@solidjs/router`, `@solidjs/meta` and `@solidjs/vite-plugin` start mode.
@@ -16,14 +18,20 @@ In Vite builds (unless `compileViews: false`), `vite/compile.mjs` rewrites eleme
 
 ## Rules
 
-1. **Derived values are pure and writes are effects.** `Accessor` is a lawful `Monad`. Effects split into a tracked computation (`Accessor a` or `Async a`) and an untracked apply step.
-2. **Owned code runs in `Setup`**, a newtype over `Effect`. `set`, `modify`, `refresh` and `get` run in `Effect`. In `Setup`, use `sample` for an initial value and `liftSetup` for external effects. `createSignal` and `createRoot` work in both through the sealed `MonadReactive` class.
-3. **Async is part of the graph.** `createAsync :: Accessor (Aff a) -> Setup (Async a /\ Refresh a)` cancels superseded fibers. Render or derive from an `Async`, or await it with `resolve`. Supplying `loadingValue` gives an `Accessor`. Async projections are `AsyncStore`s, whose values read as `Async`. Optimistic writes run inside an `Action` or a router action's `onSubmit` hook.
+1. **Derived values are pure.** Effects acquire resources in `Managed`. Sink operations and cleanup have no signal write capability. Event-producing resources require `Settled`. `Component.scoped` introduces a fresh region for memo readers and writers. `Owned.onSettled` preserves the same region through subscriptions. Detached completions have a separate capability with no reactive writes.
+2. **Setup and dispatch are separate.** `Event.handle` samples committed inputs once before the write phase. `Root.withRoot` keeps detached graph handles inside a fresh region. `Event.createTask` ties concurrent submissions to one owner. Transactions suspend only on `Load`.
+3. **Async readiness stays in the type.** `createAsync` takes an `Accessor (Load a)` and cancels superseded fibers. Use `await` or `awaitStore` to give views a fallback, or `resolve` in `Aff`. A `loadingValue` gives an `Accessor` immediately. Optimistic writes run inside an `Action` or a router action's `onSubmit` hook.
 4. **Passing a prop isn't reading it.** Props are plain records; reactive fields are `Accessor a`.
-5. **JSX is a description.** Parents and control flow realize a view when they need it. Hydration expects the same tree on both sides. Use `clientOnly` for a view that requires the browser.
+5. **Views and setup carry an environment.** Response declarations (`httpStatus`, `httpHeader`) require `ServerResponse` (`SetupFor Server` or `ServerDecl`); `Setup.onServer` accepts only non-allocating `ServerDecl` so server-only code cannot shift hydration IDs. Hydration takes a universal view. Adapt browser-only components with `clientOnly` and share validated props through `Solid.Application`.
 6. **Stores are updated with typed paths and pure `Update` values**, applied to Solid's draft in the FFI. Non-structural values are marked raw (`markRaw`) before entering a store (`StoreValue`), because Solid 2 proxies class instances and PureScript ADTs are class instances.
-7. **Typed DOM.** Element props are records checked field by field against the element's `dom-indexed` row; every attribute accepts a value or an `Accessor`.
-8. **Data crossing server and client is `Serializable`** (primitives, `Nullable`, arrays, records) or goes through an explicit codec.
+7. **Typed DOM.** Validate the whole props row for conflicting bindings before checking individual fields against `dom-indexed`. Text, JSX and `html` are alternative child forms. Only `TrustedHtml` can fill the HTML form. URL fields require `SafeUrl`. Custom events use a codec for their detail payload.
+8. **Data crossing a boundary has a codec.** `Serializable` supplies validation for server functions, queries, mutations and serialized async data. Typed request registries decode every read.
+9. **Row identities survive edits.** `KeyedArray` tracks its identity field at the type level. Insertion checks uniqueness, and patches cannot change the key. `KeyedSetter` retains the field during reconciliation. A store cursor carries the readiness of its reader in a nominal parameter.
+10. **Reads and writes have different capabilities.** `Read` limits query implementations to read adapters. Only queries can enter the router cache. Pages and layouts supply `RouteSetup` for cached reads, navigation, search and router action hooks. Ordinary components receive data or callbacks through props.
+11. **Hydration uses a snapshot.** `Application` checks the name, schema version, build and request inputs. Both renders consume the same decoded JSON. `Application.component` and `Application.element` supply it directly through `AppSetup flags`. Only declared Boolean labels are valid in `Render.flag`.
+12. **Loading dependencies and ref writes must be inspectable.** The compiler checks primitives, containers, record fields and derived `Generic` representations recursively.
+13. **Edits keep their identity.** `Mutation.edit` derives the entity ID and expected revision from a `Snapshot`. The patch is a subset of the value fields. Whole collections carry a different revision type. The adapter must authorize the ID and compare the revision atomically with the write.
+14. **Retry belongs to a failed attempt.** `Mutation.view` requires idle, pending, success and failure branches. Only a retryable failure supplies a handler. Starting another attempt or disposing the owner revokes it. The server checks the principal on each attempt. Durable deduplication across workers requires persistent storage.
 
 ## FFI rules
 

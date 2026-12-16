@@ -4,17 +4,25 @@ module Examples.Hydration.Client
 
 import Prelude
 
-import Data.Foldable (for_)
+import Data.Argonaut.Parser (jsonParser)
+import Data.Either (either)
+import Effect.Exception (throw, throwException)
+import Solid.Application as Application
+import Web.DOM.Node (textContent)
+import Web.DOM.Element as Element
 import Effect (Effect)
 import Examples.Hydration.App (app)
-import Solid.Web (hydrateAt, requireElementById)
+import Solid.Scope as Scope
+import Solid.Web (requireElementById)
 import Web.DOM.Element (setAttribute)
 
 -- | Marks `#app` for the hydration test: `data-fetched` if the client fetched
 -- | the greeting itself, `data-hydrated` once hydrated.
 main :: Effect Unit
 main = do
-  hydrateAt "app" (app { onFetch: mark "data-fetched" })
-  mark "data-hydrated"
-  where
-  mark name = requireElementById "app" >>= flip for_ (setAttribute name "")
+  root <- requireElementById "app" >>= either throwException pure
+  script <- requireElementById "payload" >>= either throwException pure
+  raw <- textContent (Element.toNode script) >>= either throw pure <<< jsonParser
+  let client = app { onFetch: Scope.setDataAttribute "fetched" "" root }
+  _ <- Application.hydrate client raw root >>= either throwException pure
+  setAttribute "data-hydrated" "" root

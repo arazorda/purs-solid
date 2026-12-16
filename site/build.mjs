@@ -5,6 +5,7 @@
 // Code samples are `-- region name` … `-- endregion` blocks of site/src, so
 // everything the pages show has been compiled.
 
+import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { argv } from "node:process";
@@ -33,26 +34,32 @@ for (const file of sources(join(siteDir, "src"))) {
   }
 }
 
+// Pin both packages to the revision that compiled the examples.
+const revision = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA ||
+  execFileSync("git", ["rev-parse", "HEAD"], { cwd: rootDir, encoding: "utf8" }).trim();
+const repository = "https://github.com/arazorda/purs-solid.git";
+regions.set("install-package", ["purs-solid:", `  git: ${repository}`, `  ref: "${revision}"`]);
+regions.set("install-vite", [`npm install --save-dev @solidjs/vite-plugin@3 vite@8 "git+${repository}#${revision}"`]);
+
 const dedent = (lines) => {
   const indent = Math.min(...lines.filter((line) => line.trim()).map((line) => line.match(/^ */)[0].length));
   return lines.map((line) => line.slice(indent)).join("\n").trim();
 };
 
-const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
 const token = /("""[\s\S]*?"""|"(?:\\.|[^"\\\n])*")|(--.*)|\b(module|import|where|do|let|in|case|of|if|then|else|forall|type|data|newtype|instance|class|derive|as)\b|\b([A-Z][\w']*)\b|\b(\d+(?:\.\d+)?)\b/g;
 const kinds = ["str", "com", "kw", "ty", "num"];
 
 const highlight = (source) => {
-  let html = "";
+  const tokens = [];
   let last = 0;
   for (const match of source.matchAll(token)) {
-    html += escape(source.slice(last, match.index));
+    if (match.index > last) tokens.push({ kind: "", value: source.slice(last, match.index) });
     const kind = kinds[match.slice(1).findIndex((group) => group !== undefined)];
-    html += `<span class="${kind}">${escape(match[0])}</span>`;
+    tokens.push({ kind, value: match[0] });
     last = match.index + match[0].length;
   }
-  return html + escape(source.slice(last));
+  if (last < source.length) tokens.push({ kind: "", value: source.slice(last) });
+  return tokens;
 };
 
 const snippets = (name) => {
@@ -103,7 +110,7 @@ writeFileSync(
   join(outDir, "docs", "index.html"),
   document({
     title: "Docs · purs-solid",
-    description: "A guide to purs-solid: components, reactivity, stores, async, routing, SSR and start mode.",
+    description: "A guide to purs-solid: type safety, components, reactivity, stores, async, routing, SSR, start mode and differences from Solid 2.",
     root: "../",
     body: pages.docs,
     head: pages.hydration,
@@ -116,6 +123,10 @@ run("spago", ["bundle", "-p", "purs-solid-site", "--module", "Site.Client", "--b
 if (!argv.includes("--no-api")) {
   run("spago", ["docs"]);
   cpSync(join(rootDir, "generated-docs", "html"), join(outDir, "api"), { recursive: true });
+  const modules = new Set(readdirSync(join(outDir, "api")));
+  for (const [, file] of pages.docs.matchAll(/href="\.\.\/api\/([^"]+\.html)"/g)) {
+    if (!modules.has(file)) throw new Error("Missing API documentation for " + file);
+  }
 }
 
 console.log(`[site] ${regions.size} samples, pages written to ${outDir}`);

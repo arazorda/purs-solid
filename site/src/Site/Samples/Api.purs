@@ -9,7 +9,7 @@ import Prelude
 import Solid.Start.ServerFunction as Server
 import Solid.Start.UseServer (useServer)
 
-greet :: Server.ServerFunction String String
-greet = Server.serverFunction \name ->
+greet :: Server.ServerQuery String String
+greet = Server.serverQuery \name ->
   pure ("Hello, " <> name)
 -- endregion

@@ -16,6 +16,10 @@ module Solid.Start.RequestEvent
   , setResponseStatus
   , setResponseHeader
   , appendResponseHeader
+  , Registry
+  , registry
+  , readLocal
+  , writeLocal
   , LocalKey
   , localKey
   , getLocal
@@ -24,13 +28,21 @@ module Solid.Start.RequestEvent
 
 import Prelude
 
-import Data.Maybe (Maybe)
+import Data.Argonaut.Core (Json)
+import Data.Either (either)
+import Data.Maybe (Maybe(..))
 import Data.Nullable (Nullable, toMaybe)
+import Data.Symbol (class IsSymbol, reflectSymbol)
 import Effect (Effect)
-import Effect.Uncurried (EffectFn2, EffectFn3, EffectFn4, runEffectFn2, runEffectFn3, runEffectFn4)
+import Effect.Exception (throw)
+import Effect.Uncurried (EffectFn1, runEffectFn1, EffectFn2, EffectFn3, EffectFn4, runEffectFn2, runEffectFn3, runEffectFn4)
 import Foreign.Object (Object)
-import Prim.Row as Row
 import Foreign.Object as Object
+import Prim.Row as Row
+import Prim.RowList as RL
+import Record as Record
+import Solid.Codec (Codec, class Fields, decode, encode)
+import Type.Proxy (Proxy(..))
 import Web.Fetch.Request (Request)
 
 foreign import data RequestEvent :: Type
@@ -113,20 +125,67 @@ appendResponseHeader name value event = runEffectFn4 responseHeaderImpl event na
 
 foreign import responseHeaderImpl :: EffectFn4 RequestEvent String String Boolean Unit
 
--- | A typed slot in the request's `locals`. Define each key once and share it:
--- | two keys with the same name refer to the same slot.
-newtype LocalKey :: Type -> Type
-newtype LocalKey a = LocalKey String
+-- | A fresh typed request slot. Share the key between writers and readers.
+foreign import data LocalKey :: Type -> Type
 
-localKey :: forall a. String -> LocalKey a
-localKey = LocalKey
+type role LocalKey nominal
+
+localKey :: forall a. String -> Effect (LocalKey a)
+localKey = runEffectFn1 localKeyImpl
+
+foreign import localKeyImpl :: forall a. EffectFn1 String (LocalKey a)
 
 getLocal :: forall a. LocalKey a -> RequestEvent -> Effect (Maybe a)
-getLocal (LocalKey name) event = toMaybe <$> runEffectFn2 getLocalImpl event name
+getLocal key event = map _.value <<< toMaybe <$> runEffectFn2 getLocalImpl event key
 
 setLocal :: forall a. LocalKey a -> a -> RequestEvent -> Effect Unit
-setLocal (LocalKey name) value event = runEffectFn3 setLocalImpl event name value
+setLocal key value event = runEffectFn3 setLocalImpl event key value
 
-foreign import getLocalImpl :: forall a. EffectFn2 RequestEvent String (Nullable a)
+foreign import getLocalImpl :: forall a. EffectFn2 RequestEvent (LocalKey a) (Nullable { value :: a })
 
-foreign import setLocalImpl :: forall a. EffectFn3 RequestEvent String a Unit
+foreign import setLocalImpl :: forall a. EffectFn3 RequestEvent (LocalKey a) a Unit
+
+-- | A static schema shared by middleware and server functions, even when
+-- | compiled in separate bundles. Each namespace belongs to one application.
+-- | For handles that cannot be encoded, allocate a LocalKey in Effect.
+data Registry (namespace :: Symbol) (schema :: Row Type) = Registry String (Record schema)
+
+type role Registry nominal nominal
+
+registry :: forall @namespace schema list row. IsSymbol namespace => RL.RowToList schema list => Fields list schema row => Record schema -> Registry namespace schema
+registry = Registry (reflectSymbol (Proxy :: Proxy namespace))
+
+readLocal
+  :: forall @name namespace schema rest a
+   . IsSymbol name
+  => Row.Cons name (Codec a) rest schema
+  => Row.Lacks name rest
+  => Registry namespace schema
+  -> RequestEvent
+  -> Effect (Maybe a)
+readLocal (Registry namespace schema) event = do
+  let label = Proxy :: Proxy name
+  let name = reflectSymbol label
+  stored <- toMaybe <$> runEffectFn3 readLocalImpl event namespace name
+  case stored of
+    Nothing -> pure Nothing
+    Just entry -> either (\err -> throw ("Invalid local " <> namespace <> "." <> name <> ": " <> err))
+      (pure <<< Just)
+      (decode (Record.get label schema) entry.value)
+
+writeLocal
+  :: forall @name namespace schema rest a
+   . IsSymbol name
+  => Row.Cons name (Codec a) rest schema
+  => Row.Lacks name rest
+  => Registry namespace schema
+  -> a
+  -> RequestEvent
+  -> Effect Unit
+writeLocal (Registry namespace schema) value event =
+  runEffectFn4 writeLocalImpl event namespace (reflectSymbol label) (encode (Record.get label schema) value)
+  where
+  label = Proxy :: Proxy name
+
+foreign import readLocalImpl :: EffectFn3 RequestEvent String String (Nullable { value :: Json })
+foreign import writeLocalImpl :: EffectFn4 RequestEvent String String Json Unit

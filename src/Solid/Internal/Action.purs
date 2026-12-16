@@ -8,8 +8,6 @@ import Prelude
 
 import Effect (Effect)
 import Effect.Aff (Aff)
-import Effect.Aff.Class (class MonadAff)
-import Effect.Class (class MonadEffect)
 import Solid.Internal.Optimistic (class MonadOptimistic)
 
 -- | A sequence of steps: effects run inside the transaction, async work
@@ -38,12 +36,6 @@ instance Bind Action where
     Await aff -> Await ((_ >>= f) <$> aff)
 
 instance Monad Action
-
-instance MonadEffect Action where
-  liftEffect = liftActionEffect
-
-instance MonadAff Action where
-  liftAff aff = Await (Done <$> aff)
 
 instance MonadOptimistic Action where
   liftOptimistic = liftActionEffect

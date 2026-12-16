@@ -5,26 +5,31 @@ module Test.Core.Component
 import Prelude
 
 import Data.Array as Array
+import Data.Either (either)
 import Data.Maybe (Maybe(..))
 import Data.String as String
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
 import Effect.Aff (Milliseconds(..), delay)
 import Effect.Class (liftEffect)
-import Effect.Exception (message)
 import Effect.Ref as Ref
+import Solid.Codec as Codec
 import Solid.Component as Component
-import Solid.Component.JS (JsComponent, jsElement)
-import Solid.Control as Control
-import Solid.JSX as JSX
-import Solid.Root (createRoot)
+import Solid.Component.JS (JsComponent, jsElement, Callback, Renderer, callback, renderer)
 import Solid.DOM.HTML as H
+import Solid.Event as Event
+import Solid.JSX as JSX
 import Solid.JSX (JSX)
+import Solid.Scope as Scope
+import Solid.Reactivity as R
 import Solid.Signal (Accessor, createSignal, set)
+import Solid.Unsafe (createRoot)
+import Test.Core.Component.Chart as Chart
+import Test.Core.Component.Greeting as Greeting
 import Test.Solid (html, jsxValue, mount, mountFirstText, solidIt, waitForHtml)
-import Web.DOM.Element (Element)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
+import Web.DOM.Element (Element)
 
 greeting :: Component.Component { name :: String }
 greeting = Component.component \props -> pure (JSX.text ("hello " <> props.name))
@@ -33,8 +38,8 @@ foreign import badge
   :: JsComponent
        ( label :: Accessor String
        , suffix :: Maybe String
-       , onPick :: String -> Effect Unit
-       , renderItem :: Int -> JSX
+       , onPick :: Callback String
+       , renderItem :: Renderer Int
        , children :: Array JSX
        )
 
@@ -42,6 +47,22 @@ foreign import clickFirstSpan :: Element -> Effect Unit
 
 spec :: Spec Unit
 spec = describe "Solid.Component" do
+  solidIt "scoped memos render and update through the public component API" do
+    source /\ setter <- liftEffect (createSignal 2)
+    seen <- liftEffect (Ref.new 0)
+    let
+      counter = Component.scoped \_ -> do
+        twice <- R.createMemo ((_ * 2) <$> source)
+        plusOne <- R.deriveMemo ((_ + 1) <$> twice)
+        R.observeMemo plusOne (\n -> Scope.perform (Scope.writeRef n seen))
+        pure (H.p { title: show <$> twice } (show <$> plusOne))
+    mounted <- mount (Component.element counter {})
+    html mounted >>= shouldEqual """<p title="4">5</p>"""
+    liftEffect (set setter 3)
+    html mounted >>= shouldEqual """<p title="6">7</p>"""
+    liftEffect (Ref.read seen) >>= shouldEqual 7
+    liftEffect mounted.dispose
+
   describe "JS components" do
     solidIt "props arrive as getters, callbacks, render callbacks and children" do
       picked <- liftEffect (Ref.new "")
@@ -50,8 +71,8 @@ spec = describe "Solid.Component" do
         use suffix = jsElement badge
           { label
           , suffix
-          , onPick: \l -> Ref.write l picked
-          , renderItem: \n -> H.em {} [ JSX.text (show n) ]
+          , onPick: callback Codec.string (Event.handler \result -> Event.perform (Scope.writeRef (either identity identity result) picked))
+          , renderItem: renderer Codec.int (either JSX.text \n -> H.em {} [ JSX.text (show n) ])
           , children: [ JSX.text "a", H.u {} [ JSX.text "b" ] ]
           }
       mounted <- mount (H.div {} [ use Nothing, use (Just "?") ])
@@ -66,7 +87,7 @@ spec = describe "Solid.Component" do
 
     solidIt "props can be left out" do
       label /\ _ <- liftEffect (createSignal "ada")
-      mounted <- mount (jsElement badge { label, onPick: \_ -> pure unit, renderItem: \_ -> JSX.empty, children: [] })
+      mounted <- mount (jsElement badge { label, onPick: callback Codec.string (Event.handler \_ -> pure unit), renderItem: renderer Codec.int (const JSX.empty), children: [] })
       html mounted >>= shouldEqual "<span>ada!</span><i></i><b></b>"
       liftEffect mounted.dispose
 
@@ -86,24 +107,17 @@ spec = describe "Solid.Component" do
     liftEffect mounted.dispose
 
   solidIt "lazy loads the definition on first use, under loading" do
-    let lazyGreeting = Component.lazy @"Test.Core.Component.Greeting.greeting" :: Component.Component { name :: String }
-    { mounted, first } <- mountFirstText (Control.loading (JSX.text "loading") (Component.element lazyGreeting { name: "lin" }))
+    let lazyGreeting = Component.lazy Greeting.greeting
+    { mounted, first } <- mountFirstText (Component.element lazyGreeting { name: "lin", fallback: JSX.text "loading" })
     first `shouldEqual` "loading"
     waitForHtml "hello lin" mounted
     liftEffect mounted.dispose
 
-  solidIt "lazy fails clearly when the export isn't a component" do
-    let notComponent = Component.lazy @"Test.Core.Component.Greeting.answer" :: Component.Component {}
-    mounted <- mount $ Control.errored (\err _ -> pure (JSX.text (message <$> err)))
-      (Control.loading (JSX.text "loading") (Component.element notComponent {}))
-    waitForHtml "purs-solid: Test.Core.Component.Greeting.answer is loaded lazily, but it isn't a component" mounted
-    liftEffect mounted.dispose
-
   solidIt "preload starts loading before first use" do
-    let lazyGreeting = Component.lazy @"Test.Core.Component.Greeting.greeting" :: Component.Component { name :: String }
+    let lazyGreeting = Component.lazy Greeting.greeting
     liftEffect (Component.preload lazyGreeting)
     let
-      view = Control.loading (JSX.text "loading") (Component.element lazyGreeting { name: "lin" })
+      view = Component.element lazyGreeting { name: "lin", fallback: JSX.text "loading" }
       -- The import's timing isn't ours: remount until it has landed.
       afterPreload tries = do
         rendered <- mountFirstText view
@@ -130,7 +144,7 @@ spec = describe "Solid.Component" do
     (ids.a /= ids.b && String.length ids.a > 0) `shouldEqual` true
 
   solidIt "clientOnly shows the fallback until the component has loaded" do
-    chart <- liftEffect (Ref.new unit) <#> \_ -> Component.clientOnly @"Test.Core.Component.Chart.chart"
+    chart <- liftEffect (Ref.new unit) <#> \_ -> Component.clientOnly Chart.chart
     { mounted, first } <- mountFirstText (Component.element chart { fallback: JSX.text "…", name: "lin" })
     first `shouldEqual` "…"
     waitForHtml "hello lin" mounted

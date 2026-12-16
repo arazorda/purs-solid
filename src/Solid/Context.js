@@ -1,11 +1,6 @@
 import { createContext, useContext } from "solid-js";
 
-const contexts = new Map();
-
-// Boxed: Solid treats `undefined` (PureScript's `unit`) as "not provided".
-export const createContextImpl = (name, defaultValue) => {
-  if (!contexts.has(name)) contexts.set(name, createContext({ value: defaultValue }, { name }));
-  return contexts.get(name);
-};
+// Box unit, which Solid would otherwise interpret as a missing value.
+export const createContextImpl = (name, value) => createContext({ value }, { name });
 
 export const useContextImpl = (context) => useContext(context).value;

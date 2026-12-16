@@ -3,42 +3,54 @@ module Test.Core.View
   ) where
 
 import Prelude
+import Solid.Lifecycle as Life
 
 import DOM.HTML.Indexed.InputType (InputType(..))
-
+import Data.Either (either, isLeft)
 import Data.Generic.Rep (class Generic)
 import Data.Maybe (Maybe(..))
+import Data.Traversable (traverse)
 import Data.Tuple.Nested ((/\))
-import Effect.Aff (Aff, Milliseconds(..), delay, throwError)
+import Effect (Effect)
+import Effect.Aff (Aff, Milliseconds(..), throwError)
 import Effect.Class (liftEffect)
 import Effect.Exception (error, message)
 import Effect.Ref as Ref
 import Partial.Unsafe (unsafeCrashWith)
+import Solid.Application as Application
+import Solid.Async as Async
 import Solid.Async (createAsync)
+import Solid.Codec as Codec
 import Solid.Component as Component
 import Solid.Context (createContext, provide, useContext)
 import Solid.Control as Control
-import Solid.DOM (element, targetChecked, targetValue)
+import Solid.DOM as DOM
+import Data.Maybe as Maybe
+import Solid.DOM (customElement)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
+import Solid.Errors (isSafeError, markSafeError)
+import Solid.Event as Event
 import Solid.JSX (text)
-import Solid.Meta as Meta
 import Solid.JSX as JSX
-import Solid.Setup (liftSetup)
+import Solid.Meta as Meta
+import Solid.Sanitize (sanitize)
+import Solid.Scope as Scope
 import Solid.Signal (Accessor, Setter, createSignal, set)
 import Solid.Signal as Signal
-import Solid.Errors (isSafeError, markSafeError)
+import Solid.Unsafe (createRoot, liftSetup)
+import Solid.Unsafe as Unsafe
 import Solid.Web as Web
-import Test.Solid (Mounted, click, html, inputText, mount, mountUsing, query, settle, solidIt, waitForHtml)
-import Unsafe.Reference (unsafeRefEq)
-import Web.DOM.Element (Element, getAttribute, namespaceURI)
-import Web.HTML.HTMLInputElement as HTMLInputElement
-import Web.HTML.HTMLElement as HTMLElement
-import Data.Traversable (traverse)
+import Test.Solid (keyed, Mounted, click, html, inputText, mount, mountUsing, query, settle, solidIt, waitForHtml)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
-import Effect (Effect)
+import Unsafe.Reference (unsafeRefEq)
+import Web.DOM.Element as Element
+import Web.DOM.Element (Element, getAttribute, namespaceURI)
+import Web.Event.Event (EventType(..))
+import Web.HTML.HTMLElement as HTMLElement
+import Web.HTML.HTMLInputElement as HTMLInputElement
 
 data Page = Home | Profile Int
 
@@ -59,7 +71,36 @@ expectElement selector mounted = query selector mounted >>= case _ of
 
 spec :: Spec Unit
 spec = describe "views" do
+  solidIt "rejects a different application version before touching the hydration root" do
+    let
+      schema = Codec.record { name: Codec.string }
+      app = Application.application @"hello" @"v2" "build-A" {} schema (Application.component \props -> pure (H.div {} props.name))
+      previous = Codec.encode (Codec.versioned @"v1" schema) { name: "outdated" }
+    mounted <- mount (H.div {} "unchanged")
+    result <- liftEffect (Application.hydrate app previous mounted.root)
+    shouldEqual (isLeft result) true
+    html mounted >>= shouldEqual "<div>unchanged</div>"
+    liftEffect mounted.dispose
+
   describe "elements and props" do
+    solidIt "a mounted listener may write on dispatch and is removed on disposal" do
+      count /\ setter <- liftEffect (createSignal 0)
+      mounted <- mount $ H.button {} "increment"
+      button <- expectElement "button" mounted
+      dispose <- liftEffect $ createRoot \dispose -> do
+        Life.onSettled do
+          Scope.listen (Element.toEventTarget button) (EventType "click") \_ ->
+            Signal.modify_ setter (_ + 1)
+        pure dispose
+      settle
+      liftEffect (click button)
+      settle
+      liftEffect (Signal.getCommitted count) >>= shouldEqual 1
+      liftEffect (dispose *> click button)
+      settle
+      liftEffect (Signal.getCommitted count) >>= shouldEqual 1
+      liftEffect mounted.dispose
+
     solidIt "renders static elements, attributes and text" do
       mounted <- mount $ H.div { id: "greeting", class: "box" } [ H.span {} "hello", text " world" ]
       html mounted >>= shouldEqual """<div id="greeting" class="box"><span>hello</span> world</div>"""
@@ -99,16 +140,30 @@ spec = describe "views" do
 
     solidIt "delegated events reach their handlers" do
       count <- signal 0
-      mounted <- mount $ H.button { onClick: \_ -> Signal.modify_ count.set (_ + 1) } (show <$> count.get)
+      mounted <- mount $ H.button { onClick: Event.handler \_ -> Signal.modify_ count.set (_ + 1) } (show <$> count.get)
       button <- expectElement "button" mounted
       liftEffect (click button *> click button)
       html mounted >>= shouldEqual "<button>2</button>"
       liftEffect mounted.dispose
 
+    solidIt "sanitized content preserves formatting and strips scripts and event attributes" do
+      mounted <- mount $ H.div {} (DOM.html (sanitize "<b onclick='alert(1)'>ok</b><script>bad()</script>"))
+      html mounted >>= shouldEqual "<div><b>ok</b></div>"
+      liftEffect mounted.dispose
+
+    solidIt "a generic event read returns Nothing on an unrelated currentTarget" do
+      checked <- liftEffect (Ref.new (Just true))
+      mounted <- mount $ H.div { onInput: Event.handler \event -> DOM.targetChecked event >>= Event.perform <<< flip Scope.writeRef checked }
+        (H.input {})
+      input <- expectElement "input" mounted
+      liftEffect (inputText "a" input)
+      liftEffect (Ref.read checked) >>= shouldEqual Nothing
+      liftEffect mounted.dispose
+
     solidIt "input events deliver the new value" do
       typed <- signal ""
       mounted <- mount $ H.div {}
-        [ H.input { onInput: \event -> targetValue event >>= set typed.set }
+        [ H.input { onValueInput: Event.handler (set typed.set) }
         , text typed.get
         ]
       input <- expectElement "input" mounted
@@ -116,10 +171,10 @@ spec = describe "views" do
       html mounted >>= shouldEqual "<div><input>hi</div>"
       liftEffect mounted.dispose
 
-    solidIt "targetChecked reads the checkbox the handler is on" do
+    solidIt "onCheckedChange reads the checkbox the handler is on" do
       checked <- signal false
       mounted <- mount $ H.div {}
-        [ H.input { type: InputCheckbox, onChange: \event -> targetChecked event >>= set checked.set }
+        [ H.input { type: InputCheckbox, onCheckedChange: Event.handler (set checked.set) }
         , text (show <$> checked.get)
         ]
       input <- expectElement "input" mounted
@@ -131,8 +186,8 @@ spec = describe "views" do
       name <- signal "ada"
       done <- signal false
       mounted <- mount $ H.div {}
-        [ H.input { id: "name", bindValue: name.get /\ name.set }
-        , H.input { id: "done", type: InputCheckbox, bindChecked: done.get /\ done.set }
+        [ H.input { id: "name", bindValue: Unsafe.customBinding name.get name.set }
+        , H.input { id: "done", type: InputCheckbox, bindChecked: Unsafe.customBinding done.get done.set }
         , text name.get
         , text (show <$> done.get)
         ]
@@ -157,8 +212,8 @@ spec = describe "views" do
       mounted <- mount $ H.div {}
         [ H.p { style: { color: colour.get, margin: "0" } } "a"
         , H.p { style: "padding: 1px" } "b"
-        , H.p { textContent: "replaced" } []
-        , H.p { innerHTML: "<b>bold</b>" } []
+        , H.p {} "replaced"
+        , H.p {} (DOM.html (Unsafe.trustHtml "<b>bold</b>"))
         ]
       html mounted >>= shouldEqual """<div><p style="color: red; margin: 0px;">a</p><p style="padding: 1px;">b</p><p>replaced</p><p><b>bold</b></p></div>"""
       write colour "green"
@@ -177,7 +232,7 @@ spec = describe "views" do
       expanded <- signal false
       seen <- liftEffect (Ref.new 0)
       mounted <- mount $ H.button
-        { role: "switch", "aria-expanded": expanded.get, "aria-level": 2, "aria-checked": Aria.Mixed, "aria-relevant": Aria.AdditionsText, "on:rowReady": \_ -> Ref.modify_ (_ + 1) seen }
+        { role: "switch", "aria-expanded": expanded.get, "aria-level": 2, "aria-checked": Aria.Mixed, "aria-relevant": Aria.AdditionsText, "on:rowReady": Event.handler \_ -> void (Event.modifyRef (_ + 1) seen) }
         "menu"
       button <- expectElement "button" mounted
       liftEffect (dispatch "rowReady" button)
@@ -187,19 +242,34 @@ spec = describe "views" do
       liftEffect (getAttribute "aria-expanded" button) >>= shouldEqual (Just "true")
       liftEffect mounted.dispose
 
-    solidIt "element takes any tag and any fields" do
+    solidIt "rejects standard tag names and validates custom event detail" do
+      Maybe.isNothing (customElement "button" {} []) `shouldEqual` true
+      Maybe.isNothing (customElement "bad-tag onclick=x" {} []) `shouldEqual` true
+      log <- liftEffect (Ref.new [])
+      let receive result = void (Event.modifyRef (_ <> [ result ]) log)
+      mounted <- mount $ Maybe.fromMaybe JSX.empty $ customElement "x-count"
+        { "on:count": DOM.customEvent Codec.int receive }
+        []
+      widget <- expectElement "x-count" mounted
+      liftEffect (dispatchDetails widget)
+      results <- liftEffect (Ref.read log)
+      map (either (const 0) identity) results `shouldEqual` [ 7, 0 ]
+      map isLeft results `shouldEqual` [ false, true ]
+      liftEffect mounted.dispose
+
+    solidIt "customElement checks the name and preserves DOM events" do
       clicks <- signal 0
-      mounted <- mount $ element "my-widget"
-        { "label-text": "hi", count: 2, onClick: \_ -> Signal.modify_ clicks.set (_ + 1) }
+      mounted <- mount $ Maybe.fromMaybe JSX.empty $ customElement "my-widget"
+        { "data-label": "hi", "data-count": "2", onClick: Event.handler \_ -> Signal.modify_ clicks.set (_ + 1) }
         (show <$> clicks.get)
       widget <- expectElement "my-widget" mounted
       liftEffect (click widget)
-      html mounted >>= shouldEqual """<my-widget count="2" label-text="hi">1</my-widget>"""
+      html mounted >>= shouldEqual """<my-widget data-count="2" data-label="hi">1</my-widget>"""
       liftEffect mounted.dispose
 
     solidIt "refs receive the element" do
       seen <- liftEffect (Ref.new "")
-      mounted <- mount $ H.section { id: "target", ref: \section -> tagName (HTMLElement.toElement section) >>= flip Ref.write seen } []
+      mounted <- mount $ H.section { id: "target", ref: \section -> Unsafe.sink (tagName (HTMLElement.toElement section) >>= flip Ref.write seen) } []
       liftEffect (Ref.read seen) >>= shouldEqual "SECTION"
       liftEffect mounted.dispose
 
@@ -282,7 +352,7 @@ spec = describe "views" do
     solidIt "forEachBy updates a view in place when its key stays" do
       items <- signal [ { id: 1, label: "a" }, { id: 2, label: "b" } ]
       mounted <- mount $ H.ul {}
-        (Control.forEachByElse _.id items.get (\item -> pure (H.li { id: show <<< _.id <$> item } (_.label <$> item))) (text "empty"))
+        (Control.forEachByElse (keyed <$> items.get) (\item -> pure (H.li { id: show <<< _.id <$> item } (_.label <$> item))) (text "empty"))
       first <- expectElement "[id='1']" mounted
       write items [ { id: 2, label: "b" }, { id: 1, label: "A" } ]
       html mounted >>= shouldEqual """<ul><li id="2">b</li><li id="1">A</li></ul>"""
@@ -320,8 +390,8 @@ spec = describe "views" do
       mounted <- mount $ Control.caseOn Control.constructorName page.get \current latest -> do
         liftSetup (Ref.modify_ (_ + 1) built)
         pure case current of
-          Home -> text "home"
-          Profile _ -> text
+          "Home" -> text "home"
+          _ -> text
             ( latest <#> case _ of
                 Profile id -> "profile " <> show id
                 Home -> ""
@@ -360,7 +430,7 @@ spec = describe "views" do
     solidIt "renderWith's onError sees what an errored boundary catches" do
       seen <- liftEffect (Ref.new [])
       let broken = Component.component \_ -> unsafeCrashWith "boom"
-      mounted <- mountUsing (Web.renderWith { onError: \e -> Ref.modify_ (_ <> [ message e ]) seen })
+      mounted <- mountUsing (Web.renderWith { onError: \e -> Scope.modifyRef (_ <> [ message e ]) seen })
         (Control.errored (\_ _ -> pure (text "fallback")) (Component.element broken {}))
       html mounted >>= shouldEqual "fallback"
       liftEffect (Ref.read seen) >>= shouldEqual [ "boom" ]
@@ -375,8 +445,8 @@ spec = describe "views" do
       id <- signal 1
       mounted <- mount $ Component.element
         ( Component.component \_ -> do
-            item /\ _ <- createAsync (id.get <#> \n -> delay (Milliseconds 20.0) $> ("item " <> show n))
-            pure (Control.loadingOn id.get (text "loading") (text item))
+            item /\ _ <- createAsync (id.get <#> \n -> Async.delay (Milliseconds 20.0) $> ("item " <> show n))
+            pure (Control.awaitOn id.get (text "loading") item text)
         )
         {}
       waitForHtml "item 1" mounted
@@ -388,8 +458,8 @@ spec = describe "views" do
     solidIt "loading shows the fallback until async content is ready" do
       let
         slow = Component.component \_ -> do
-          greeting /\ _ <- createAsync (pure (delay (Milliseconds 20.0) $> "ready"))
-          pure (text greeting)
+          greeting /\ _ <- createAsync (pure (Async.delay (Milliseconds 20.0) $> "ready"))
+          pure (Control.await (text "loading") greeting text)
       mounted <- mount (Control.loading (text "loading") (Component.element slow {}))
       html mounted >>= shouldEqual "loading"
       waitForHtml "ready" mounted
@@ -437,7 +507,7 @@ spec = describe "views" do
       liftEffect mounted.dispose
 
     solidIt "provided context reaches nested components" do
-      let theme = createContext "test.theme" "light"
+      theme <- liftEffect (createContext "test.theme" "light")
       let
         label = Component.component \_ -> do
           current <- useContext theme
@@ -449,7 +519,31 @@ spec = describe "views" do
       html mounted >>= shouldEqual "<div><em>light</em><em>dark</em></div>"
       liftEffect mounted.dispose
 
+  describe "rendering edge cases" do
+    solidIt "renders table/tr/td without implicit tbody corruption" do
+      mounted <- mount $ H.table {} [ H.tr {} [ H.td { id: "cell" } "hello" ] ]
+      html mounted >>= shouldEqual """<table><tr><td id="cell">hello</td></tr></table>"""
+      liftEffect mounted.dispose
+
+    solidIt "errored reset can be called directly from Event.handler" do
+      shouldFail <- signal true
+      let
+        body = Component.component \_ -> pure $ JSX.reactive $ shouldFail.get <#> \bad ->
+          if bad then unsafeCrashWith "oops" else text "recovered"
+      mounted <- mount $ Control.errored
+        (\_ reset -> pure $ H.button { id: "retry", onClick: Event.handler \_ -> set shouldFail.set false *> reset } "Retry")
+        (Component.element body {})
+      html mounted >>= shouldEqual """<button id="retry">Retry</button>"""
+      btn <- query "#retry" mounted
+      liftEffect case btn of
+        Nothing -> pure unit
+        Just b -> click b
+      html mounted >>= shouldEqual "recovered"
+      liftEffect mounted.dispose
+
 foreign import inputValue :: Element -> Effect String
 foreign import tagName :: Element -> Effect String
 foreign import documentTitle :: Effect String
+foreign import dispatchDetails :: Element -> Effect Unit
+
 foreign import dispatch :: String -> Element -> Effect Unit

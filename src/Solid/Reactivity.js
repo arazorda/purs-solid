@@ -1,49 +1,37 @@
 import {
   createEffect as solidCreateEffect,
-  createMemo as solidCreateMemo,
   createReaction as solidCreateReaction,
   createRenderEffect as solidCreateRenderEffect,
-  createSignal as solidCreateSignal,
   flush as solidFlush,
+  getOwner,
+  isDisposed,
 } from "solid-js";
-
-export const createMemoImpl = (options, compute) => solidCreateMemo(() => compute(), options);
-
-// Boxed so Solid doesn't misread a function result as an updater.
-export const createWritableMemoImpl = (options, compute) => {
-  const { equals } = options;
-  const [getBox, setBox] = solidCreateSignal(() => ({ value: compute() }), {
-    ...options,
-    equals: equals === false ? false : equals === undefined ? (a, b) => a.value === b.value : (a, b) => equals(a.value, b.value),
-  });
-
-  return {
-    get: () => getBox().value,
-    set: (update) => setBox((box) => ({ value: update(box.value) })),
-  };
-};
 
 const toError = (error) =>
   error instanceof Error ? error : new Error(String(error));
 
 export const createEffectImpl = (options, compute, apply) => {
   const { onError, ...rest } = options;
-  const effect = (value) => apply(value);
+  const effect = (box) => apply(box.value);
   solidCreateEffect(
-    () => compute(),
+    () => ({ value: compute() }),
     onError === undefined ? effect : { effect, error: (error) => onError(toError(error))() },
     rest
   );
 };
 
 export const createRenderEffectImpl = (compute, apply) => {
-  solidCreateRenderEffect(() => compute(), (value) => apply(value));
+  solidCreateRenderEffect(() => ({ value: compute() }), (box) => apply(box.value));
 };
 
-export const createReactionImpl = (onInvalidate) =>
-  solidCreateReaction(() => {
-    onInvalidate();
-  });
+export const createReactionImpl = (onInvalidate) => {
+  const owner = getOwner();
+  const track = solidCreateReaction(() => onInvalidate());
+  return (source) => {
+    if (owner && isDisposed(owner)) throw new Error("purs-solid: reaction used after disposal");
+    track(source);
+  };
+};
 
 export const trackImpl = (reaction, accessor) => {
   reaction(() => {
@@ -55,4 +43,11 @@ export const flush = () => {
   solidFlush();
 };
 
-export const withFlushImpl = (action) => solidFlush(() => action());
+export const withFlushImpl = (action) => {
+  let ran = false;
+  const out = solidFlush(() => {
+    ran = true;
+    return action();
+  });
+  return ran ? out : action();
+};

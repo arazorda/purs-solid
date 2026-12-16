@@ -1,3 +1,4 @@
+import { isResponseEnvelope, respond } from "@solidjs/web";
 import { invoke, SERVER_FUNCTION_INVOKE } from "@solidjs/web/server-functions";
 
 const serverFunctionTag = Symbol.for("purs-solid/server-function");
@@ -19,4 +20,11 @@ export const callImpl = (options, fn, argument, onValue, onError) => {
       if (!controller.signal.aborted) onError(toError(error));
     });
   return () => controller.abort();
+};
+
+export const mutationImpl = serverFunctionImpl;
+
+export const encodeReply = (encode) => (reply) => {
+  if (isResponseEnvelope(reply)) return respond(encode(reply.value), { status: reply.status, statusText: reply.statusText, headers: reply.headers });
+  return reply instanceof Response ? reply : encode(reply);
 };

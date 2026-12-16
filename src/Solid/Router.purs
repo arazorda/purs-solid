@@ -1,10 +1,16 @@
 -- | Paths are parsed at compile time, so a route's component receives exactly
--- | the params its path declares. Links are plain anchors
--- | (`H.a { href: href @"/users/:id" { id } }`); the router intercepts same-origin
+-- | the params its path declares. Use `page` to run cached queries and hooks
+-- | in `RouteSetup`. Build links with ordinary anchors and a checked URL
+-- | (`H.a { href: urlOrHash (href @"/users/:id" { id }) } "Profile"`).
+-- | The router intercepts same-origin
 -- | clicks and marks links with `aria-current="page"` on exact pathname and
 -- | query matches.
 module Solid.Router
   ( Route
+  , module Routing
+  , Page
+  , page
+  , branch
   , RouteProps
   , RouteOptions
   , PreloadArgs
@@ -13,6 +19,9 @@ module Solid.Router
   , layout
   , layoutWith
   , layoutLazy
+  , layoutLazyWith
+  , lazyRoutes
+  , LazyRoutes
   , Router
   , History
   , RouterOptions
@@ -37,6 +46,8 @@ module Solid.Router
   , usePreloadRoute
   , BeforeLeave
   , useBeforeLeave
+  , retryLeave
+  , forceRetryLeave
   , Navigate
   , NavigateOptions
   , useNavigate
@@ -56,8 +67,12 @@ import Data.Symbol (class IsSymbol, reflectSymbol)
 import Effect (Effect)
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, runEffectFn1, runEffectFn2, runEffectFn3)
 import Prim.Row as Row
-import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive, runSetup)
-import Solid.Internal.View (class LazyName, JSX, Realized, lazyName, loadModule, realize)
+import Solid.Internal.Scope (class CanWrite, write)
+import Solid.Control as Control
+import Solid.Internal.Setup (RouteSetup) as Routing
+import Solid.Internal.Setup (class MonadReactive, RouteSetup, SetupFor(..), liftReactive, runSetup)
+import Solid.Internal.View (JSX, Realized, realize)
+import Solid.Refined as Refined
 import Solid.Router.Path (class PathParams, RoutePattern, href, routePattern)
 import Solid.Router.Path (href) as Exports
 import Solid.Signal (Accessor)
@@ -71,6 +86,16 @@ type RouteProps params =
   { params :: Accessor { | params }
   , children :: JSX
   }
+
+type Page params = RouteProps params -> RouteSetup JSX
+
+-- | A leaf page receives the reactive parameters directly.
+page :: forall params. (Accessor { | params } -> RouteSetup JSX) -> Page params
+page render props = render props.params
+
+-- | Create a child with route capabilities when a key is present.
+branch :: forall a. Accessor (Maybe a) -> (a -> RouteSetup JSX) -> JSX -> RouteSetup JSX
+branch key render fallback = pure $ Control.showMaybeKeyedElse key (Setup <<< runSetup <<< render) fallback
 
 type RouteOptions params =
   ( -- | Runs before the route renders and when a link to it is hovered: start
@@ -86,7 +111,7 @@ route
   :: forall @path params
    . IsSymbol path
   => PathParams path params
-  => (RouteProps params -> Setup JSX)
+  => Page params
   -> Route
 route = routeWith @path {}
 
@@ -97,7 +122,7 @@ routeWith
   => PathParams path params
   => Row.Union given missing (RouteOptions params)
   => { | given }
-  -> (RouteProps params -> Setup JSX)
+  -> Page params
   -> Route
 routeWith options render = layoutWith @path options render []
 
@@ -107,7 +132,7 @@ layout
   :: forall @path params
    . IsSymbol path
   => PathParams path params
-  => (RouteProps params -> Setup JSX)
+  => Page params
   -> Array Route
   -> Route
 layout = layoutWith @path {}
@@ -118,31 +143,41 @@ layoutWith
   => PathParams path params
   => Row.Union given missing (RouteOptions params)
   => { | given }
-  -> (RouteProps params -> Setup JSX)
+  -> Page params
   -> Array Route
   -> Route
 layoutWith options render children = defineRoute @path options render (unsafeCoerce children)
 
--- | A layout whose child routes load on first match, from the module `name`,
--- | which exports `routes :: Array Route`:
--- | `layoutLazy @"/admin" @"App.Admin" render`.
+-- | Use lazyRoutes Admin.routes to defer a typed array of child routes.
+foreign import data LazyRoutes :: Type
+foreign import lazyRoutes :: Array Route -> LazyRoutes
+
 layoutLazy
-  :: forall @path @name params
+  :: forall @path params
    . IsSymbol path
-  => LazyName name
   => PathParams path params
-  => (RouteProps params -> Setup JSX)
+  => LazyRoutes
+  -> Page params
   -> Route
-layoutLazy render = defineRoute @path {} render (unsafeCoerce { name, load: loadModule name })
-  where
-  name = lazyName (Proxy :: Proxy name)
+layoutLazy = layoutLazyWith @path {}
+
+layoutLazyWith
+  :: forall @path params given missing
+   . IsSymbol path
+  => PathParams path params
+  => Row.Union given missing (RouteOptions params)
+  => { | given }
+  -> LazyRoutes
+  -> Page params
+  -> Route
+layoutLazyWith options children render = defineRoute @path options render (unsafeCoerce children)
 
 defineRoute
   :: forall @path params options
    . IsSymbol path
   => PathParams path params
   => { | options }
-  -> (RouteProps params -> Setup JSX)
+  -> Page params
   -> RouteChildren
   -> Route
 defineRoute options render children =
@@ -156,7 +191,7 @@ defineRoute options render children =
     , realize
     }
 
--- | `Array Route`, or `{ name, load }` for lazy children.
+-- | `Array Route` or a loader produced by `lazyRoutes`.
 foreign import data RouteChildren :: Type
 
 foreign import routeImpl
@@ -220,19 +255,19 @@ createRouter options = liftReactive (runEffectFn1 createRouterImpl options)
 foreign import createRouterImpl :: forall options. EffectFn1 { | options } Router
 
 -- | `root` wraps the matched route (the app shell).
-routerView :: Router -> (JSX -> Setup JSX) -> JSX
+routerView :: Router -> (JSX -> RouteSetup JSX) -> JSX
 routerView router root = routerViewImpl router (toNullable Nothing) (runSetup <<< root) realize
 
 -- | For server rendering when no request event provides the URL (static
 -- | rendering, tests).
-routerViewAt :: String -> Router -> (JSX -> Setup JSX) -> JSX
+routerViewAt :: String -> Router -> (JSX -> RouteSetup JSX) -> JSX
 routerViewAt url router root = routerViewImpl router (toNullable (Just url)) (runSetup <<< root) realize
 
 foreign import routerViewImpl :: Router -> Nullable String -> (JSX -> Effect JSX) -> (JSX -> Realized) -> JSX
 
 foreign import data Location :: Type
 
-useLocation :: Setup Location
+useLocation :: RouteSetup Location
 useLocation = Setup useLocationImpl
 
 foreign import useLocationImpl :: Effect Location
@@ -253,14 +288,14 @@ foreign import locationStateImpl :: Location -> Accessor (Nullable Json)
 foreign import locationKey :: Location -> Accessor String
 
 -- | `true` while a navigation (and the next route's data) is in progress.
-useIsRouting :: Setup (Accessor Boolean)
+useIsRouting :: RouteSetup (Accessor Boolean)
 useIsRouting = Setup useIsRoutingImpl
 
 foreign import useIsRoutingImpl :: Effect (Accessor Boolean)
 
 -- | The params of `path` while the location matches it:
 -- | `useMatch @"/users/:id<int>"` is an `Accessor (Maybe { id :: Int })`.
-useMatch :: forall @path params. IsSymbol path => PathParams path params => Setup (Accessor (Maybe { | params }))
+useMatch :: forall @path params. IsSymbol path => PathParams path params => RouteSetup (Accessor (Maybe { | params }))
 useMatch = Setup (runEffectFn1 useMatchImpl { pattern: routePattern (reflectSymbol (Proxy :: Proxy path)), just: Just, nothing: Nothing })
 
 foreign import useMatchImpl
@@ -275,19 +310,19 @@ type LinkState =
   , pending :: Accessor Boolean
   }
 
-useLinkState :: Accessor String -> Setup LinkState
+useLinkState :: Accessor String -> RouteSetup LinkState
 useLinkState to = Setup (runEffectFn1 useLinkStateImpl to)
 
 foreign import useLinkStateImpl :: EffectFn1 (Accessor String) LinkState
 
 -- | Resolves a path against the current route, as an `href` would be.
-useResolvedPath :: Accessor String -> Setup (Accessor (Maybe String))
+useResolvedPath :: Accessor String -> RouteSetup (Accessor (Maybe String))
 useResolvedPath path = Setup (map toMaybe <$> runEffectFn1 useResolvedPathImpl path)
 
 foreign import useResolvedPathImpl :: EffectFn1 (Accessor String) (Accessor (Nullable String))
 
 -- | Loads a URL's route code and data ahead of navigating there.
-usePreloadRoute :: Setup (String -> Effect Unit)
+usePreloadRoute :: RouteSetup (String -> Effect Unit)
 usePreloadRoute = Setup usePreloadRouteImpl
 
 foreign import usePreloadRouteImpl :: Effect (String -> Effect Unit)
@@ -302,8 +337,14 @@ type BeforeLeave =
   , forceRetry :: Effect Unit
   }
 
-useBeforeLeave :: (BeforeLeave -> Effect Unit) -> Setup Unit
+useBeforeLeave :: (BeforeLeave -> Effect Unit) -> RouteSetup Unit
 useBeforeLeave listener = Setup (runEffectFn1 useBeforeLeaveImpl listener)
+
+retryLeave :: forall m. CanWrite m => BeforeLeave -> m Unit
+retryLeave leave = write leave.retry
+
+forceRetryLeave :: forall m. CanWrite m => BeforeLeave -> m Unit
+forceRetryLeave leave = write leave.forceRetry
 
 foreign import useBeforeLeaveImpl :: EffectFn1 (BeforeLeave -> Effect Unit) Unit
 
@@ -318,39 +359,41 @@ type NavigateOptions =
   , state :: Json
   )
 
-useNavigate :: Setup Navigate
+useNavigate :: RouteSetup Navigate
 useNavigate = Setup useNavigateImpl
 
 foreign import useNavigateImpl :: Effect Navigate
 
 -- | Call from an event handler or effect.
-navigate :: Navigate -> String -> Effect Unit
+navigate :: forall m. CanWrite m => Navigate -> String -> m Unit
 navigate = navigateWith {}
 
 -- | Takes any subset of `NavigateOptions`.
 navigateWith
-  :: forall given missing
-   . Row.Union given missing NavigateOptions
+  :: forall m given missing
+   . CanWrite m
+  => Row.Union given missing NavigateOptions
   => { | given }
   -> Navigate
   -> String
-  -> Effect Unit
-navigateWith options nav to = runEffectFn3 navigateImpl nav to options
+  -> m Unit
+navigateWith options nav to = write (runEffectFn3 navigateImpl nav to options)
 
 -- | `navigateTo @"/users/:id<int>" nav { id: 42 }`.
 navigateTo
-  :: forall @path params
-   . IsSymbol path
+  :: forall @path m params
+   . CanWrite m
+  => IsSymbol path
   => PathParams path params
   => Navigate
   -> { | params }
-  -> Effect Unit
-navigateTo nav params = navigate nav (href @path params)
+  -> m Unit
+navigateTo nav params = navigate nav (Refined.href (href @path params))
 
 foreign import navigateImpl :: forall options. EffectFn3 Navigate String { | options } Unit
 
 -- | `go nav (-1)` is back.
-go :: Navigate -> Int -> Effect Unit
-go nav delta = runEffectFn2 goImpl nav delta
+go :: forall m. CanWrite m => Navigate -> Int -> m Unit
+go nav delta = write (runEffectFn2 goImpl nav delta)
 
 foreign import goImpl :: EffectFn2 Navigate Int Unit

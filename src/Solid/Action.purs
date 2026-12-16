@@ -1,8 +1,10 @@
--- | Actions: async mutations as one transaction. Every `liftAff` is a
+-- | Actions: async mutations as one transaction. Every `await` is a
 -- | suspension point that re-enters the transaction; nothing is committed until
 -- | the action finishes. Optimistic values revert when it settles.
 module Solid.Action
   ( action
+  , await
+  , dispatch
   , Optimistic
   , createOptimistic
   , createOptimisticWith
@@ -16,29 +18,41 @@ module Solid.Action
 
 import Prelude
 
-import Control.Promise (Promise, fromAff, toAffE)
+import Data.Either (Either(..))
 import Data.Tuple.Nested ((/\), type (/\))
 import Effect (Effect)
-import Effect.Aff (Aff)
-import Effect.Aff.Class (liftAff) as Exports
-import Effect.Class (liftEffect) as Exports
+import Effect.Aff (Aff, makeAff, effectCanceler)
+import Solid.Internal.Aff (start)
+import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1, EffectFn2, runEffectFn1, runEffectFn2)
 import Prim.Row as Row
-import Solid.Reactivity (MemoOptions)
+import Solid.Async (Refresh)
+import Solid.Event as Event
 import Solid.Internal.Action (Action(..), liftActionEffect)
 import Solid.Internal.Action (Action) as Exports
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
-import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive)
-import Solid.Async (Refresh)
+import Solid.Internal.Scope (Load(..))
+import Solid.Internal.Setup (class MonadReactive, Setup, SetupFor(..), liftReactive)
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
+import Solid.Reactivity (MemoOptions)
 import Solid.Signal (SignalOptions)
 
 -- | Runs each call as one transaction. Call it from event handlers or other
 -- | `Aff` code; Solid rejects actions started in owned scopes.
 action :: forall a r. (a -> Action r) -> a -> Aff r
-action steps = \input -> toAffE (runEffectFn1 run input)
+action steps = \input -> makeAff \finish ->
+  effectCanceler <$> run input (finish <<< Right) (finish <<< Left)
   where
-  run = actionImpl eliminate fromAff steps
+  run = actionImpl eliminate start steps
+
+-- | Only a Load may suspend a transaction. No general Effect or Aff lift.
+await :: forall a. Load a -> Action a
+await (Load work) = Await (Done <$> work)
+
+-- | A transaction started by an event. Its continuation receives the result
+-- | after the transaction has completed.
+dispatch :: forall s a r. Event.TaskFor s -> (a -> Action r) -> a -> (Either Error r -> Event.EventFor s Unit) -> Event.EventFor s Unit
+dispatch task steps = Event.send task <<< Load <<< action steps
 
 eliminate
   :: forall a r
@@ -47,17 +61,20 @@ eliminate
   -> (Aff (Action a) -> r)
   -> Action a
   -> r
-eliminate done write await = case _ of
+eliminate done write suspend = case _ of
   Done value -> done value
   Write effect -> write effect
-  Await aff -> await aff
+  Await aff -> suspend aff
 
 foreign import actionImpl
   :: forall a r
    . (forall x y. (x -> y) -> (Effect (Action x) -> y) -> (Aff (Action x) -> y) -> Action x -> y)
-  -> (forall x. Aff x -> Effect (Promise x))
+  -> (forall x. Aff x -> (x -> Effect Unit) -> (Error -> Effect Unit) -> Effect (Effect Unit))
   -> (a -> Action r)
-  -> EffectFn1 a (Promise r)
+  -> a
+  -> (r -> Effect Unit)
+  -> (Error -> Effect Unit)
+  -> Effect (Effect Unit)
 
 foreign import data Optimistic :: Type -> Type
 

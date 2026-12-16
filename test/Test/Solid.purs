@@ -1,5 +1,6 @@
 module Test.Solid
-  ( solidIt
+  ( keyed
+  , solidIt
   , expectDiagnostic
   , jsxValue
   , mountFirstText
@@ -18,15 +19,21 @@ import Effect.Aff (Aff, Milliseconds(..), delay)
 import Effect.Class (liftEffect)
 import Effect.Exception (throw)
 import Effect.Ref as Ref
+import Partial.Unsafe (unsafeCrashWith)
+import Prim.Row as Row
 import Solid.JSX (JSX)
+import Solid.KeyedArray (KeyedArray, class StableIdentity, fromArray)
 import Solid.Reactivity (flush)
+import Solid.Testing (Mounted, click, html, inputText, mount, mountUsing, query, settle) as Exports
 import Solid.Testing (Mounted, collectDiagnostics, html, ignoreDiagnostic, mountUsing, settle)
 import Solid.Web as Web
+import Test.Spec (Spec, it)
 import Test.Spec.Assertions (shouldEqual)
 import Web.DOM.Element as Element
 import Web.DOM.Node (textContent)
-import Solid.Testing (Mounted, click, html, inputText, mount, mountUsing, query, settle) as Exports
-import Test.Spec (Spec, it)
+
+keyed :: forall rest k. Row.Lacks "id" rest => StableIdentity k => Array (Record (id :: k | rest)) -> KeyedArray "id" k (Record (id :: k | rest))
+keyed xs = either (\_ -> unsafeCrashWith "unexpected duplicate in fixture") identity (fromArray @"id" xs)
 
 -- | A spec that fails on any Solid diagnostic above `info`.
 solidIt :: String -> Aff Unit -> Spec Unit

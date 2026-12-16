@@ -3,7 +3,9 @@
 module Solid.Web.SSR
   ( RenderOptions
   , StreamOptions
+  , renderServer
   , renderToString
+  , renderChild
   , renderToStringWith
   , renderToStringWithHead
   , renderToStringAsync
@@ -24,7 +26,10 @@ import Effect.Aff as Aff
 import Effect.Exception (Error, try)
 import Effect.Uncurried (EffectFn1, EffectFn3, runEffectFn1, runEffectFn3)
 import Prim.Row as Row
-import Solid.Internal.View (JSX, Realized, realize)
+import Solid.DOM (Html, html)
+import Solid.Internal.Html (TrustedHtml(..))
+import Solid.Internal.View (JSX, Realized, realize, View, Server, runView)
+import Solid.Scope (Sink)
 import Web.Fetch.AbortController (AbortSignal)
 import Web.Streams.ReadableStream (ReadableStream)
 
@@ -37,7 +42,7 @@ type RenderOptions =
   , noScripts :: Boolean
   -- | Sees every error the render handles (an `errored` fallback, a rejected
   -- | `loading` boundary), once per error.
-  , onError :: Error -> Effect Unit
+  , onError :: Error -> Sink Unit
   )
 
 -- | `RenderOptions` plus what only streaming renders take.
@@ -45,14 +50,19 @@ type StreamOptions =
   ( nonce :: String
   , renderId :: String
   , noScripts :: Boolean
-  , onError :: Error -> Effect Unit
+  , onError :: Error -> Sink Unit
   -- | Runs once the shell is ready; the function writes extra HTML after it.
-  , onCompleteShell :: (String -> Effect Unit) -> Effect Unit
+  , onCompleteShell :: (TrustedHtml -> Sink Unit) -> Sink Unit
   -- | Runs once everything has streamed; the function writes extra HTML at the end.
-  , onCompleteAll :: (String -> Effect Unit) -> Effect Unit
+  , onCompleteAll :: (TrustedHtml -> Sink Unit) -> Sink Unit
   -- | Aborting stops the render.
   , signal :: AbortSignal
   )
+
+-- | Embed an independently rendered hydration root as the entire child
+-- | of an element in a static outer document.
+renderChild :: JSX -> Effect (Either Error Html)
+renderChild view = map (html <<< TrustedHtml) <$> renderToString view
 
 renderToString :: JSX -> Effect (Either Error String)
 renderToString = renderToStringWith {}
@@ -129,3 +139,6 @@ foreign import renderToReadableStreamImpl
   :: forall options. EffectFn3 (JSX -> Realized) { | options } JSX (ReadableStream Uint8Array)
 
 foreign import hydrationScriptImpl :: forall options. EffectFn1 { | options } String
+
+renderServer :: View Server -> Effect (Either Error String)
+renderServer = renderToString <<< runView

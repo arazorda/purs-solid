@@ -5,13 +5,11 @@ package:
   dependencies:
     - aff
     - arrays
-    - console
     - dom-indexed
     - effect
     - either
     - exceptions
     - foldable-traversable
-    - integers
     - maybe
     - prelude
     - purs-solid
@@ -19,6 +17,5 @@ package:
     - strings
     - tuples
     - web-dom
-    - web-events
     - web-html
     - web-uievents

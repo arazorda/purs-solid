@@ -17,9 +17,9 @@ import Solid.Web.SSR as SSR
 
 render :: Snippets -> Effect { landing :: String, docs :: String, hydration :: String }
 render snippets = do
-  demo <- SSR.renderToString (Component.element counter {}) >>= orThrow
+  demo <- SSR.renderChild (Component.element counter {}) >>= orThrow
   landingHtml <- SSR.renderToString (noHydration (landing snippets demo)) >>= orThrow
-  contents <- SSR.renderToString (Component.element toc {}) >>= orThrow
+  contents <- SSR.renderChild (Component.element toc {}) >>= orThrow
   docsHtml <- SSR.renderToString (noHydration (docs snippets contents)) >>= orThrow
   hydration <- SSR.hydrationScript >>= orThrow
   pure { landing: landingHtml, docs: docsHtml, hydration }

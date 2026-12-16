@@ -4,8 +4,9 @@
 -- |
 -- | ```purescript
 -- | search <- useSearch @(page :: Maybe Int, tag :: Array String)
--- | text (show <<< _.page <$> searchParams search)
--- | setSearch search { page: Just 2 }
+-- | pure $ H.button
+-- |   { onClick: Event.handler \_ -> setSearch search { page: Just 2 } }
+-- |   (show <<< _.page <$> searchParams search)
 -- | ```
 module Solid.Router.Search
   ( Search
@@ -31,13 +32,13 @@ import Data.Array as Array
 import Data.Int as Int
 import Data.Maybe (Maybe(..), maybe)
 import Data.Symbol (class IsSymbol, reflectSymbol)
-import Effect (Effect)
 import Effect.Uncurried (EffectFn1, EffectFn3, runEffectFn1, runEffectFn3)
 import Prim.Row as Row
 import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
 import Prim.TypeError (class Fail, Beside, Quote, Text)
-import Solid.Internal.Setup (Setup(..))
+import Solid.Internal.Scope (class CanWrite, write)
+import Solid.Internal.Setup (RouteSetup, SetupFor(..))
 import Solid.Router (NavigateOptions)
 import Solid.Signal (Accessor)
 import Type.Proxy (Proxy(..))
@@ -46,25 +47,26 @@ import Unsafe.Coerce (unsafeCoerce)
 -- | The current location's query params, read and written with schema `r`.
 foreign import data Search :: Row Type -> Type
 
-useSearch :: forall @r rl. RowToList r rl => SearchFields rl => Setup (Search r)
+useSearch :: forall @r rl. RowToList r rl => SearchFields rl => RouteSetup (Search r)
 useSearch = Setup (runEffectFn1 useSearchImpl (searchFields (Proxy :: Proxy rl)))
 
 foreign import searchParams :: forall r. Search r -> Accessor { | r }
 
 -- | Sets the given params; `Nothing` or `[]` removes one. Params not given stay.
-setSearch :: forall r given missing. Row.Union given missing r => Search r -> { | given } -> Effect Unit
+setSearch :: forall m r given missing. CanWrite m => Row.Union given missing r => Search r -> { | given } -> m Unit
 setSearch = setSearchWith {}
 
 -- | Takes any subset of `NavigateOptions`.
 setSearchWith
-  :: forall r given missing options optionsMissing
-   . Row.Union given missing r
+  :: forall m r given missing options optionsMissing
+   . CanWrite m
+  => Row.Union given missing r
   => Row.Union options optionsMissing NavigateOptions
   => { | options }
   -> Search r
   -> { | given }
-  -> Effect Unit
-setSearchWith options search given = runEffectFn3 setSearchImpl search given options
+  -> m Unit
+setSearchWith options search given = write (runEffectFn3 setSearchImpl search given options)
 
 class SearchValue a where
   parseSearchValue :: String -> Maybe a

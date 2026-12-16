@@ -1,17 +1,23 @@
--- | `Setup` is the monad for code that runs inside a reactive owner. Use
--- | `Solid.Signal.sample` for an initial value and `liftSetup` for external effects.
--- | `Effect` code enters it through `createRoot` or `runWithOwner`.
-module Solid.Setup
-  ( module Exports
-  , liftSetup
-  ) where
+-- | Owned setup allocates reactive state and registers work.
+module Solid.Setup (module Exports, newRef, shared, onServer) where
 
-import Effect (Effect)
-import Solid.Internal.Setup (Setup(..))
-import Solid.Internal.Setup (Setup, class MonadReactive) as Exports
+import Prelude
 
--- | Runs an arbitrary effect during setup, e.g. `Ref.new`. The effect must not
--- | write signals or stores; the types can't tell, but Solid's dev build
--- | reports such a write (`REACTIVE_WRITE_IN_OWNED_SCOPE`).
-liftSetup :: forall a. Effect a -> Setup a
-liftSetup = Setup
+import Effect.Ref (Ref)
+import Effect.Ref as Ref
+import Solid.Internal.Setup (ServerDecl(..), Setup, SetupFor(..))
+import Solid.Internal.Setup (Setup, SetupFor, ServerDecl, class ServerResponse, class MonadReactive) as Exports
+import Solid.Web (isServer)
+
+-- | Universal setup is valid in either specialized environment.
+shared :: forall env a. Setup a -> SetupFor env a
+shared (Setup work) = Setup work
+
+-- | Server response declarations may accompany a universal view. Only
+-- | non-allocating `ServerDecl` operations are accepted, so server-only code
+-- | cannot allocate reactive primitives or shift hydration IDs.
+onServer :: ServerDecl Unit -> Setup Unit
+onServer (ServerDecl work) = Setup (isServer >>= flip when work)
+
+newRef :: forall a. a -> Setup (Ref a)
+newRef = Setup <<< Ref.new

@@ -1,4 +1,4 @@
-import { createSignal as solidCreateSignal, untrack as solidUntrack } from "solid-js";
+import { createSignal as solidCreateSignal, untrack } from "solid-js";
 
 // Solid treats function values as compute functions / updaters, so box them
 // and compare the boxed values, never the boxes (every write makes a new box).
@@ -16,13 +16,15 @@ export const createSignalImpl = (options, initial) => {
 
   const get = () => getBox().value;
   const set = (update) => setBox((box) => ({ value: update(box.value) }));
+  set._boxed = true;
 
   return { get, set };
 };
 
-// Setters always receive an updater so values are never interpreted as one.
+// Avoid allocating an updater closure for non-function values on unboxed signals.
 export const setImpl = (setter, value) => {
-  setter(() => value);
+  if (!setter._boxed && typeof value !== "function") setter(value);
+  else setter(() => value);
 };
 
 export const modifyImpl = (setter, update) => {
@@ -31,7 +33,5 @@ export const modifyImpl = (setter, update) => {
   return written;
 };
 
-// `Accessor` is a zero-argument function, like `Effect`: reading is calling.
-export const get = (accessor) => accessor;
-
-export const untrackImpl = (accessor) => () => solidUntrack(accessor);
+// Untracked committed read: never subscribes even if invoked under an observer.
+export const getCommitted = (accessor) => () => untrack(accessor);

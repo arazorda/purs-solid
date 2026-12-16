@@ -9,11 +9,19 @@ export const affPromiseImpl = (start) => (aff, settle) =>
       done = true;
       finish(value);
     };
-    const cancel = start(aff)(once((result) => resolve(settle(result))))(once(reject))();
-    onCleanup(() => {
-      if (!done) {
-        done = true;
-        cancel();
+    const cancel = start(aff)(once((result) => {
+      try {
+        resolve(settle(result));
+      } catch (error) {
+        reject(error);
       }
-    });
+    }))(once(reject))();
+    if (!done) {
+      onCleanup(() => {
+        if (!done) {
+          done = true;
+          cancel();
+        }
+      });
+    }
   });

@@ -6,12 +6,20 @@ const toError = (error) => (error instanceof Error ? error : new Error(String(er
 export const configureClientErrorsImpl = (onError) =>
   configureClientErrors({ onError: (error) => onError(toError(error))() });
 
+export const clearClientErrors = () => {
+  configureClientErrors(undefined);
+};
+
 export const configureServerErrorsImpl = (onError) =>
   configureServerErrors({
     onError: (error) => {
       onError(toError(error))();
     },
   });
+
+export const clearServerErrors = () => {
+  configureServerErrors(undefined);
+};
 
 export const resetErrorHalt = () => {
   solidResetErrorHalt();

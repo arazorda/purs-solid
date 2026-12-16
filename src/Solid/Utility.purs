@@ -13,11 +13,11 @@ module Solid.Utility
 import Prelude
 
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, mkEffectFn1, mkEffectFn2, runEffectFn3)
-import Solid.Internal.Identity (class StableIdentity)
+import Solid.Internal.Identity (class StableIdentity, KeyedArray, Reference(..), entries)
 import Solid.Internal.Identity (class StableIdentity) as Exports
-import Solid.Internal.Setup (Setup(..), runSetup)
-import Solid.Internal.View (Keyed, keyedBy, keyedByIdentity, keyedByPosition)
+import Solid.Internal.Setup (Setup, SetupFor(..), runSetup)
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
+import Solid.Internal.View (Keyed, keyedBy, keyedByIdentity, keyedByPosition)
 
 -- | Keyed by the items themselves: an item keeps its result while it stays in
 -- | the list, and only its index changes. For primitives and store cursors.
@@ -28,17 +28,17 @@ mapArray
   => f (Array a)
   -> (a -> Accessor Int -> Setup b)
   -> Setup (f (Array b))
-mapArray = mapArrayByReference
+mapArray = mapArrayWith keyedByIdentity
 
 -- | `mapArray` for any values, keyed by reference (`===`). Results survive
 -- | only while the list keeps the same values.
 mapArrayByReference
   :: forall f a b
    . Tracked f
-  => f (Array a)
+  => f (Array (Reference a))
   -> (a -> Accessor Int -> Setup b)
   -> Setup (f (Array b))
-mapArrayByReference = mapArrayWith keyedByIdentity
+mapArrayByReference items render = mapArrayWith keyedByIdentity items (\(Reference item) -> render item)
 
 -- | Keyed by position: the result at index `i` stays, and its item accessor
 -- | updates when a different value lands there.
@@ -53,13 +53,12 @@ mapArrayUnkeyed = mapArrayWith keyedByPosition
 -- | Keyed by a derived key: items with the same key share a result, whose item
 -- | accessor updates to the newest value.
 mapArrayBy
-  :: forall f a b k
+  :: forall field f a b k
    . Tracked f
-  => (a -> k)
-  -> f (Array a)
+  => f (KeyedArray field k a)
   -> (Accessor a -> Accessor Int -> Setup b)
   -> Setup (f (Array b))
-mapArrayBy key = mapArrayWith (keyedBy key)
+mapArrayBy list render = mapArrayWith (keyedBy _.key) (entries <$> list) (render <<< map _.value)
 
 mapArrayWith
   :: forall f a b item index

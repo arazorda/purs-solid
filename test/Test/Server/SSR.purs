@@ -5,30 +5,35 @@ module Test.Server.SSR
 import Prelude
 
 import Control.Promise (Promise, toAffE)
-import Data.Argonaut.Core (Json, fromString, toString)
-import Data.Either (Either, either, note)
-import Data.Maybe (Maybe(..))
-import Data.String (Pattern(..), contains, stripPrefix)
+import Data.ArrayBuffer.Types (Uint8Array)
+import Data.Either (Either(..), either)
+import Data.Generic.Rep (class Generic)
+import Data.String (Pattern(..), contains)
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
-import Effect.Aff (Aff, Milliseconds(..), delay, throwError)
+import Effect.Aff (Aff, Milliseconds(..), throwError)
 import Effect.Class (liftEffect)
 import Effect.Exception (Error, message)
 import Effect.Ref as Ref
 import Partial.Unsafe (unsafeCrashWith)
-import Solid.Async (createAsync, createAsyncWith, serialized, withCodec)
+import Solid.Application as Application
+import Solid.Async (Load, delay, createAsync, createAsyncWith, serialized, withCodec)
+import Solid.Codec as Codec
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
+import Solid.Event as Event
 import Solid.JSX (JSX, text)
+import Solid.Scope as Scope
 import Solid.Signal (createSignal)
+import Solid.Unsafe (trustHtml)
 import Solid.Web.SSR as SSR
+import Test.Core.Component.Chart as Chart
 import Test.Solid (expectDiagnostic, solidIt)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual, shouldSatisfy)
 import Web.Streams.ReadableStream (ReadableStream)
-import Data.ArrayBuffer.Types (Uint8Array)
 
 render :: JSX -> Aff String
 render view = liftEffect (SSR.renderToString view) >>= orFail
@@ -47,7 +52,7 @@ foreign import readAllImpl :: ReadableStream Uint8Array -> Effect (Promise Strin
 readAll :: ReadableStream Uint8Array -> Aff String
 readAll = toAffE <<< readAllImpl
 
-later :: forall a. a -> Aff a
+later :: forall a. a -> Load a
 later value = delay (Milliseconds 10.0) $> value
 
 data Status = Online | Offline String
@@ -57,20 +62,28 @@ renderStatus = case _ of
   Online -> "online"
   Offline reason -> "offline: " <> reason
 
-encodeStatus :: Status -> Json
-encodeStatus = case _ of
-  Online -> fromString "online"
-  Offline reason -> fromString ("offline:" <> reason)
+derive instance Generic Status _
 
-decodeStatus :: Json -> Either String Status
-decodeStatus json = do
-  raw <- note "expected a string" (toString json)
-  pure case stripPrefix (Pattern "offline:") raw of
-    Just reason -> Offline reason
-    Nothing -> Online
+statusCodec :: Codec.Codec Status
+statusCodec = Codec.generic (Codec.sum Codec.nullary (Codec.constructor Codec.string))
 
 spec :: Spec Unit
 spec = describe "Solid.Web.SSR" do
+  solidIt "a shared application renders the decoded props with a named schema" do
+    let
+      app = Application.application @"hello" @"v1" "build-A" {} (Codec.record { name: Codec.string })
+        (Application.component \props -> pure (H.p {} props.name))
+    result <- Application.render app { name: "Ada" }
+    case result of
+      Left err -> throwError err
+      Right page -> do
+        shouldSatisfy page.html (has "Ada")
+        shouldEqual (_.props <$> Application.inspect app page.props) (Right { name: "Ada" })
+        let
+          other = Application.application @"hello" @"v1" "build-B" {} (Codec.record { name: Codec.string })
+            (Application.component \props -> pure (H.p {} props.name))
+        shouldEqual (_.props <$> Application.inspect other page.props) (Left "Application build mismatch")
+
   solidIt "renders elements, attributes and escaped text with hydration keys" do
     html <- render $ H.div { id: "root", class: "box" } (H.span {} "<b>&</b>")
     html `shouldSatisfy` has """id="root""""
@@ -84,7 +97,7 @@ spec = describe "Solid.Web.SSR" do
           label /\ _ <- createSignal "now"
           active /\ _ <- createSignal true
           pure $ H.button
-            { title: label, class: { btn: true, active }, onClick: \_ -> pure unit, ref: \_ -> pure unit }
+            { title: label, class: { btn: true, active }, onClick: Event.handler \_ -> pure unit, ref: \_ -> pure unit }
             label
       )
       {}
@@ -103,7 +116,7 @@ spec = describe "Solid.Web.SSR" do
       page ssrOptions = Component.element
         ( Component.component \_ -> do
             greeting /\ _ <- createAsyncWith ssrOptions (pure (later "hello from the server"))
-            pure (H.p {} greeting)
+            pure (Control.await (text "loading…") greeting (H.p {}))
         )
         {}
       withLoading view = Control.loading (text "loading…") view
@@ -112,7 +125,7 @@ spec = describe "Solid.Web.SSR" do
       html <- renderAsync $ withLoading $ Component.element
         ( Component.component \_ -> do
             greeting /\ _ <- createAsync (pure (later "never on the server"))
-            pure (text greeting)
+            pure (Control.await (text "loading…") greeting text)
         )
         {}
       html `shouldSatisfy` has "loading…"
@@ -130,9 +143,9 @@ spec = describe "Solid.Web.SSR" do
     solidIt "ADTs load on the server through a codec" do
       html <- renderAsync $ withLoading $ Component.element
         ( Component.component \_ -> do
-            status /\ _ <- createAsyncWith { ssr: withCodec encodeStatus decodeStatus }
+            status /\ _ <- createAsyncWith { ssr: withCodec statusCodec }
               (pure (later (Offline "maintenance")))
-            pure (text (renderStatus <$> status))
+            pure (Control.await (text "loading…") status (text <<< map renderStatus))
         )
         {}
       html `shouldSatisfy` has "offline: maintenance"
@@ -154,21 +167,21 @@ spec = describe "Solid.Web.SSR" do
     expectDiagnostic "SSR_RENDER_ERROR_CONTAINED" do
       html <-
         liftEffect
-          ( SSR.renderToStringWith { onError: \e -> Ref.modify_ (_ <> [ message e ]) seen }
+          ( SSR.renderToStringWith { onError: \e -> Scope.modifyRef (_ <> [ message e ]) seen }
               (Control.errored (\_ _ -> pure (text "fallback")) (Component.element broken {}))
           ) >>= orFail
       html `shouldSatisfy` has "fallback"
     liftEffect (Ref.read seen) >>= shouldEqual [ "boom" ]
 
   solidIt "clientOnly components render only their fallback on the server" do
-    let chart = Component.clientOnly @"Test.Server.SSR.chart" :: Component.Component { fallback :: JSX, points :: Int }
-    html <- render (H.div {} (Component.element chart { fallback: text "chart soon", points: 3 }))
+    let chart = Component.clientOnly Chart.chart
+    html <- render (H.div {} (Component.element chart { fallback: text "chart soon", name: "lin" }))
     html `shouldSatisfy` has "chart soon"
 
   solidIt "streamed renders can write after the shell and at the end" do
     html <-
       SSR.renderToStringAsyncWith
-        { onCompleteShell: \write -> write "<!--shell-->", onCompleteAll: \write -> write "<!--all-->" }
+        { onCompleteShell: \write -> write (trustHtml "<!--shell-->"), onCompleteAll: \write -> write (trustHtml "<!--all-->") }
         (H.p {} "body") >>= orFail
     html `shouldSatisfy` has "<!--shell-->"
     html `shouldSatisfy` has "<!--all-->"
@@ -176,4 +189,3 @@ spec = describe "Solid.Web.SSR" do
   solidIt "the hydration script captures the given events" do
     script <- liftEffect (SSR.hydrationScriptWith { eventNames: [ "pointerdown" ] }) >>= orFail
     script `shouldSatisfy` has "pointerdown"
-

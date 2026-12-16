@@ -9,11 +9,11 @@ import Data.Tuple.Nested ((/\))
 import Effect (Effect)
 import Solid.Component as Component
 import Solid.Control as Control
-import Solid.DOM (targetChecked)
 import Solid.DOM.HTML as H
+import Solid.Event as Event
 import Solid.JSX (text)
 import Solid.Reactivity (createMemo)
-import Solid.Signal (createSignal, get, set)
+import Solid.Signal (bindingSetter, bindingValue, createBinding, createSignal, set)
 import Solid.Store (focusKey, value)
 import Solid.Store as Store
 import Solid.Web (mount)
@@ -39,9 +39,9 @@ visibleIn = case _ of
   ShowCompleted -> _.completed
 
 todoApp :: Component.Component {}
-todoApp = Component.component \_ -> do
+todoApp = Component.scoped \_ -> do
   state /\ setState <- Store.createStore { todos: [] :: Array Todo, nextId: 1 }
-  draft /\ setDraft <- createSignal ""
+  draft <- createBinding ""
   visibility /\ setVisibility <- createSignal ShowAll
 
   let
@@ -57,15 +57,13 @@ todoApp = Component.component \_ -> do
     not (Array.null current) && all _.completed current
 
   let
-    addDraftTodo :: Effect Unit
-    addDraftTodo = do
-      title <- get draft
-      nextId <- Store.snapshot (focusKey @"nextId" state)
+    input = { title: _, nextId: _ } <$> bindingValue draft <*> value (focusKey @"nextId" state)
+    addDraftTodo { title, nextId } = do
       when (title /= "") do
         Store.update setState $
           atTodos (Store.push { id: nextId, title, completed: false })
             <> Store.atKey @"nextId" (Store.set (nextId + 1))
-        set setDraft ""
+        set (bindingSetter draft) ""
 
     removeTodo id = Store.update setState $ atTodos (Store.filter \todo -> todo.id /= id)
 
@@ -80,7 +78,7 @@ todoApp = Component.component \_ -> do
     filterButton label which =
       H.button
         { class: { "filter-btn": true, selected: (_ == which) <$> visibility }
-        , onClick: \_ -> set setVisibility which
+        , onClick: Event.handler \_ -> set setVisibility which
         }
         label
 
@@ -95,12 +93,10 @@ todoApp = Component.component \_ -> do
               { class: "todo-toggle"
               , type: InputCheckbox
               , checked: completed
-              , onChange: \event -> do
-                  id <- _.id <$> get todo
-                  targetChecked event >>= setCompleted id
+              , onCheckedChange: Event.handle (_.id <$> todo) setCompleted
               }
           , H.span { class: "todo-title" } (value (focusKey @"title" row))
-          , H.button { class: "destroy", onClick: \_ -> get todo >>= removeTodo <<< _.id } "Delete"
+          , H.button { class: "destroy", onClick: Event.handle (_.id <$> todo) \id _ -> removeTodo id } "Delete"
           ]
 
   pure $ H.div { class: "todomvc-shell" }
@@ -110,27 +106,27 @@ todoApp = Component.component \_ -> do
             , H.input
                 { class: "new-todo"
                 , placeholder: "What needs to be done?"
-                , bindValue: draft /\ setDraft
+                , bindValue: draft
                 , autofocus: true
-                , onKeyDown: \event -> case KeyboardEvent.key event of
-                    "Enter" -> addDraftTodo
-                    "Escape" -> set setDraft ""
+                , onKeyDown: Event.handle input \draftValue event -> case KeyboardEvent.key event of
+                    "Enter" -> addDraftTodo draftValue
+                    "Escape" -> set (bindingSetter draft) ""
                     _ -> pure unit
                 }
             ]
-        , Control.when hasTodos $
+        , Control.whenMemo hasTodos $
             H.section { class: "main" }
               [ H.input
                   { id: "toggle-all"
                   , class: "toggle-all"
                   , type: InputCheckbox
                   , checked: allCompleted
-                  , onChange: \event -> targetChecked event >>= setAllCompleted
+                  , onCheckedChange: Event.handler setAllCompleted
                   }
               , H.label { for: "toggle-all", class: "toggle-all-label" } "Mark all as complete"
               , H.ul { class: "todo-list" } (Control.forEach rows renderTodo)
               ]
-        , Control.whenElse hasTodos
+        , Control.whenMemoElse hasTodos
             ( H.footer { class: "footer" }
                 [ H.span { class: "todo-count" }
                     [ H.strong {} (show <$> activeCount)
@@ -141,8 +137,8 @@ todoApp = Component.component \_ -> do
                     , filterButton "Active" ShowActive
                     , filterButton "Completed" ShowCompleted
                     ]
-                , Control.when hasCompleted $
-                    H.button { class: "clear-completed", onClick: \_ -> clearCompleted } "Clear completed"
+                , Control.whenMemo hasCompleted $
+                    H.button { class: "clear-completed", onClick: Event.handler \_ -> clearCompleted } "Clear completed"
                 ]
             )
             (H.div { class: "empty-state" } "Add your first task to get started.")

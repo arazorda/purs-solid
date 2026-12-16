@@ -2,7 +2,6 @@ import {
   browserHistory as solidBrowserHistory,
   createRouter as solidCreateRouter,
   hashHistory as solidHashHistory,
-  int,
   memoryHistory as solidMemoryHistory,
   useBeforeLeave,
   useIsRouting as solidUseIsRouting,
@@ -13,9 +12,15 @@ import {
   usePreloadRoute,
   useResolvedPath,
 } from "@solidjs/router";
-import { createComponent } from "solid-js";
+import { createComponent, createMemo } from "solid-js";
 
-const filters = { int };
+const int32 = (value) => {
+  if (!/^-?\d+$/.test(value)) return false;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && (n | 0) === n;
+};
+
+const filters = { int: int32 };
 
 const readParams = (pattern, just, nothing) => (params) => {
   const record = {};
@@ -39,13 +44,15 @@ export const routeImpl = (spec) => {
 
   const definition = {
     path: pattern.path,
-    component: (props) =>
-      spec.realize(
+    component: (props) => {
+      const params = createMemo(() => toParams(props.params));
+      return spec.realize(
         spec.render({
-          params: () => toParams(props.params),
+          params,
           children: () => props.children,
         })()
-      ),
+      );
+    },
   };
 
   const matchFilters = matchFiltersOf(pattern);
@@ -62,11 +69,7 @@ export const routeImpl = (spec) => {
   if (Array.isArray(children)) {
     if (children.length > 0) definition.children = children;
   } else {
-    definition.children = () =>
-      children.load().then((module) => {
-        if (!Array.isArray(module.routes)) throw new Error(`purs-solid: ${children.name} is loaded lazily as a layout's routes, but it exports no routes`);
-        return module;
-      });
+    definition.children = children.load;
   }
   return definition;
 };
@@ -98,10 +101,10 @@ export const useIsRoutingImpl = () => solidUseIsRouting();
 export const useMatchImpl = ({ pattern, just, nothing }) => {
   const toParams = readParams(pattern, just, nothing);
   const match = solidUseMatch(() => pattern.path, matchFiltersOf(pattern));
-  return () => {
+  return createMemo(() => {
     const found = match();
     return found === undefined ? nothing : just(toParams(found.params));
-  };
+  });
 };
 
 export const useLinkStateImpl = (to) => useLinkState(to);
@@ -137,3 +140,10 @@ export const navigateImpl = (navigate, to, options) => {
 export const goImpl = (navigate, delta) => {
   navigate(delta);
 };
+
+// Vite supplies a loader for a direct module reference.
+export const lazyRoutes = (source) => ({
+  load: Array.isArray(source)
+    ? () => Promise.resolve({ routes: source })
+    : () => source.load().then((module) => ({ ...module, routes: module[source.name] })),
+});

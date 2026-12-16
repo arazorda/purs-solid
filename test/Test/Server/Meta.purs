@@ -3,6 +3,7 @@ module Test.Server.Meta
   ) where
 
 import Prelude
+import Solid.Refined (urlOrHash)
 
 import Data.Either (either)
 import Data.String (Pattern(..), contains)
@@ -33,7 +34,7 @@ spec = describe "Solid.Meta (server)" do
     result <- renderHead $ H.div {}
       [ Meta.title "Inbox"
       , Meta.meta { name: "description", content: "mail" }
-      , Meta.link { rel: "canonical", href: "https://example.test/inbox" }
+      , Meta.link { rel: "canonical", href: urlOrHash "https://example.test/inbox" }
       , text "body"
       ]
     -- The host owns the document, so the title arrives as a `document.title` script.

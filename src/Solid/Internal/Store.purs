@@ -1,6 +1,7 @@
 -- | Internal: not part of the public API.
 module Solid.Internal.Store
-  ( Store
+  ( Cursor
+  , Store
   , AsyncStore
   , Preparer
   , class StoreValue
@@ -11,16 +12,23 @@ module Solid.Internal.Store
   ) where
 
 import Data.Symbol (class IsSymbol, reflectSymbol)
+import Data.Unit (Unit)
 import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
+import Solid.Internal.Id (Id)
+import Solid.Internal.Tracked (Accessor, Async)
 import Type.Proxy (Proxy(..))
 
 -- | A read-only cursor into a store, focused on a value of type `a`.
-foreign import data Store :: Type -> Type
+foreign import data Cursor :: (Type -> Type) -> Type -> Type
+
+type role Cursor nominal nominal
+
+type Store = Cursor Accessor
 
 -- | A cursor into a store that may not have its first value yet (an async
 -- | projection): reading it gives `Async` values.
-foreign import data AsyncStore :: Type -> Type
+type AsyncStore = Cursor Async
 
 -- | Marks every atomic value inside an `a` raw so Solid stores it as-is. `null`
 -- | means nothing to do.
@@ -42,6 +50,10 @@ else instance StoreValue String where
 else instance StoreValue Boolean where
   preparer = noPreparer
 else instance StoreValue Char where
+  preparer = noPreparer
+else instance StoreValue Unit where
+  preparer = noPreparer
+else instance StoreValue (Id entity) where
   preparer = noPreparer
 else instance (RowToList r rl, StoreFields rl) => StoreValue (Record r) where
   preparer = recordPreparer (storeFields :: Fields rl)

@@ -4,20 +4,19 @@ module Examples.HackerNews.Api
   , feedPath
   , feedLabel
   , module Exports
-  , stories
-  , story
-  , user
+  , storiesQuery
+  , storyQuery
+  , userQuery
+  , apiFeed
   ) where
 
 import Prelude
 
 import Data.Maybe (Maybe(..))
-import Data.Nullable (Nullable)
-import Effect.Aff (Aff)
 import Examples.HackerNews.Server (Story, StoryPage, User)
 import Examples.HackerNews.Server (Comment, Story, StoryPage, User) as Exports
 import Examples.HackerNews.Server as Server
-import Solid.Router.Query (Query, queryServer, runQuery)
+import Solid.Router.Query (Query, queryServer)
 
 data Feed = Top | New | ShowHN | Ask | Jobs
 
@@ -58,17 +57,8 @@ apiFeed = case _ of
 storiesQuery :: Query { feed :: String, page :: Int } (Array Story)
 storiesQuery = queryServer Server.stories
 
-storyQuery :: Query Int (Nullable StoryPage)
+storyQuery :: Query Int (Maybe StoryPage)
 storyQuery = queryServer Server.story
 
-userQuery :: Query String (Nullable User)
+userQuery :: Query String (Maybe User)
 userQuery = queryServer Server.user
-
-stories :: Feed -> Int -> Aff (Array Story)
-stories feed page = runQuery storiesQuery { feed: apiFeed feed, page }
-
-story :: Int -> Aff (Nullable StoryPage)
-story = runQuery storyQuery
-
-user :: String -> Aff (Nullable User)
-user = runQuery userQuery

@@ -2,12 +2,19 @@
 -- | record: pass `Accessor`s for values that change.
 module Solid.Component
   ( Component
+  , ComponentFor
+  , module Environments
+  , browserComponent
+  , serverComponent
   , component
+  , scoped
+  , region
+  , setup
+  , module Ownership
   , element
   , children
   , childrenArray
   , createUniqueId
-  , module Exports
   , lazy
   , clientOnly
   , preload
@@ -15,24 +22,41 @@ module Solid.Component
 
 import Prelude
 
-import Control.Promise (Promise)
-import Data.Function.Uncurried (Fn3, runFn2, runFn3)
-import Data.Maybe (fromMaybe)
-import Data.String as String
+import Data.Function.Uncurried (runFn2)
 import Effect (Effect)
 import Effect.Uncurried (runEffectFn1)
-import Solid.Internal.Setup (Setup(..), runSetup)
-import Solid.Internal.View (class LazyName, ComponentRep, JSX, LazyModule, childrenArrayImpl, childrenImpl, clientOnlyImpl, componentElement, componentRep, lazyImpl, lazyName, loadModule, preloadImpl)
-import Solid.Internal.View (LazyModule) as Exports
+import Prim.Row as Row
+import Solid.Internal.Scope (class CanWrite, write)
+import Solid.Internal.Setup (Owned) as Ownership
+import Solid.Internal.Setup (Owned(..), Setup, SetupFor(..), runSetup)
+import Solid.Internal.View (View, Browser, Server, Universal, ComponentRep, JSX, childrenArrayImpl, childrenImpl, clientOnlyImpl, componentElement, componentRep, lazyImpl, preloadImpl)
+import Solid.Internal.View (View, Browser, Server, Universal) as Environments
 import Solid.Signal (Accessor)
-import Type.Proxy (Proxy(..))
 
-type Component props = ComponentRep props
+type ComponentFor env props = ComponentRep env props
+type Component props = ComponentFor Universal props
+
+browserComponent :: forall props. ({ | props } -> SetupFor Browser JSX) -> ComponentFor Browser { | props }
+browserComponent render = componentRep (runSetup <<< render)
+
+serverComponent :: forall props. ({ | props } -> SetupFor Server JSX) -> ComponentFor Server { | props }
+serverComponent render = componentRep (runSetup <<< render)
 
 component :: forall props. ({ | props } -> Setup JSX) -> Component { | props }
 component render = componentRep (runSetup <<< render)
 
-element :: forall props. Component { | props } -> { | props } -> JSX
+-- | Only the rendered view leaves a component region. No caller chooses s.
+scoped :: forall props. (forall s. { | props } -> Owned s JSX) -> Component { | props }
+scoped render = component \props -> region (render props)
+
+-- | Also suitable for keyed branches and other owner-producing callbacks.
+region :: (forall s. Owned s JSX) -> Setup JSX
+region program = case program of Owned work -> work
+
+setup :: forall s a. Setup a -> Owned s a
+setup = Owned
+
+element :: forall env props. ComponentFor env { | props } -> { | props } -> View env
 element = runFn2 componentElement
 
 -- | Resolves children once, so a component can inspect or place them without
@@ -50,36 +74,16 @@ createUniqueId = Setup createUniqueIdImpl
 
 foreign import createUniqueIdImpl :: Effect String
 
--- | Loaded on first use, suspending the nearest `loading` boundary. Named by
--- | the component's qualified name; `purs-solid/vite` bundles its module as a
--- | separate chunk:
--- |
--- | ```purescript
--- | settings :: Component { user :: User }
--- | settings = lazy @"App.Settings.settings"
--- | ```
-lazy :: forall @name props. LazyName name => Component { | props }
-lazy = withQualified @name lazyImpl
+-- | Pass an imported component directly so Vite can split its module.
+-- | Supply a fallback at the call site. All other props come from the export.
+lazy :: forall props. Row.Lacks "fallback" props => Component { | props } -> Component { fallback :: JSX | props }
+lazy = lazyImpl
 
--- | Like `lazy`, but never runs on the server: the server, and hydration,
--- | render `fallback`; the component replaces it once loaded and hydrated.
--- | For browser-only code (`window`, DOM measurement). Loading starts on first
--- | render.
-clientOnly :: forall @name props. LazyName name => Component { fallback :: JSX | props }
-clientOnly = withQualified @name clientOnlyImpl
+-- | Like lazy, but the server always renders the fallback.
+clientOnly :: forall props. Row.Lacks "fallback" props => ComponentFor Browser { | props } -> Component { fallback :: JSX | props }
+clientOnly = clientOnlyImpl
 
-withQualified
-  :: forall @name component
-   . LazyName name
-  => Fn3 String String (Effect (Promise LazyModule)) component
-  -> component
-withQualified load = runFn3 load moduleName (String.drop (dot + 1) name) (loadModule moduleName)
-  where
-  name = lazyName (Proxy :: Proxy name)
-  dot = fromMaybe 0 (String.lastIndexOf (String.Pattern ".") name)
-  moduleName = String.take dot name
-
--- | Starts loading a `lazy` component early (e.g. on hover). Does nothing for
--- | other components.
-preload :: forall props. Component props -> Effect Unit
-preload = runEffectFn1 preloadImpl
+-- | Starts loading a `lazy` or `clientOnly` component early (e.g. on hover).
+-- | Does nothing for other components.
+preload :: forall m props. CanWrite m => Component props -> m Unit
+preload = write <<< runEffectFn1 preloadImpl
