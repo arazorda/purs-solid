@@ -72,7 +72,12 @@ fixture = Component.component \_ -> do
     , H.p {} (H.span {} "single child")
     , Control.when odd (H.em {} "odd")
     , wrapper { id: "runtime-wrapper", title: label }
+    , withFirst [ H.span {} "second ", H.span {} "third" ]
     ]
+
+-- | purs-backend-es writes `[ … ] <> children` as `[ …, ...children ]`.
+withFirst :: Array JSX -> JSX
+withFirst children = H.p { id: "spread" } ([ H.span {} "first " ] <> children)
 
 -- | Props that arrive as a parameter keep their element on the runtime path.
 wrapper :: { id :: String, title :: Accessor String } -> JSX
