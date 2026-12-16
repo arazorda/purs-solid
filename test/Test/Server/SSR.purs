@@ -71,8 +71,8 @@ spec :: Spec Unit
 spec = describe "Solid.Web.SSR" do
   solidIt "a shared application renders the decoded props with a named schema" do
     let
-      app = Application.application @"hello" @"v1" "build-A" (Codec.record { name: Codec.string })
-        (Component.component \props -> pure (H.p {} props.name))
+      app = Application.application @"hello" @"v1" "build-A" {} (Codec.record { name: Codec.string })
+        (Application.component \props -> pure (H.p {} props.name))
     result <- Application.render app { name: "Ada" }
     case result of
       Left err -> throwError err
@@ -80,8 +80,8 @@ spec = describe "Solid.Web.SSR" do
         shouldSatisfy page.html (has "Ada")
         shouldEqual (_.props <$> Application.inspect app page.props) (Right { name: "Ada" })
         let
-          other = Application.application @"hello" @"v1" "build-B" (Codec.record { name: Codec.string })
-            (Component.component \props -> pure (H.p {} props.name))
+          other = Application.application @"hello" @"v1" "build-B" {} (Codec.record { name: Codec.string })
+            (Application.component \props -> pure (H.p {} props.name))
         shouldEqual (_.props <$> Application.inspect other page.props) (Left "Application build mismatch")
 
   solidIt "renders elements, attributes and escaped text with hydration keys" do

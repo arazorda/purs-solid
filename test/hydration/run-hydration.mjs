@@ -31,7 +31,8 @@ try {
 
   const [, locale, zone, seed] = (await tab.textContent("#render-inputs")).split("|");
   expect("server locale and time zone", [locale, zone], ["ka-GE", "Asia/Tbilisi"]);
-  expect("script data escaped and restored", await tab.evaluate(() => JSON.parse(document.querySelector("#payload").textContent).value.value.inputs.flags), ["</script>"]);
+  expect("script data escaped and restored", await tab.evaluate(() => JSON.parse(document.querySelector("#payload").textContent).value.value.inputs.flags["</script>"]), true);
+  expect("application flags reach nested components", await tab.textContent("h1"), "Premium hydration");
   const button = await tab.$("#increment");
   await tab.click("#increment");
   expect("reactive client reads reuse the request seed and locale", await tab.textContent("#checked-inputs"), [locale, zone, seed, "1"].join("|"));

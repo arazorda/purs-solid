@@ -23,6 +23,8 @@ import Solid.Codec as Codec
 import Solid.Start.RequestEvent as Request
 import Solid.Start.ServerFunction as Server
 import Solid.Start.Mutation as Mutation
+import Solid.Application as App
+import Solid.Render as Render
 import Solid.Router as Router
 import Solid.Router.Query as Query
 import Data.Newtype (class Newtype)
@@ -86,6 +88,7 @@ data Opaque = Opaque String
 `;
 
 const accepted = [
+  ['App.Component (premium :: Boolean) {}', 'App.component \\_ -> do\n  locale <- Render.locale\n  premium <- Render.flag @"premium"\n  pure (H.h1 {} (if premium then locale else "free"))'],
   ['KeyedArray "id" Refined.UserId { id :: Refined.UserId, name :: String } -> Setup JSX', '\\initial -> do\n  users <- Store.collection @"id" initial\n  pure $ Control.forEachRow users \\user -> H.li {} (_.name <$> user)'],
   ["Component.Component {}", 'Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  double <- Reactivity.deriveMemo ((_ * 2) <$> n.value)\n  pure $ H.button { onClick: Event.handler \\_ -> n.modify (_ + 1) } (show <$> double)'],
   ["Component.Component {}", 'Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  Owned.onSettled (Scope.interval 1000 (n.modify (_ + 1)))\n  pure $ H.p {} (show <$> n.value)'],
@@ -120,6 +123,12 @@ const accepted = [
 
 // [why, type, expression, a fragment of the error]
 const rejected = [
+  ["render inputs outside application", "Setup String", "Render.locale", "AppSetup"],
+  ["unknown flag", "App.AppSetup (premium :: Boolean) Boolean", 'Render.flag @"premuim"', "premuim"],
+  ["non-boolean flag", 'App.Application "demo" "v1" (premium :: Int) {}', 'App.application @"demo" @"v1" "build" { premium: 1 } Codec.derived (App.component (const (pure empty)))', "Flags"],
+  ["incompatible flag schema", "App.Component (admin :: Boolean) {} -> App.AppSetup (premium :: Boolean) JSX", "\\child -> App.element child {}", "admin"],
+  ["unwrapping an application component", "App.Component () {} -> JSX", "\\child -> Component.element child {}", "Component"],
+  ["coercing a flag schema", "App.AppSetup (admin :: Boolean) Int -> App.AppSetup (premium :: Boolean) Int", "coerce", "Coercible"],
   ["cached query outside router", "Server.ServerQuery Int String -> Setup Unit", "\\load -> void (Query.useQuery load (pure 1))", "Routed"],
   ["low-level query outside router", "Query.Query Int String -> Setup Unit", "\\q -> void (Query.createQuery q (pure 1))", "Routed"],
   ["navigation outside router", "Setup Router.Navigate", "Router.useNavigate", "Routed"],

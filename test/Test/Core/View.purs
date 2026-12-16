@@ -74,7 +74,7 @@ spec = describe "views" do
   solidIt "rejects a different application version before touching the hydration root" do
     let
       schema = Codec.record { name: Codec.string }
-      app = Application.application @"hello" @"v2" "build-A" schema (Component.component \props -> pure (H.div {} props.name))
+      app = Application.application @"hello" @"v2" "build-A" {} schema (Application.component \props -> pure (H.div {} props.name))
       previous = Codec.encode (Codec.versioned @"v1" schema) { name: "outdated" }
     mounted <- mount (H.div {} "unchanged")
     result <- liftEffect (Application.hydrate app previous mounted.root)

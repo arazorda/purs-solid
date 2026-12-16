@@ -1,27 +1,26 @@
--- | Stable, request-local inputs under Solid.Application on both sides of hydration.
-module Solid.Render (module Exports, inputs, now, locale, timeZone, seed, flag) where
+-- | Request-local inputs shared by SSR and hydration. Only application
+-- | components can read them. Use `flag @"premium"` for a declared flag.
+module Solid.Render (module Exports, now, locale, timeZone, seed, flag) where
 
 import Prelude
-import Data.Array (elem)
-import Solid.Context (useContext)
-import Solid.Internal.Render (Inputs, context)
-import Solid.Internal.Render (Inputs, capture) as Exports
-import Solid.Setup (Setup)
+import Data.Symbol (class IsSymbol)
+import Prim.Row as Row
+import Record as Record
+import Solid.Internal.Render (AppSetup, inputs)
+import Solid.Internal.Render (Inputs, capture, inputs) as Exports
+import Type.Proxy (Proxy(..))
 
-inputs :: Setup Inputs
-inputs = useContext context
-
-now :: Setup String
+now :: forall flags. AppSetup flags String
 now = _.now <$> inputs
 
-locale :: Setup String
+locale :: forall flags. AppSetup flags String
 locale = _.locale <$> inputs
 
-timeZone :: Setup String
+timeZone :: forall flags. AppSetup flags String
 timeZone = _.timeZone <$> inputs
 
-seed :: Setup Int
+seed :: forall flags. AppSetup flags Int
 seed = _.seed <$> inputs
 
-flag :: String -> Setup Boolean
-flag key = elem key <<< _.flags <$> inputs
+flag :: forall @name flags rest. IsSymbol name => Row.Cons name Boolean rest flags => AppSetup flags Boolean
+flag = Record.get (Proxy :: Proxy name) <<< _.flags <$> inputs

@@ -12,7 +12,6 @@ import Solid.Application as Application
 import Solid.Render as Render
 import Solid.Async (Load, createAsyncWith, delay, onLoad, withCodec)
 import Solid.Codec as Codec
-import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
@@ -28,22 +27,25 @@ fetchGreeting = do
   pure "greeting from the server"
 
 -- | `onFetch` runs whenever the async greeting is fetched.
-app :: { onFetch :: Sink Unit } -> Application.Application "hydration" "v1" {}
-app hooks = Application.application @"hydration" @"v1" "fixture-build" Codec.derived
-  (Component.component \_ -> pure (Component.element root hooks))
+type Flags = (premium :: Boolean, "</script>" :: Boolean)
 
-root :: Component.Component { onFetch :: Sink Unit }
-root = Component.component \{ onFetch } -> do
+app :: { onFetch :: Sink Unit } -> Application.Application "hydration" "v2" Flags {}
+app hooks = Application.application @"hydration" @"v2" "fixture-build" { premium: false, "</script>": false } Codec.derived
+  (Application.component \_ -> Application.element root hooks)
+
+root :: Application.Component Flags { onFetch :: Sink Unit }
+root = Application.component \{ onFetch } -> do
   inputs <- Render.inputs
+  premium <- Render.flag @"premium"
   settled /\ setSettled <- createSignal false
-  onSettled (set setSettled true)
+  Application.setup $ onSettled (set setSettled true)
   count /\ setCount <- createSignal 0
   items /\ setItems <- createSignal [ "alpha", "beta" ]
   detail /\ setDetail <- createSignal (Nothing :: Maybe String)
-  greeting /\ _ <- createAsyncWith { ssr: withCodec Codec.string } (pure (onLoad onFetch fetchGreeting))
+  greeting /\ _ <- Application.setup $ createAsyncWith { ssr: withCodec Codec.string } (pure (onLoad onFetch fetchGreeting))
 
   pure $ H.main { id: "hydration-app" }
-    [ H.h1 {} "Hydration"
+    [ H.h1 {} (if premium then "Premium hydration" else "Hydration")
     , H.p { id: "render-inputs" } (inputs.now <> "|" <> inputs.locale <> "|" <> inputs.timeZone <> "|" <> show inputs.seed)
     , H.p { id: "checked-inputs" } (count <#> \n -> inputs.locale <> "|" <> inputs.timeZone <> "|" <> show inputs.seed <> "|" <> show n)
     , H.p { id: "settled" } ((if _ then "settled" else "rendering") <$> settled)

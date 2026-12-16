@@ -22,9 +22,9 @@ import Solid.Web.SSR as SSR
 renderPage :: Effect (Promise { html :: String, fetches :: Int })
 renderPage = fromAff do
   fetches <- liftEffect (Ref.new 0)
-  inputs <- liftEffect Render.capture
+  inputs <- liftEffect (Render.capture { premium: true, "</script>": true })
   page <-
-    Application.renderWith (inputs { locale = "ka-GE", timeZone = "Asia/Tbilisi", flags = [ "</script>" ] })
+    Application.renderWith (inputs { locale = "ka-GE", timeZone = "Asia/Tbilisi" })
       (app { onFetch: Scope.modifyRef (_ + 1) fetches })
       {} >>= orFail
   script <- liftEffect SSR.hydrationScript >>= orFail
