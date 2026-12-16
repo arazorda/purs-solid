@@ -16,6 +16,7 @@ import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, text)
+import Solid.Reactivity (createEffect_)
 import Solid.Router (href)
 import Solid.Router as Router
 import Data.Argonaut.Core (fromString, toString)
@@ -261,6 +262,19 @@ spec = describe "Solid.Router" do
       go r.navigate "/users/x"
       waitLoad
       html r.mounted >>= shouldEqual "<main>Nothing</main>"
+      liftEffect r.mounted.dispose
+
+    solidIt "search tracks only declared fields and decodes repeated values in order" do
+      seen <- liftEffect (Ref.new [])
+      r <- withRouter "/list?tag=a+b&tag=%2B"
+        [ Router.route @"/list" \_ -> do
+            search <- useSearch @(tag :: Array String)
+            createEffect_ (searchParams search) \params -> Ref.modify_ (_ <> [ params.tag ]) seen
+            pure (text "list")
+        ]
+      go r.navigate "/list?tag=a%20b&tag=%2B&other=1"
+      go r.navigate "/list?tag=%2B&tag=a+b&other=1"
+      liftEffect (Ref.read seen) >>= shouldEqual [ [ "a b", "+" ], [ "+", "a b" ] ]
       liftEffect r.mounted.dispose
 
     solidIt "navigation state, search params and link state" do
