@@ -23,6 +23,7 @@ import Solid.Codec as Codec
 import Solid.Start.RequestEvent as Request
 import Solid.Start.ServerFunction as Server
 import Solid.Start.Mutation as Mutation
+import Solid.Router as Router
 import Solid.Router.Query as Query
 import Data.Newtype (class Newtype)
 import Safe.Coerce (coerce)
@@ -89,7 +90,7 @@ const accepted = [
   ["Component.Component {}", 'Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  double <- Reactivity.deriveMemo ((_ * 2) <$> n.value)\n  pure $ H.button { onClick: Event.handler \\_ -> n.modify (_ + 1) } (show <$> double)'],
   ["Component.Component {}", 'Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  Owned.onSettled (Scope.interval 1000 (n.modify (_ + 1)))\n  pure $ H.p {} (show <$> n.value)'],
   ["Component.Component {}", 'Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  run <- Event.latest\n  pure $ H.button { onClick: Event.handler \\_ -> run (pure 1) (const (n.set 1)) } "Run"'],
-  ["Server.ServerQuery Int String -> Server.ServerMutation String String -> Component.Component { id :: Accessor Int }", " \\getUser saveUser -> Component.component \\props -> do\n  user <- Query.useQuery getUser props.id\n  save <- Mutation.useMutation saveUser\n  pure $ Control.await empty user.data \\current -> H.button { disabled: save.pending, onClick: Event.handle current save.run } current"],
+  ["Server.ServerQuery Int String -> Server.ServerMutation String String -> Router.Page (id :: Int)", "\\getUser saveUser -> Router.page \\params -> do\n  user <- Query.useQuery getUser (_.id <$> params)\n  save <- Mutation.useMutation saveUser\n  pure $ Control.await empty user.data \\current -> H.button { disabled: save.pending, onClick: Event.handle current save.run } current"],
   ["Mutation.Retryable Int Int -> Setup JSX", "\\order -> do\n  save <- Mutation.useMutation order\n  pure $ H.button { onClick: Event.handler \\_ -> save.retry } \"Retry\""],
   ["Accessor Refined.SafeUrl -> JSX", "\\url -> H.a { href: url } \"link\""],
   ["Maybe JSX", 'DOM.customElement "x-number" { "on:number": DOM.customEvent Codec.int (const (pure unit)) } []'],
@@ -119,6 +120,10 @@ const accepted = [
 
 // [why, type, expression, a fragment of the error]
 const rejected = [
+  ["cached query outside router", "Server.ServerQuery Int String -> Setup Unit", "\\load -> void (Query.useQuery load (pure 1))", "Routed"],
+  ["low-level query outside router", "Query.Query Int String -> Setup Unit", "\\q -> void (Query.createQuery q (pure 1))", "Routed"],
+  ["navigation outside router", "Setup Router.Navigate", "Router.useNavigate", "Routed"],
+  ["coercing route setup", "Router.RouteSetup Int -> Setup Int", "coerce", "Coercible"],
   ["browser width in universal setup", "Setup Int", "Browser.windowWidth", "Browser"],
   ["switching ID domains", "Refined.Id Filter -> Refined.UserId", "coerce", "Coercible"],
   ["foreign entity patch", 'Store.Collection Store.Local "id" Refined.UserId { name :: String } -> Refined.Id Filter -> Effect Unit', '\\users id -> Store.patch users id { name: "wrong" }', "UserEntity"],

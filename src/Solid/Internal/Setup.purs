@@ -1,6 +1,8 @@
 -- | Internal: not part of the public API.
 module Solid.Internal.Setup
   ( Setup
+  , Routed
+  , RouteSetup
   , SetupFor(..)
   , Owned(..)
   , runSetup
@@ -21,6 +23,10 @@ newtype SetupFor (env :: Type) a = Setup (Effect a)
 type role SetupFor nominal nominal
 
 type Setup = SetupFor Universal
+
+-- Only the router can run this environment. Ordinary Setup lifts into it.
+data Routed
+type RouteSetup = SetupFor Routed
 
 derive newtype instance Functor (SetupFor env)
 derive newtype instance Apply (SetupFor env)

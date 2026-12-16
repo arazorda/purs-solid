@@ -18,6 +18,7 @@ import Solid.Internal.Serializable (class Serializable, decodeAff, wire)
 import Solid.Internal.ServerFunction (Attempt(..), Endpoint, Retryable, RetryMode, WriteMode)
 import Solid.Internal.ServerFunction (Retryable) as Exports
 import Solid.Internal.Setup (Setup, SetupFor(..))
+import Solid.Setup (shared)
 import Solid.Signal (Accessor, createSignal, set)
 import Solid.Start.ServerFunction (ServerMutation, call, serverMutation)
 
@@ -56,15 +57,15 @@ type Controls a b e more =
   }
 
 class Mutation mode input a (more :: Row Type) | mode input -> a more where
-  useMutation :: forall e b. Serializable a => Serializable b => Endpoint mode input b -> Setup (Controls a b e more)
+  useMutation :: forall e b env. Serializable a => Serializable b => Endpoint mode input b -> SetupFor env (Controls a b e more)
 
 instance Mutation WriteMode a a () where
-  useMutation endpoint = do
+  useMutation endpoint = shared do
     { pending, result, submit } <- install pure (call endpoint)
     pure { pending, result, submit, run: \input _ -> submit input }
 
 instance Mutation RetryMode (Attempt a) a (retry :: Event Unit) where
-  useMutation endpoint = do
+  useMutation endpoint = shared do
     { pending, result, submit, retry } <- install prepare (call endpoint)
     pure { pending, result, submit, retry, run: \input _ -> submit input }
     where

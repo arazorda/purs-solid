@@ -37,7 +37,7 @@ import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
 import Prim.TypeError (class Fail, Beside, Quote, Text)
 import Solid.Internal.Scope (class CanWrite, write)
-import Solid.Internal.Setup (Setup, SetupFor(..))
+import Solid.Internal.Setup (RouteSetup, SetupFor(..))
 import Solid.Router (NavigateOptions)
 import Solid.Signal (Accessor)
 import Type.Proxy (Proxy(..))
@@ -46,7 +46,7 @@ import Unsafe.Coerce (unsafeCoerce)
 -- | The current location's query params, read and written with schema `r`.
 foreign import data Search :: Row Type -> Type
 
-useSearch :: forall @r rl. RowToList r rl => SearchFields rl => Setup (Search r)
+useSearch :: forall @r rl. RowToList r rl => SearchFields rl => RouteSetup (Search r)
 useSearch = Setup (runEffectFn1 useSearchImpl (searchFields (Proxy :: Proxy rl)))
 
 foreign import searchParams :: forall r. Search r -> Accessor { | r }

@@ -16,7 +16,7 @@ import Effect.Class (liftEffect)
 import Effect.Exception (error)
 import Effect.Ref as Ref
 import Solid.Action (createOptimistic, setOptimistic)
-import Solid.Component as Component
+import Solid.Setup (shared)
 import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.Event as Event
@@ -46,11 +46,10 @@ withRouter url routes = do
   history <- liftEffect (Router.memoryHistory url)
   router <- liftEffect (Router.createRouter { routes, history })
   let
-    shell = Component.component \props -> do
+    view = Router.routerView router \content -> do
       nav <- Router.useNavigate
-      liftSetup (Ref.write (Just nav) navigateRef)
-      pure (H.main {} [ props.content ])
-    view = Router.routerView router \content -> pure (Component.element shell { content })
+      shared (liftSetup (Ref.write (Just nav) navigateRef))
+      pure (H.main {} [ content ])
   mounted <- mount view
   pure { mounted, navigate: navigateRef }
 
@@ -117,7 +116,7 @@ spec = describe "Solid.Router" do
     r <- withRouter "/"
       [ Router.route @"/" \_ -> pure (text "home")
       , Router.route @"/users/:id/:tab?" \props -> do
-          liftSetup (Ref.modify_ (_ + 1) created)
+          shared (liftSetup (Ref.modify_ (_ + 1) created))
           pure (user props)
       ]
     html r.mounted >>= shouldEqual "<main>home</main>"
@@ -127,6 +126,21 @@ spec = describe "Solid.Router" do
     html r.mounted >>= shouldEqual "<main><p>user 2 / posts</p></main>"
     -- Same route: the component is reused.
     liftEffect (Ref.read created) >>= shouldEqual 1
+    liftEffect r.mounted.dispose
+
+  solidIt "keeps the router in a keyed page branch and disposes it on navigation" do
+    r <- withRouter "/items/1"
+      [ Router.route @"/items/:id<int>" $ Router.page \params ->
+          Router.branch (Just <<< _.id <$> params)
+            ( \id -> do
+                location <- Router.useLocation
+                pure (H.p {} ((show id <> _) <$> Router.pathname location))
+            )
+            (text "missing")
+      ]
+    html r.mounted >>= shouldEqual "<main><p>1/items/1</p></main>"
+    go r.navigate "/items/2"
+    html r.mounted >>= shouldEqual "<main><p>2/items/2</p></main>"
     liftEffect r.mounted.dispose
 
   solidIt "layout routes render the matched child" do
@@ -203,7 +217,7 @@ spec = describe "Solid.Router" do
       results <- liftEffect (Ref.new [])
       let
         rename = routerAction "rename" \name -> pure (if name == "" then redirect "/done" else reply ("renamed " <> name))
-        page = Component.component \_ -> do
+        page = Router.page \_ -> do
           run <- useSubmit Event.Queue rename
           submissions <- useSubmissions rename
           let submit name = run name (either (const (pure unit)) \result -> void (Event.modifyRef (_ <> [ result ]) results))
@@ -212,7 +226,7 @@ spec = describe "Solid.Router" do
             , H.button { id: "leave", onClick: Event.handler \_ -> submit "" } "leave"
             , text (submissions <#> \list -> show (Array.length list) <> " " <> show (_.result <$> list))
             ]
-      r <- withRouter "/" [ Router.route @"/" \_ -> pure (Component.element page {}), Router.route @"/done" \_ -> pure (text "done") ]
+      r <- withRouter "/" [ Router.route @"/" page, Router.route @"/done" \_ -> pure (text "done") ]
       query "#go" r.mounted >>= traverse_ (liftEffect <<< click)
       waitLoad
       liftEffect (Ref.read results) >>= shouldEqual [ Just "renamed ada" ]
@@ -274,7 +288,7 @@ spec = describe "Solid.Router" do
       r <- withRouter "/list?tag=a+b&tag=%2B"
         [ Router.route @"/list" \_ -> do
             search <- useSearch @(tag :: Array String)
-            createEffect_ (searchParams search) \params -> Scope.modifyRef (_ <> [ params.tag ]) seen
+            shared $ createEffect_ (searchParams search) \params -> Scope.modifyRef (_ <> [ params.tag ]) seen
             pure (text "list")
         ]
       go r.navigate "/list?tag=a%20b&tag=%2B&other=1"
@@ -337,10 +351,10 @@ spec = describe "Solid.Router" do
       save = routerAction "save" (\n -> delay (Milliseconds 10.0) $> reply (n * 2))
         # onSubmit (\_ -> setOptimistic setSaving true)
         # onSettled (\s -> void (Event.modifyRef (_ <> [ s.result ]) settled))
-      page = Component.component \_ -> do
+      page = Router.page \_ -> do
         run <- useSubmit Event.Queue save
         pure (H.button { id: "save", onClick: Event.handler \_ -> run 21 (const (pure unit)) } (show <$> saving))
-    r <- withRouter "/" [ Router.route @"/" \_ -> pure (Component.element page {}) ]
+    r <- withRouter "/" [ Router.route @"/" page ]
     query "#save" r.mounted >>= traverse_ (liftEffect <<< click)
     settle
     during <- liftEffect (getCommitted saving)

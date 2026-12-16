@@ -30,7 +30,7 @@ import Data.Either (Either)
 import Data.Maybe (Maybe(..))
 import Effect (Effect)
 import Effect.Aff (launchAff_, try, runAff, killFiber, error)
-import Solid.Internal.Setup (Setup, Owned(..), SetupFor)
+import Solid.Internal.Setup (Owned(..), Routed, SetupFor)
 import Solid.Internal.View (Universal)
 import Effect.Console as Console
 import Effect.Class (liftEffect)
@@ -67,6 +67,9 @@ class Monad m <= Owns m s | m -> s where
 instance Owns (SetupFor Universal) Global where
   createTask = createTaskImpl <<< policyName
 
+instance Owns (SetupFor Routed) Global where
+  createTask = createTaskImpl <<< policyName
+
 instance Owns (Owned s) s where
   createTask = Owned <<< createTaskImpl <<< policyName
 
@@ -81,7 +84,7 @@ policyName = case _ of
   Queue -> "queue"
   Parallel -> "parallel"
 
-foreign import createTaskImpl :: forall s. String -> Setup (TaskFor s)
+foreign import createTaskImpl :: forall s env. String -> SetupFor env (TaskFor s)
 foreign import schedule :: forall s a. TaskFor s -> ((a -> Effect Unit) -> Effect (Effect Unit)) -> (a -> EventFor s Unit) -> EventFor s Unit
 
 send :: forall s a. TaskFor s -> Load a -> (Either Error a -> EventFor s Unit) -> EventFor s Unit

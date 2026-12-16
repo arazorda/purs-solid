@@ -30,7 +30,6 @@ import Solid.Router as Router
 import Solid.Router.Query (createQueryWith)
 import Solid.Router.Search (searchParams, useSearch)
 import Solid.Sanitize (sanitize)
-import Solid.Setup (Setup)
 import Solid.Signal (Accessor, createSignal, modify_)
 import Solid.Start.Response (httpStatus)
 
@@ -41,12 +40,8 @@ app = Component.component \_ -> do
         [ Router.route @"/" \_ -> feedPage Top
         , Router.route @"/stories/:id<int>" \props -> storyPage props.params
         , Router.route @"/users/:id" \props -> userPage props.params
-        , Router.route @"/:feed" \props -> pure $
-            JSX.reactive
-              ( props.params <#> \{ feed } -> case parseFeed feed of
-                  Just parsed -> Component.element feedComponent { feed: parsed }
-                  Nothing -> Component.element notFound {}
-              )
+        , Router.route @"/:feed" $ Router.page \params ->
+            Router.branch (parseFeed <<< _.feed <$> params) feedPage (Component.element notFound {})
         ]
     }
   pure $ Router.routerView router \content -> pure $
@@ -64,10 +59,7 @@ app = Component.component \_ -> do
 serverData :: forall a. Serializable a => { ssr :: AsyncSsr a }
 serverData = { ssr: serialized }
 
-feedComponent :: Component.Component { feed :: Feed }
-feedComponent = Component.component \props -> feedPage props.feed
-
-feedPage :: Feed -> Setup JSX
+feedPage :: Feed -> Router.RouteSetup JSX
 feedPage feed = do
   search <- useSearch @(page :: Maybe Int)
   let page = fromMaybe 1 <<< _.page <$> searchParams search
@@ -101,7 +93,7 @@ storyRow row = H.li { class: "news-item" }
       ]
   ]
 
-storyPage :: Accessor { id :: Int } -> Setup JSX
+storyPage :: Accessor { id :: Int } -> Router.RouteSetup JSX
 storyPage params = do
   page /\ _ <- createQueryWith serverData Api.storyQuery (_.id <$> params)
   pure $ Control.await (H.p {} "Loading…") page \ready -> Control.showMaybeElse ready
@@ -138,7 +130,7 @@ commentView = Component.component \{ comment, tree } -> do
       else JSX.empty
     ]
 
-userPage :: Accessor { id :: String } -> Setup JSX
+userPage :: Accessor { id :: String } -> Router.RouteSetup JSX
 userPage params = do
   found /\ _ <- createQueryWith serverData Api.userQuery (_.id <$> params)
   pure $ Control.await (H.p {} "Loading…") found \ready -> Control.showMaybeElse ready

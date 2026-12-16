@@ -35,7 +35,7 @@ import Solid.Internal.Optimistic (class MonadOptimistic)
 import Solid.Internal.Scope (Event, EventFor(..), Load(..))
 import Solid.Internal.Serializable (class Serializable, wire)
 import Solid.Internal.ServerFunction (ServerReply, checked)
-import Solid.Internal.Setup (Setup, SetupFor(..))
+import Solid.Internal.Setup (RouteSetup, SetupFor(..))
 import Solid.Refined (SafeUrl, safeUrl)
 import Solid.Signal (Accessor)
 import Solid.Start.Response (Reply)
@@ -63,13 +63,13 @@ foreign import formActionImpl :: forall b. RouterAction FormData b -> String
 -- | Runs the action. `Nothing` when it replied with a redirect or a reload.
 -- | Router 2 deprecates programmatic form action calls. Use a form for
 -- | tracked submissions or call a server function or `Solid.Action` directly.
-useAction :: forall a b. RouterAction a b -> Setup (a -> Aff (Maybe b))
+useAction :: forall a b. RouterAction a b -> RouteSetup (a -> Aff (Maybe b))
 useAction act = Setup do
   run <- useActionImpl act
   pure \input -> toMaybe <$> toAffE (run input)
 
 -- | Submit from a DOM handler and dispatch the result in a fresh event.
-useSubmit :: forall a b. Event.Policy -> RouterAction a b -> Setup (a -> (Either Error (Maybe b) -> Event Unit) -> Event Unit)
+useSubmit :: forall a b. Event.Policy -> RouterAction a b -> RouteSetup (a -> (Either Error (Maybe b) -> Event Unit) -> Event Unit)
 useSubmit policy act = do
   task <- Event.createTask policy
   run <- useAction act
@@ -86,7 +86,7 @@ type Submission a b =
   , retry :: Aff (Maybe b)
   }
 
-useSubmissions :: forall a b. RouterAction a b -> Setup (Accessor (Array (Submission a b)))
+useSubmissions :: forall a b. RouterAction a b -> RouteSetup (Accessor (Array (Submission a b)))
 useSubmissions act = Setup (map (map toSubmission) <$> useSubmissionsImpl act)
 
 toSubmission :: forall a b. SubmissionRep a b -> Submission a b

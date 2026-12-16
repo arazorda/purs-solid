@@ -32,7 +32,8 @@ import Solid.Internal.Scope (Load(..))
 import Solid.Internal.Serializable (class Serializable, decodeAff, wire)
 import Solid.Internal.Serializable (class Serializable) as Exports
 import Solid.Internal.ServerFunction (ServerQuery, checked)
-import Solid.Setup (Setup)
+import Solid.Internal.Setup (RouteSetup)
+import Solid.Setup (shared)
 import Solid.Signal (Accessor, Async)
 
 foreign import data RawQuery :: Type
@@ -53,12 +54,12 @@ queryServer :: forall a b. Serializable a => Serializable b => ServerQuery a b -
 queryServer fn = Query (queryServerImpl (checked fn)) wire.encode (Load <<< decodeAff)
 
 -- | A serialized query with a stable server identity.
-useQuery :: forall a b. Serializable a => Serializable b => ServerQuery a b -> Accessor a -> Setup { data :: Async b, refresh :: Refresh b }
+useQuery :: forall a b. Serializable a => Serializable b => ServerQuery a b -> Accessor a -> RouteSetup { data :: Async b, refresh :: Refresh b }
 useQuery fn args = do
   result /\ refresh <- createQueryWith { ssr: serialized } (queryServer fn) args
   pure { data: result, refresh }
 
-createQuery :: forall a b. Query a b -> Accessor a -> Setup (Async b /\ Refresh b)
+createQuery :: forall a b. Query a b -> Accessor a -> RouteSetup (Async b /\ Refresh b)
 createQuery = createQueryWith {}
 
 createQueryWith
@@ -68,9 +69,9 @@ createQueryWith
   => { | given }
   -> Query a b
   -> Accessor a
-  -> Setup (f b /\ Refresh b)
+  -> RouteSetup (f b /\ Refresh b)
 createQueryWith options (Query q encode decode) args =
-  createAsyncWith options (args <#> \arg -> Load (toAffE (runEffectFn2 runQueryImpl q (encode arg))) >>= decode)
+  shared $ createAsyncWith options (args <#> \arg -> Load (toAffE (runEffectFn2 runQueryImpl q (encode arg))) >>= decode)
 
 -- | Starts loading a value into the cache, e.g. from a route's `preload`.
 prefetch :: forall a b. Query a b -> a -> Effect Unit

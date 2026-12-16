@@ -12,7 +12,6 @@ import Effect.Exception (message)
 import Examples.StartMode.Api as Api
 import Examples.StartMode.Footer as Footer
 import Solid.Router as Router
-import Solid.Setup (Setup)
 import Solid.Router.Query (useQuery)
 import Solid.Start.Mutation (useMutation)
 import Solid.Component as Component
@@ -28,7 +27,7 @@ app = Component.component \_ -> do
   router <- Router.createRouter { routes: [ Router.route @"/" \_ -> home ] }
   pure $ Router.routerView router pure
 
-home :: Setup JSX
+home :: Router.RouteSetup JSX
 home = do
   greeting <- useQuery Api.greet (pure "page")
   ticket <- useMutation Api.issueTicket
