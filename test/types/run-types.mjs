@@ -11,7 +11,7 @@ import { checkApplications, readCore, workspaceGraph } from "../../scripts/check
 const { expect, report } = checks("types");
 
 const imports = `import Prelude
-import Data.Tuple.Nested ((/\\))
+import Data.Tuple.Nested ((/\\), type (/\\))
 import Data.Maybe (Maybe)
 import Data.Either (Either)
 import Data.Generic.Rep (class Generic)
@@ -37,6 +37,8 @@ import Solid.Control as Control
 import Solid.Store as Store
 import Solid.Utility as Utility
 import Solid.Start.RequestEvent (LocalKey)
+import Solid.Reactivity as Reactivity
+import Effect.Ref (Ref)
 import Solid.Reactivity (createEffect_, createRenderEffect_, flush)
 import Solid.Lifecycle (onCleanup)
 import Solid.Component.JS as JS
@@ -104,6 +106,12 @@ const accepted = [
 
 // [why, type, expression, a fragment of the error]
 const rejected = [
+  ["a memo in unscoped setup", "Accessor Int -> Setup (Accessor Int)", "Reactivity.createMemo", "Owned"],
+  ["coercing a component memo between owners", "forall s t. Reactivity.Memo s Accessor Int -> Reactivity.Memo t Accessor Int", "coerce", "Coercible"],
+  ["a component memo in an external ref", "forall s. Ref (Reactivity.Memo s Accessor Int) -> Reactivity.Memo s Accessor Int -> Scope.Sink Unit", "\\r m -> Scope.writeRef m r", "Component memos"],
+  ["a captured accessor in a ref", "Ref (Maybe (Accessor Int)) -> Maybe (Accessor Int) -> Scope.Sink Unit", "\\r m -> Scope.writeRef m r", "nested Accessor"],
+  ["an exported memo writer", "forall s. Accessor Int -> Component.Owned s (Accessor Int /\\ Setter Int)", "Reactivity.createWritableMemo", "Memo"],
+  ["a region chosen by its caller", "forall s. Component.Owned s JSX -> Setup JSX", "\\program -> Component.region program", "s"],
   ["server setup in a browser component", "Component.ComponentFor Component.Browser {}", "Component.browserComponent (\\_ -> Response.httpStatus 404 $> empty)", "Server"],
   ["coercing server setup to browser setup", "SetupFor Component.Server Unit -> SetupFor Component.Browser Unit", "coerce", "Coercible"],
   ["unrestricted effects in actions", "Effect Unit -> Action Unit", "liftEffect", "MonadEffect Action"],
@@ -239,8 +247,18 @@ expect("a second declaration of the same namespace fails even through an import 
   checkApplications({ A: fixture, B: fixture }, ["examples/src"], () => readCore("Examples.StartMode.Middleware")),
   ["B duplicates registry start-mode in A"]);
 expect("unsafe imports and FFI are rejected in consumer projects",
-  checkApplications({ Bad: { path: "app/Bad.purs", depends: ["Solid.Internal.Scope", "Solid.Unsafe"] } }, ["app"], readCore, () => true),
+  checkApplications({ Bad: { path: "app/Bad.purs", depends: ["Solid.Internal.Scope", "Solid.Unsafe"] } }, ["app"], () => ({ decls: [] }), () => true),
   ["Bad -> FFI", "Bad -> Solid.Internal.Scope", "Bad -> Solid.Unsafe"]);
+expect("transitive helpers cannot hide unsafe imports, FFI, or protected instances",
+  checkApplications({
+    App: { path: "app/App.purs", depends: ["Helper", "Alias"] },
+    Helper: { path: "shared/Helper.purs", depends: ["Solid.Internal.View", "Alias"] },
+    Alias: { path: ".spago/p/alias/src/Alias.purs", depends: ["Solid.Unsafe"] },
+  }, ["app"], (name) => name === "Helper" ? {
+    decls: [{ type: "Var", value: { identifier: "Tracked$Dict", moduleName: ["Solid", "Internal", "Tracked"] } }],
+    foreign: ["interop"],
+  } : { decls: [], reExports: name === "Alias" ? { "Solid.Unsafe": ["sample"] } : {} }, () => false),
+  ["Alias -> Solid.Unsafe", "Helper -> FFI", "Helper -> Solid.Internal.View", "Helper defines protected instance Solid.Internal.Tracked.Tracked"]);
 expect("core does not depend on the optional unsafe package",
   Object.entries(graph).filter(([, mod]) => mod.path.startsWith("src/") && mod.depends.includes("Solid.Unsafe")).map(([name]) => name), []);
 

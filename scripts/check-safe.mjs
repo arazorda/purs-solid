@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const registry = (node) =>
   node?.type === "Var" && node.value.identifier === "registry" &&
@@ -28,24 +28,65 @@ export function registryNames(core) {
   return names;
 }
 
+const forbidden = (name) => /^Solid\.Internal(?:\.|$)|(?:^|\.)Unsafe(?:\.|$)/.test(name);
+const library = resolve(fileURLToPath(new URL("../src/", import.meta.url)));
+const inside = (path, root) => resolve(path).startsWith(resolve(root) + sep);
+
+// Only dictionary construction defines an instance. Reading or passing a
+// dictionary (including compiler-generated method calls) is legitimate.
+function instanceDeclarations(core) {
+  const found = new Set();
+  function walk(node) {
+    if (!node || typeof node !== "object") return;
+    if (node.type === "Var" && node.value.identifier.endsWith("$Dict")) {
+      const mod = node.value.moduleName?.join(".");
+      if (mod?.startsWith("Solid.") && !["Solid.DOM.AttrValue", "Solid.DOM.Aria"].includes(mod)) {
+        found.add(mod + "." + node.value.identifier.slice(0, -5));
+      }
+    }
+    for (const child of Object.values(node)) walk(child);
+  }
+  walk(core.decls);
+  return found;
+}
+
 export function checkApplications(graph, roots, readCore, exists = existsSync) {
   const violations = [];
   const declared = new Map();
   const covered = new Set();
-  for (const [name, { path, depends }] of Object.entries(graph)) {
-    const matches = roots.filter((dir) => resolve(path).startsWith(resolve(dir) + sep));
-    if (!matches.length) continue;
-    for (const root of matches) covered.add(root);
-    for (const dep of depends) {
-      if (/^Solid\.Internal(?:\.|$)|(?:^|\.)Unsafe(?:\.|$)/.test(dep)) violations.push(name + " -> " + dep);
+  const visited = new Set();
+
+  function visit(name, entry = false) {
+    const mod = graph[name];
+    if (!mod || visited.has(name)) return;
+    const { path, depends } = mod;
+    if (!entry && inside(path, library) && name.startsWith("Solid.")) return;
+    visited.add(name);
+
+    // Installed dependencies have their own private FFI. Follow their public
+    // re-exports without treating all of their implementation as app code.
+    const external = !entry && /(?:^|[\\/])\.spago[\\/]p[\\/]/.test(path);
+    const core = readCore(name);
+    const edges = new Set(Object.keys(core.reExports ?? {}));
+    if (!external) for (const dep of depends) edges.add(dep);
+    for (const dep of edges) {
+      if (forbidden(dep)) violations.push(name + " -> " + dep);
+      else visit(dep);
     }
-    if (exists(path.replace(/\.purs$/, ".js"))) violations.push(name + " -> FFI");
-    if (!depends.includes("Solid.Start.RequestEvent")) continue;
-    for (const key of registryNames(readCore(name))) {
+    if (external) return;
+    if (exists(path.replace(/\.purs$/, ".js")) || core.foreign?.length) violations.push(name + " -> FFI");
+    for (const instance of instanceDeclarations(core)) violations.push(name + " defines protected instance " + instance);
+    for (const key of registryNames(core)) {
       if (key === null) violations.push(name + " must declare a literal registry namespace");
       else if (declared.has(key)) violations.push(name + " duplicates registry " + key + " in " + declared.get(key));
       else declared.set(key, name);
     }
+  }
+
+  for (const [name, { path }] of Object.entries(graph)) {
+    const matches = roots.filter((dir) => inside(path, dir));
+    for (const root of matches) covered.add(root);
+    if (matches.length) visit(name, true);
   }
   for (const root of roots) if (!covered.has(root)) violations.push("No application modules in " + root);
   return violations.sort();
