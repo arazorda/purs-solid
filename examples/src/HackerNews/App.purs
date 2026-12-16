@@ -10,12 +10,12 @@ import DOM.HTML.Indexed.ButtonType (ButtonType(..))
 import Data.Array as Array
 import Data.Either (hush)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple.Nested ((/\))
 import Effect.Exception (message)
-import Examples.HackerNews.Api (Comment, Feed(..), Story, feedLabel, feedPath, parseFeed)
+import Examples.HackerNews.Api (Comment, Feed(..), Story, feedHref, feedLabel, feedPath, parseFeed)
 import Examples.HackerNews.Api as Api
-import Solid.Async (class Serializable, AsyncSsr, serialized)
+import Examples.HackerNews.Server as Server
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM (html)
@@ -27,7 +27,7 @@ import Solid.KeyedArray as Keyed
 import Solid.Meta as Meta
 import Solid.Router (href)
 import Solid.Router as Router
-import Solid.Router.Query (createQueryWith)
+import Solid.Router.Query (useQuery)
 import Solid.Router.Search (searchParams, useSearch)
 import Solid.Sanitize (sanitize)
 import Solid.Signal (Accessor, createSignal, modify_)
@@ -38,8 +38,8 @@ app = Component.component \_ -> do
   router <- Router.createRouter
     { routes:
         [ Router.route @"/" \_ -> feedPage Top
-        , Router.route @"/stories/:id<int>" \props -> storyPage props.params
-        , Router.route @"/users/:id" \props -> userPage props.params
+        , Router.route @"/stories/:id<int>" (Router.page storyPage)
+        , Router.route @"/users/:id" (Router.page userPage)
         , Router.route @"/:feed" $ Router.page \params ->
             Router.branch (parseFeed <<< _.feed <$> params) feedPage (Component.element notFound {})
         ]
@@ -54,16 +54,13 @@ app = Component.component \_ -> do
           ]
       ]
   where
-  navLink feed = H.a { href: urlOrHash (feedPath feed) } [ H.strong {} (feedLabel feed) ]
-
-serverData :: forall a. Serializable a => { ssr :: AsyncSsr a }
-serverData = { ssr: serialized }
+  navLink feed = H.a { href: feedHref feed } [ H.strong {} (feedLabel feed) ]
 
 feedPage :: Feed -> Router.RouteSetup JSX
 feedPage feed = do
   search <- useSearch @(page :: Maybe Int)
   let page = fromMaybe 1 <<< _.page <$> searchParams search
-  items /\ _ <- createQueryWith serverData Api.storiesQuery (page <#> \n -> { feed: Api.apiFeed feed, page: n })
+  items <- useQuery Server.stories (page <#> \n -> { feed: Api.apiFeed feed, page: n })
   pure $ H.div { class: "news-view" }
     [ Meta.title ("Hacker News | " <> feedLabel feed)
     , H.div { class: "news-list-nav" }
@@ -74,7 +71,7 @@ feedPage feed = do
         , H.a { href: (\p -> urlOrHash $ feedPath feed <> "?page=" <> show (p + 1)) <$> page } "more >"
         ]
     , H.ul { class: "news-list" }
-        [ Control.await (H.li {} "Loading…") items \rows ->
+        [ Control.await (H.li {} "Loading…") items.data \rows ->
             Control.showMaybeElse ((hush <<< Keyed.fromArray @"id") <$> rows)
               (\valid -> pure (Control.forEachBy valid (pure <<< storyRow)))
               (H.li { role: "alert" } "Duplicate story IDs")
@@ -95,8 +92,8 @@ storyRow row = H.li { class: "news-item" }
 
 storyPage :: Accessor { id :: Int } -> Router.RouteSetup JSX
 storyPage params = do
-  page /\ _ <- createQueryWith serverData Api.storyQuery (_.id <$> params)
-  pure $ Control.await (H.p {} "Loading…") page \ready -> Control.showMaybeElse ready
+  page <- useQuery Server.story (_.id <$> params)
+  pure $ Control.await (H.p {} "Loading…") page.data \ready -> Control.showMaybeElse ready
     ( \found -> pure $ H.div { class: "item-view" }
         [ Meta.title (("Hacker News | " <> _) <<< _.story.title <$> found)
         , H.h1 {} (_.story.title <$> found)
@@ -119,7 +116,7 @@ commentView = Component.component \{ comment, tree } -> do
   open /\ setOpen <- createSignal true
   pure $ H.li { class: "comment" }
     [ H.div { class: "by" }
-        [ H.a { href: href @"/users/:id" { id: fromMaybe "" (comment.by) } } (fromMaybe "anonymous" (comment.by)) ]
+        [ maybe (text "anonymous") (\author -> H.a { href: href @"/users/:id" { id: author } } author) comment.by ]
     , H.div { class: "text" } (html (sanitize comment.html))
     , if Map.member comment.id tree then
         H.div {}
@@ -132,8 +129,8 @@ commentView = Component.component \{ comment, tree } -> do
 
 userPage :: Accessor { id :: String } -> Router.RouteSetup JSX
 userPage params = do
-  found /\ _ <- createQueryWith serverData Api.userQuery (_.id <$> params)
-  pure $ Control.await (H.p {} "Loading…") found \ready -> Control.showMaybeElse ready
+  found <- useQuery Server.user (_.id <$> params)
+  pure $ Control.await (H.p {} "Loading…") found.data \ready -> Control.showMaybeElse ready
     ( \u -> pure $ H.section { class: "user-view" }
         [ Meta.title (("Hacker News | " <> _) <<< _.id <$> u)
         , H.h1 {} (("User: " <> _) <<< _.id <$> u)
