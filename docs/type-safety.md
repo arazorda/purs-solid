@@ -6,14 +6,17 @@ These changes break the 0.2.0 API. Use the PureScript library and the Vite wrapp
 
 | Where the code runs | Type | What belongs there |
 | --- | --- | --- |
-| Component body or owned root | `Setup` | Allocate signals, memos and refs, register lifecycle callbacks |
+| Component body | `Setup` | Allocate signals and memos, register lifecycle callbacks |
+| Detached root | `Root.Region s` | Create and consume sources and writers scoped to `s` |
 | Tracked computation | `Accessor a` or `Async a` | Read dependencies and derive a value |
-| Effect apply step, render effect, ref callback | `Sink` | Log, update an external ref, change a DOM attribute, install a listener |
-| Effect teardown or `onCleanup` | `Cleanup` | Release a resource or update a bookkeeping ref |
+| External operation or ref callback | `Sink` | Log, update an external ref or change a DOM attribute |
+| Effect apply step | `Managed` | Acquire resources, register cleanup, perform sink operations |
+| Effect teardown or `onCleanup` | `Cleanup` | Release resources or update a bookkeeping ref |
 | Cancellable asynchronous work | `Load` | Run a server read or wait with `Solid.Async.delay` |
-| Event handler or action | `Effect` or `Action` | Write signals with `set`, `modify` or `modify_` |
+| Event write phase | `Event` | Update signals, navigate, dispatch actions |
+| Browser mount | `Settled` | Write initial state or install managed subscriptions |
 
-`Setup`, `Sink`, `Cleanup` and `Load` have no general `MonadEffect` lift. `Load` also has no `MonadAff` lift. Signal writes require `CanWrite`, which has instances for `Effect` and `Action`. Passing a setter to an effect, starting a root in its apply step or writing in `onCleanup` therefore fails to compile. A browser-only `onSettled` callback and its returned teardown still run in `Effect`.
+These phases have no general `MonadEffect` lift. `Load` also excludes `MonadAff`. `CanWrite` permits writes in `Event`, `Settled`, `Action` and ordinary `Effect`. Passing a setter to an effect apply step or writing in `onCleanup` fails to compile.
 
 Use an accessor for a derived value. Use `createMemo` to cache it or `createWritableMemo` to allow a local override until a dependency changes. [Solid explains the risks of copying state with effects](https://docs.solidjs.com/guides/avoid-unnecessary-effects/).
 
@@ -21,23 +24,42 @@ Use an accessor for a derived value. Use `createMemo` to cache it or `createWrit
 count /\ setCount <- createSignal 0
 doubled <- createMemo ((_ * 2) <$> count)
 createEffect_ (show <$> doubled) Scope.setTitle
-pure $ H.button { onClick: \_ -> modify_ setCount (_ + 1) } (show <$> doubled)
+pure $ H.button { onClick: Event.handler \_ -> modify_ setCount (_ + 1) } (show <$> doubled)
 ```
 
-`Scope.listen` installs a listener in a sink. Its callback runs later in `Effect`, so it may write. Return the cleanup from `createEffect` to remove the listener before the next installation and on disposal.
+`Scope.listen` registers its own teardown. `interval`, `timeout`, `observeSize`, `abortSignal` and `subscribe` follow the same rule. Resources release in reverse order before the next installation, on disposal and after partial acquisition failure. Use `Scope.perform` for a sink operation and `Scope.release` for extra cleanup. For a single sink operation, `createEffect_` remains available.
 
 ```purescript
 createEffect target \node ->
   Scope.listen node (EventType "click") \_ -> modify_ setCount (_ + 1)
 ```
 
-Use `Setup.newRef` in place of `liftSetup (Ref.new value)`. Use `Scope.writeRef`, `Scope.modifyRef` and `Scope.cleanupRef` for nonreactive bookkeeping. For a detached root with a bounded lifetime, `withRoot setup use` disposes on success, exception or cancellation of `use`. `runWithOwner` returns `Nothing` if disposal has already happened.
+Use `Setup.newRef` in place of `liftSetup (Ref.new value)`. Use `Scope.writeRef`, `Scope.modifyRef` and `Scope.cleanupRef` for nonreactive bookkeeping. For a detached graph, `Root.withRoot` brackets a fresh region on success, exception and cancellation. No public operation converts its values to ordinary accessors or setters.
+
+```purescript
+result <- Root.withRoot do
+  input /\ writer <- Root.signal 1
+  doubled <- Root.memo ((_ * 2) <$> input)
+  Root.write writer 3
+  Root.flush
+  Root.read doubled
+```
+
+Returning `doubled`, `writer` or an owner for use in another root fails to type-check. The rank-2 guarantee covers detached graphs created through this API. Component setup and third-party callbacks still depend on Solid to enforce disposal. The old unscoped root and owner operations live in `Solid.Unsafe`.
 
 ## Keep reads reactive
 
 Pass an `Accessor` straight to a view or map over it. For an independent signal seeded once from a reactive input, use `createSignalFrom`. The old `sample` and `untrack` live in `Solid.Unsafe`.
 
-In handlers, replace `get` with `getCommitted` only when the committed snapshot is intended. Immediately after a batched write this may be the old value. `modify setter update` returns the new value, including earlier writes in the same batch. The type system allows intentional [committed reads](https://docs.solidjs.com/reference/solid-js/reactivity/create-signal/) in any order.
+Use `Event.handler` for writes alone. When you need a [committed snapshot](https://docs.solidjs.com/reference/solid-js/reactivity/create-signal/), capture the accessor with `Event.handle` before entering the write phase. Combine several inputs applicatively. `Dispatch` can only be executed by the event adapter. A handler cannot sequence another dispatch after a write.
+
+```purescript
+H.button
+  { onClick: Event.handle step \amount _ -> modify_ setCount (_ + amount) }
+  "Add step"
+```
+
+`modify` returns the latest value, including earlier writes in the same batch. Ordinary `Effect` still allows `getCommitted`. Use `Event.send` for a load, `Action.dispatch` for a transaction or `Router.Action.useSubmit` for a router action. Each delivers a result in a fresh event. For work that must stop with a component, use `Scope.subscribe` inside a managed scope.
 
 ## Load before rendering
 
@@ -50,7 +72,7 @@ profile = Component.component \props -> do
   pure $ Control.await (H.p {} "Loading…") user \ready ->
     H.section {}
       [ H.h2 {} (_.name <$> ready)
-      , H.button { onClick: \_ -> refresh reload } "Reload"
+      , H.button { onClick: Event.handler \_ -> refresh reload } "Reload"
       ]
 ```
 
@@ -75,15 +97,19 @@ userCodec = Codec.record
   }
 ```
 
-Every field is required on the wire. Extra fields are ignored. `maybe` uses a zero- or one-element array, preserving nested absences. `Codec.wrapped` lifts a codec through a `Newtype`. For `data Status = Online | Offline String`, derive `Generic Status _` and use `Codec.generic (Codec.sum Codec.nullary (Codec.constructor Codec.string))`. Constructor order is part of that wire format. Keep server and client schemas in sync. `Async.onLoad` takes a `Sink Unit` for instrumentation that runs only when a load starts.
+Every field is required on the wire. Extra fields are ignored. `maybe` uses a zero- or one-element array, preserving nested absences. `Codec.wrapped` lifts a codec through a `Newtype`. For `data Status = Online | Offline String`, derive `Generic Status _` and use `Codec.generic (Codec.sum Codec.nullary (Codec.constructor Codec.string))`. The wire representation uses constructor names and payloads. Reordering constructors preserves the format. Renaming one requires a migration. `Codec.versioned @"2" codec` rejects other versions. With `Codec.migrate @"1" @"2" old upgrade current`, reads accept either declared version and writes always use version 2. An invalid version 2 payload never retries the older decoder.
+
+`Serializable` now supplies a codec for server function inputs and results, router queries, mutations and `Async.serialized`. An invalid payload fails before user code receives the typed value. Use `serverMutation` for a server function returning `Reply`. The adapter preserves redirects, status and headers. `Async.onLoad` takes a `Sink Unit` for instrumentation that runs only when a load starts.
+
+Use `Solid.Boundary.parse` and `stringify` for JSON text. `readStorage` distinguishes missing data from invalid data and storage errors. Use `Solid.Refined` for nonblank strings, positive integers, user IDs, email syntax and HTTP(S) or relative URLs. These constructors and their codecs share the same checks. An accepted URL may still point at an untrusted host. A syntactically valid address may have no mailbox.
 
 ## Share handles across requests safely
 
 Declare one registry per application namespace. Import the same declaration in middleware and server functions. Values stay on the current request. The compiler checks names and value types against the schema.
 
 ```purescript
-locals :: Request.Registry (greeter :: Codec.Codec String)
-locals = Request.registry "start-mode" { greeter: Codec.string }
+locals :: Request.Registry "start-mode" (greeter :: Codec.Codec String)
+locals = Request.registry @"start-mode" { greeter: Codec.string }
 
 -- In middleware
 Request.writeLocal @"greeter" locals "the server" event
@@ -98,18 +124,18 @@ Allocate `createContext name default`, `Request.localKey name` for non-serializa
 
 ## Validate derived keys once
 
-`forEachBy`, `mapArrayBy` and `reconcileBy` consume a `KeyedArray k a`. Validate each new array before publishing it to a signal or updating a store.
+`forEachBy`, `mapArrayBy` and `reconcileBy` consume a `KeyedArray field k a`. Validate each new array before publishing it to a signal or updating a store.
 
 ```purescript
-case Keyed.keyedBy _.id incoming of
+case Keyed.fromArray @"id" incoming of
   Left (Keyed.DuplicateKey id) -> reportDuplicate id
   Right rows -> set setRows rows
 
--- In the view, rows is an Accessor (KeyedArray Int Todo)
+-- In the view, rows is an Accessor (KeyedArray "id" Int Todo)
 Control.forEachBy rows \row -> pure (H.li {} (_.title <$> row))
 ```
 
-Validation returns the first duplicate in every build. `Keyed.filter` preserves keys. After changing values, validate the new array again. For JSON input, `Codec.decodeKeyedArray _.id rowCodec` checks the wire shape before validating keys. The projection belongs to the caller. Use primitive keys, stable store cursors or `Newtype` wrappers over them. Rebuilding a record changes [its reference identity](https://docs.solidjs.com/reference/solid-js/components-jsx/for/). `forEachByReference` and `mapArrayByReference` explicitly use reference identity. The compiler cannot verify that a key keeps identifying the same entity across separate updates.
+Validation returns the first duplicate in every build. `Keyed.insert` checks only the new key, and `Keyed.update 42 { title: "Edited" }` accepts only fields other than the key. `filter`, `remove` and `sortBy` preserve checked identities. `Codec.decodeKeyedArray @"id" rowCodec` checks the wire shape before validating keys. `forEachByReference` and `mapArrayByReference` require opaque handles from `Keyed.reference`. Allocate each handle once and reuse it when moving a row. The compiler cannot tell whether a fresh server snapshot reuses an ID for the same real-world entity.
 
 ## Construct one consistent element
 
@@ -121,10 +147,21 @@ pure $ H.div {}
   ]
 ```
 
-- `createBinding` pairs the read and write sides. `bindingSetter` supports programmatic updates. `customBinding` explicitly joins independent sources. A plain signal tuple cannot be passed to `bindValue` or `bindChecked`.
+- `createBinding` pairs the read and write sides. `bindingSetter` supports programmatic updates. `Unsafe.customBinding` joins independent sources at an explicit interop boundary. A plain signal tuple cannot be passed to `bindValue` or `bindChecked`.
 - `bindValue` reserves `value`, `onInput` and `onValueInput`. `bindChecked` reserves `checked`, `onChange` and `onCheckedChange`. For manual control, use `onValueInput` or `onCheckedChange` to receive the captured value. Generic `targetValue` and `targetChecked` return `Maybe` because the current target can be missing or unsuitable.
 - Give a non-void element one child form. Use `H.div {} message` for escaped text. For rich content install `sanitize-html` and use `H.div {} (html (sanitize source))` from `Solid.DOM` and `Solid.Sanitize`. [Solid writes raw HTML verbatim](https://docs.solidjs.com/reference/solid-web/jsx-properties/inner-html/). The SSR stream writers in `onCompleteShell` and `onCompleteAll` also require trusted content and run in `Sink`. The sanitizer allows a small set of formatting tags and links. The `html` form occupies the entire child slot. Ordinary props cannot include `children`, `innerHTML` or `textContent`.
-- `jsElement` requires every declared JS prop except `Maybe` fields. The foreign declaration still has to match the JavaScript implementation.
+- `jsElement` requires every declared JS prop except `Maybe` fields. Declare one-argument callbacks as `JS.Callback a` or `JS.Renderer a`. `JS.callback` and `JS.renderer` pass decoded values or errors to the supplied function. The foreign declaration still has to match the JavaScript implementation.
+
+## Share a rendering contract
+
+`JSX` is `View Universal`. `browserComponent` and `serverComponent` produce components for one environment. Render those views through `Web.renderBrowser` and `SSR.renderServer` respectively. `Component.clientOnly` adapts a browser component to a universal one with a required fallback. Hydration requires a universal view.
+
+```purescript
+app = Application.application @"profile-v2" userCodec
+  (Component.component \props -> pure (H.h1 {} (show props.id)))
+```
+
+Share this declaration across the two entry points. `Application.render app props` produces HTML and an encoded JSON value. Pass that value separately to `Application.hydrate app raw element`. Both sides validate the application name and decode the same props before rendering. Never interpolate unescaped JSON into HTML. The contract cannot prove that a component is deterministic across different runtimes.
 
 ## Import lazy views by value
 
@@ -141,6 +178,6 @@ view = Component.element settings { user, fallback: text "Loading settings…" }
 
 The core package does not include `Solid.Unsafe`. Add the optional `purs-solid-unsafe` workspace package only to integrations that need it. `Unsafe.load` adapts an existing `Aff`, `Unsafe.trustHtml` bypasses sanitization, and `Unsafe.codec` accepts a handwritten encoder and decoder. Test custom round trips and malformed inputs. The documentation site renders highlighted tokens as text and embeds independently rendered roots with `SSR.renderChild`.
 
-The compiler graph check rejects unsafe imports, `Solid.Internal.*` imports and adjacent JavaScript FFI in the examples and site. Core cannot import `Solid.Unsafe`. Downstream projects can apply the same check in CI. PureScript does not make internal modules private.
+`npm run check:safe` checks the site and examples. In another workspace, run `spago build` with CoreFn output enabled, then run `node path/to/scripts/check-safe.mjs src` with `purs` and `spago` on PATH. Supply all application source directories together. The check rejects direct unsafe and internal imports, adjacent JavaScript FFI, duplicate static registry namespaces and registry declarations it cannot resolve. It checks the specified source roots, so audit dependencies and external integrations separately. PureScript does not make internal modules private.
 
 The compiler cannot prove that external callbacks never trigger events, that a codec round-trips, or that server and browser data agree. Keep development diagnostics enabled. [Compiler examples](../test/types/run-types.mjs) cover accepted and rejected programs. Run `npm run test:all` for the compiler checks, runtime tests, SSR, hydration and Vite integration, and `npm run test:purescript:es` for the alternate backend.

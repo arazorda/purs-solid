@@ -2,7 +2,7 @@
 
 PureScript bindings for [Solid 2.0](https://github.com/solidjs/solid): fine-grained reactivity, rendering, SSR and hydration, the router, head tags and start mode.
 
-The bindings use Solid's public APIs. Components create reactive state in `Setup`, and event handlers write it in `Effect`. The compiler checks props against each element and derives route parameter types from the path. See [design notes](docs/design.md).
+The bindings use Solid's public APIs. Components create reactive state in `Setup`, and event handlers capture inputs before writing state in `Event`. The compiler checks props against each element and derives route parameter types from the path. See [design notes](docs/design.md).
 
 [Guide](https://purs-solid.vercel.app/docs/) · [API reference on Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid/0.2.0)
 
@@ -19,6 +19,7 @@ import Data.Tuple.Nested ((/\))
 import Effect (Effect)
 import Solid.Component as Component
 import Solid.DOM.HTML as H
+import Solid.Event as Event
 import Solid.Reactivity (createMemo)
 import Solid.Signal (createSignal, modify_)
 import Solid.Web (mount)
@@ -28,7 +29,7 @@ counter = Component.component \_ -> do
   count /\ setCount <- createSignal 0
   doubled <- createMemo ((_ * 2) <$> count)
   pure $ H.div { class: "counter" }
-    [ H.button { onClick: \_ -> modify_ setCount (_ + 1), class: { big: (_ > 3) <$> count } } "+"
+    [ H.button { onClick: Event.handler \_ -> modify_ setCount (_ + 1), class: { big: (_ > 3) <$> count } } "+"
     , H.span {} (show <$> doubled)
     ]
 
@@ -40,11 +41,11 @@ main = mount (Component.element counter {})
 
 - **Reactivity:**
   - `Solid.Signal`, `Solid.Reactivity`;
-  - `Solid.Setup` for component bodies and roots, `Solid.Scope` for external effects and cleanup.
+  - `Solid.Setup` for components, `Solid.Event` for input and writes, `Solid.Scope` for managed subscriptions.
   - `Solid.Root`, `Solid.Owner`, `Solid.Lifecycle`, `Solid.Context`, `Solid.Utility`.
 - **Async:**
   - `Solid.Async` for cancellable `Load` computations and `Solid.Control.await` for rendering an `Async` with a fallback.
-  - `Solid.Codec` for typed SSR and request-local schemas.
+  - `Solid.Codec`, `Solid.Boundary` and `Solid.Refined` for wire formats, storage and validated values.
   - `Solid.Action` (transactional mutations and optimistic values).
 - **Stores:** `Solid.Store` (typed paths, pure updates, projections, `createSelector`).
 - **Views:**
@@ -53,7 +54,7 @@ main = mount (Component.element counter {})
   - `Solid.KeyedArray` for validated row identities.
   - `Solid.Control` (conditionals, `caseOn` for data types, lists, `loading`, `errored`, portals);
   - `Solid.DOM` (props records: `ref`, `class` toggles, `style`, `bindValue`, typed `aria-*` and `role`, `data-*`, `on:` events), `Solid.DOM.HTML`, `Solid.DOM.SVG`, `Solid.DOM.Aria`. The HTML and SVG modules are generated from `dom-indexed` by `npm run gen:dom`.
-- **Rendering:** `Solid.Web` (`mount`, render, hydrate), `Solid.Web.SSR` (string, async and streamed server rendering), `Solid.Errors` (client and server error hooks, safe errors).
+- **Rendering:** `Solid.Application` for shared SSR and hydration props, `Solid.Web` (`mount`, render, hydrate), `Solid.Web.SSR` (string, async and streamed server rendering), `Solid.Errors` (client and server error hooks, safe errors).
 - **Routing and head tags:**
   - `Solid.Router` (`route @"/users/:id"` gives the component `params :: Accessor { id :: String }`, and `:id<int>` makes `id` an `Int`);
   - `Solid.Router.Path` (`href`);
@@ -118,7 +119,7 @@ greet :: ServerFunction String String
 greet = serverFunction \name -> pure ("Hello, " <> name)
 ```
 
-Use `call` to invoke a server function in `Aff`, `load` for a `Load`, `queryServer` with `createQuery` for a cached read, and `serverAction` to wrap a mutation that returns a `Reply`.
+Use `call` to invoke a server function in `Aff`, `load` for a `Load`, `queryServer` with `createQuery` for a cached read, and `serverAction` to wrap a `serverMutation` that returns a `Reply`.
 
 The example hosts enable `start.nodeServer` to generate a Node server. See [StartMode](examples/src/StartMode/Host) and [HackerNews](examples/src/HackerNews/Host).
 
@@ -161,6 +162,7 @@ npm run test:all
 | `npm run test:hydration` | server render in Node, hydration in Chromium |
 | `npm run test:start`, `npm run test:dev` | the start-mode example built with Vite, and under Vite dev with edits while it runs |
 | `npm run test:vite` | the `purs-solid/vite` plugin's own logic |
+| `npm run check:safe` | check application imports and registry declarations |
 | `npm run test:types` | compiler examples and application import checks |
 | `npm run test:compiled` | a fixture with every field kind, from purs and purs-backend-es output, through the runtime path and through compiled templates (`vite/compile.mjs`): the same server HTML, hydration that claims every element, and the same DOM after each interaction |
 | `npm run test:apps:runtime` | the start-mode and dev suites with `compileViews: false` |

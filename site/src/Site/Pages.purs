@@ -98,7 +98,7 @@ features =
     , snippet: "feature-props"
     }
   , { title: "Setup can't write"
-    , body: "Components run in Setup, which creates signals, memos and effects. Writes happen in handlers, in Effect."
+    , body: "Components run in Setup, which creates signals, memos and effects. Event handlers capture inputs before writing to signals."
     , snippet: "feature-setup"
     }
   , { title: "Async can't be read early"
@@ -201,7 +201,7 @@ guide snippets = case _ of
   ControlFlow ->
     { modules: [ "Solid.Control" ]
     , content:
-        [ H.p {} [ text "Control flow creates a view when its branch is shown. Validate IDs with ", c "Keyed.keyedBy _.id", text " and handle duplicate keys before passing the result to ", c "forEachBy", text ". Rows keep their views when they move." ]
+        [ H.p {} [ text "Control flow creates a view when its branch is shown. Validate IDs with ", c "Keyed.fromArray @\"id\"", text " and handle duplicate keys before passing the result to ", c "forEachBy", text ". Rows keep their views when they move." ]
         , sample snippets "control"
         , H.p {} [ c "caseOn", text " switches on a data type and rebuilds a branch only when the key changes, here the constructor." ]
         , sample snippets "case"

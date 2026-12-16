@@ -18,15 +18,15 @@ In Vite builds (unless `compileViews: false`), `vite/compile.mjs` rewrites eleme
 
 ## Rules
 
-1. **Derived values are pure.** Compute with `Accessor` or `Async`. The apply step of an effect runs in `Sink` and may return a `Cleanup`. Neither has a signal write capability.
-2. **Owned code runs in `Setup`.** Allocate refs with `newRef` and seed independent state with `createSignalFrom`. In handlers, `getCommitted` reads committed state while `modify` returns the latest write. The optional `purs-solid-unsafe` package isolates arbitrary lifts and untracked reads.
+1. **Derived values are pure.** Effects acquire resources in `Managed`. Sink operations and cleanup have no signal write capability.
+2. **Setup and dispatch are separate.** `Event.handle` samples committed inputs once before the write phase. `Root.withRoot` keeps detached graph handles inside a fresh region.
 3. **Async readiness stays in the type.** `createAsync` takes an `Accessor (Load a)` and cancels superseded fibers. Use `await` or `awaitStore` to give views a fallback, or `resolve` in `Aff`. A `loadingValue` gives an `Accessor` immediately. Optimistic writes run inside an `Action` or a router action's `onSubmit` hook.
 4. **Passing a prop isn't reading it.** Props are plain records; reactive fields are `Accessor a`.
-5. **JSX is a description.** Parents and control flow realize a view when they need it. Hydration expects the same tree on both sides. Use `clientOnly` for a view that requires the browser.
+5. **Views carry an environment.** Hydration takes a universal view. Adapt browser-only components with `clientOnly` and share validated props through `Solid.Application`.
 6. **Stores are updated with typed paths and pure `Update` values**, applied to Solid's draft in the FFI. Non-structural values are marked raw (`markRaw`) before entering a store (`StoreValue`), because Solid 2 proxies class instances and PureScript ADTs are class instances.
 7. **Typed DOM.** Validate the whole props row for conflicting bindings before checking individual fields against `dom-indexed`. Text, JSX and `html` are alternative child forms. Only `TrustedHtml` can fill the HTML form.
-8. **Data crossing server and client is `Serializable`** (primitives, `Nullable`, arrays, records) or goes through a `Solid.Codec` schema. Request registries use the same codecs to validate reads.
-9. **Derived row keys are validated before use.** `Solid.KeyedArray` stores the projection and checked entries. Views and mapped lists reuse the keys. Store reconciliation also computes the keys of existing proxies.
+8. **Data crossing a boundary has a codec.** `Serializable` supplies validation for server functions, queries, mutations and serialized async data. Typed request registries decode every read.
+9. **Row identities survive edits.** `KeyedArray` tracks its identity field at the type level. Insertion checks uniqueness, and patches cannot change the key.
 10. **Loading dependencies must be inspectable.** The compiler checks primitives, containers, record fields and derived `Generic` representations recursively.
 
 ## FFI rules
