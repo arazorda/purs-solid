@@ -1,5 +1,5 @@
 -- | One in-flight submission per hook. Retries reuse the original input and key.
-module Solid.Start.Mutation (class Mutation, useMutation, idempotent, module Exports, Controls) where
+module Solid.Start.Mutation (class Mutation, useMutation, idempotent, Change, Conflict, versioned, module Exports, Controls) where
 
 import Prelude
 
@@ -19,7 +19,20 @@ import Solid.Internal.ServerFunction (Attempt(..), Endpoint, Retryable, RetryMod
 import Solid.Internal.ServerFunction (Retryable) as Exports
 import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Signal (Accessor, createSignal, set)
-import Solid.Start.ServerFunction (call)
+import Solid.Start.ServerFunction (ServerMutation, call, serverMutation)
+
+type Change a = { expectedRevision :: Int, change :: a }
+type Conflict = { currentRevision :: Int }
+
+-- | The adapter must compare and write atomically in the same transaction.
+-- | A stale revision is a domain outcome, separate from a transport failure.
+versioned
+  :: forall a b
+   . Serializable a
+  => Serializable b
+  => (Int -> a -> Aff (Either Conflict b))
+  -> ServerMutation (Change a) (Either Conflict b)
+versioned commit = serverMutation \{ expectedRevision, change } -> commit expectedRevision change
 
 -- | Authenticate every attempt, including cache hits. Persist the key with
 -- | the write to cover restarts, other workers and ambiguous failures.

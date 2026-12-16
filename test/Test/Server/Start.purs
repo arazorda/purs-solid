@@ -111,6 +111,22 @@ spec = describe "Solid.Start" do
     zero <- Aff.try (toAffE (rawCall checked (Codec.encode Codec.int 0)))
     shouldEqual (isLeft zero) true
 
+  solidIt "requires the revision on the wire and separates a conflict from transport failure" do
+    value <- liftEffect (Ref.new { revision: 4, name: "Ada" })
+    let
+      rename = Mutation.versioned \expected name -> liftEffect $ Ref.modify'
+        ( \current ->
+            if current.revision == expected then
+              { state: { revision: expected + 1, name }, value: Right (expected + 1) }
+            else { state: current, value: Left { currentRevision: current.revision } }
+        )
+        value
+    missing <- Aff.try (toAffE (rawCall rename (Codec.encode Codec.derived { change: "missing" })))
+    shouldEqual (isLeft missing) true
+    call rename { expectedRevision: 4, change: "Grace" } >>= flip shouldEqual (Right 5)
+    call rename { expectedRevision: 4, change: "stale" } >>= flip shouldEqual (Left { currentRevision: 5 })
+    liftEffect (Ref.read value) >>= flip shouldEqual { revision: 5, name: "Grace" }
+
   solidIt "deduplicates concurrent writes per principal and rejects changed retry input" do
     count <- liftEffect (Ref.new 0)
     principal <- liftEffect (Ref.new "one")
