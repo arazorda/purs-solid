@@ -1,0 +1,9 @@
+package:
+  name: purs-solid-unsafe
+  dependencies:
+    - aff
+    - argonaut-core
+    - either
+    - effect
+    - prelude
+    - purs-solid

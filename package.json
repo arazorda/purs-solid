@@ -26,8 +26,8 @@
     "bench:jfb": "node test/bench/js-framework-benchmark/run.mjs",
     "gen:dom": "node scripts/gen-dom.mjs",
     "build:site": "spago build && node site/build.mjs",
-    "format": "purs-tidy format-in-place \"src/**/*.purs\" \"test/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
-    "format:check": "purs-tidy check \"src/**/*.purs\" \"test/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
+    "format": "purs-tidy format-in-place \"src/**/*.purs\" \"test/**/*.purs\" \"unsafe/src/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
+    "format:check": "purs-tidy check \"src/**/*.purs\" \"test/**/*.purs\" \"unsafe/src/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
     "build:example:hackernews": "spago build && vite build --config examples/src/HackerNews/Host/vite.config.mjs",
     "start:example:hackernews": "node examples/src/HackerNews/Host/dist/server/node.js"
   },
@@ -52,6 +52,7 @@
     "purescript": "0.15.17",
     "purs-backend-es": "1.4.3",
     "purs-tidy": "0.11.1",
+    "sanitize-html": "2.18.2",
     "solid-js": "2.0.5",
     "spago": "1.0.6",
     "vite": "8.4.0"
@@ -61,6 +62,7 @@
     "@solidjs/router": "^2.0.0",
     "@solidjs/vite-plugin": "^3.0.0",
     "@solidjs/web": "^2.0.5",
+    "sanitize-html": "^2.18.2",
     "solid-js": "^2.0.5",
     "vite": "^8.3.8"
   },
@@ -75,6 +77,9 @@
       "optional": true
     },
     "vite": {
+      "optional": true
+    },
+    "sanitize-html": {
       "optional": true
     }
   }

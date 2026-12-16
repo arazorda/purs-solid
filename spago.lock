@@ -24,6 +24,9 @@
               "bifunctors": ">=6.1.1 <7.0.0"
             },
             {
+              "console": ">=6.1.0 <7.0.0"
+            },
+            {
               "dom-indexed": ">=13.0.0 <14.0.0"
             },
             {
@@ -64,6 +67,9 @@
             },
             {
               "record": ">=4.0.1 <5.0.0"
+            },
+            {
+              "refs": ">=6.0.0 <7.0.0"
             },
             {
               "strings": ">=6.0.1 <7.0.0"
@@ -115,7 +121,7 @@
         "test": {
           "dependencies": [
             "partial",
-            "refs",
+            "purs-solid-unsafe",
             "spec",
             "spec-node",
             "transformers",
@@ -179,6 +185,22 @@
             "web-events",
             "web-html",
             "web-uievents"
+          ]
+        },
+        "test": {
+          "dependencies": []
+        }
+      },
+      "purs-solid-unsafe": {
+        "path": "unsafe",
+        "core": {
+          "dependencies": [
+            "aff",
+            "argonaut-core",
+            "effect",
+            "either",
+            "prelude",
+            "purs-solid"
           ]
         },
         "test": {
