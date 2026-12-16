@@ -10,6 +10,7 @@ import Prelude
 import Solid.Refined (urlOrHash)
 
 import Data.Array (concatMap)
+import Site.Comparisons (compareCard, comparisons)
 import Site.Demo (counter)
 import Site.Toc (Section(..), sectionId, sectionTitle, sections, toc)
 import Solid.Component as Component
@@ -78,7 +79,7 @@ landing snippets = fragment
           , H.div { class: "actions" }
               [ H.a { class: "button primary", href: href @"/docs" {} } "Read the docs"
               , H.a { class: "button", href: urlOrHash "/docs#type-safety" } "Type safety model"
-              , H.a { class: "button", href: urlOrHash "/docs#solid-differences" } "Differences from Solid 2"
+              , H.a { class: "button", href: urlOrHash "/docs#solid-differences" } "Solid 2 + TS vs. purs-solid"
               , H.a { class: "button", href: urlOrHash repo } "View on GitHub"
               ]
           ]
@@ -105,7 +106,7 @@ landing snippets = fragment
               ]
           , H.div { class: "actions" }
               [ H.a { class: "button primary", href: href @"/docs" {} } "Get started"
-              , H.a { class: "button", href: urlOrHash "/docs#solid-differences" } "Compare with Solid 2"
+              , H.a { class: "button", href: urlOrHash "/docs#solid-differences" } "Compare with Solid 2 + TS"
               ]
           ]
       ]
@@ -250,7 +251,7 @@ guide snippets = case _ of
         , H.p {} [ text "Escape hatches (", c "untrack", text ", ", c "sample", text ", raw ", c "createRoot", text ", ", c "liftSetup", text ", ", c "trustHtml", text ", custom codecs and read adapters) are excluded from the core package and live in the optional ", c "purs-solid-unsafe", text " package (", c "Solid.Unsafe", text "). Run the static checker in CI after building with CoreFn:" ]
         , plain "spago build\npurs-solid check --strict src"
         , H.p {} [ text "Strict mode rejects direct ", c "Solid.Unsafe", text " or ", c "Solid.Internal.*", text " imports, unreviewed FFI, forged protected instances, duplicate ", c "Request.Registry", text " namespaces and unreviewed transitive dependencies. Reviewed interop adapters are pinned by SHA-256 in ", c "purs-solid.audit.json", text "." ]
-        , H.p {} [ text "Types cannot verify server authorization, database atomicity, external HTTP semantics or foreign JS declarations — those remain the adapter's responsibility. See the full ", H.a { href: urlOrHash (repo <> "/blob/main/docs/type-safety.md") } "type-safety and migration guide", text " and ", H.a { href: urlOrHash (repo <> "/blob/main/docs/design.md") } "design notes", text "." ]
+        , H.p {} [ text "Types cannot verify server authorization, database atomicity, external HTTP semantics or foreign JS declarations — those remain the adapter's responsibility. Jump to ", H.a { href: urlOrHash "#solid-differences" } "Solid 2 + TS vs. purs-solid", text " for concrete failure examples of every guarantee, or read the full ", H.a { href: urlOrHash (repo <> "/blob/main/docs/type-safety.md") } "type-safety and migration guide", text " and ", H.a { href: urlOrHash (repo <> "/blob/main/docs/design.md") } "design notes", text "." ]
         ]
     }
   Components ->
@@ -355,17 +356,26 @@ guide snippets = case _ of
   SolidDifferences ->
     { modules: []
     , content:
-        [ H.p {} [ text "purs-solid targets Solid 2's public API and compiled template model, but it deliberately differs from JavaScript Solid wherever the type system can turn runtime conventions or dev warnings into compile-time guarantees." ]
+        [ H.p {} [ text "purs-solid targets Solid 2's public API and compiled template model, but it deliberately differs from JavaScript/TypeScript Solid wherever the type system can turn runtime conventions or dev warnings into compile-time guarantees. Every Solid 2 + TypeScript example below passes ", c "tsc --strict", text " cleanly and fails or misbehaves at runtime; every safe PureScript example is compiled by ", c "spago build", text " and audited by ", c "purs-solid check --strict", text "." ]
         , table
             [ "Area", "Plain Solid 2 (JS / TS)", "purs-solid" ]
-            [ [ text "Phases and effects", text "Signals can be written or read anywhere; invalid writes or feedback loops are caught by convention or dev diagnostics.", text "Separate Setup, Owned s, RouteSetup, AppSetup, ServerDecl, Managed, Settled, Sink, Cleanup, Event, Load, Read and Action phases prevent writes in setup, effects and cleanup." ]
-            , [ text "Ownership and roots", text "createMemo, createEffect and createRoot return plain handles that can escape their owner.", text "Component.scoped (Owned s) and Root.withRoot (Region s) use rank-2 regions so memos, writers and owners cannot leak across scopes." ]
-            , [ text "Async data", text "createAsync returns an accessor that suspends implicitly when read anywhere.", text "createAsync returns Async a. Views must handle pending state via Control.await, awaitStore, loadingValue or resolve." ]
-            , [ text "Stores and lists", text "Mutable draft proxies inside setStore; duplicate keys in keyed lists are runtime hazards.", text "Pure Store.Update pipelines on typed Paths, automatic markRaw for ADTs, KeyedArray duplicate checks before rendering, and revision-checked Collections." ]
-            , [ text "DOM, URLs and HTML", text "Any string fits href/src/innerHTML; conflicting value and bind props are runtime mistakes.", text "Per-element prop rows reject conflicting bindings at compile time; URL props require SafeUrl and rich HTML requires TrustedHtml." ]
-            , [ text "Server and hydration", text "Arbitrary closures in server functions; client/server skew on clock, locale or flags is manual.", text "Read vs Mutation split, Serializable codecs, typed Request.Registry, Setup.onServer (ServerDecl) and Application render snapshots." ]
-            , [ text "Escape hatches", text "untrack, raw createRoot, innerHTML and arbitrary JS live alongside normal APIs.", text "Isolated in optional purs-solid-unsafe (Solid.Unsafe) and enforced in CI via purs-solid check --strict and purs-solid.audit.json." ]
+            [ [ H.a { href: urlOrHash "#cmp-phases" } "Phases and effects", text "Signals can be written or read anywhere; invalid writes or feedback loops are caught by convention or dev diagnostics.", text "Separate Setup, Owned s, RouteSetup, AppSetup, ServerDecl, Managed, Settled, Sink, Cleanup, Event, Load, Read and Action phases prevent writes in setup, effects and cleanup." ]
+            , [ H.a { href: urlOrHash "#cmp-ownership" } "Ownership and roots", text "createMemo, createEffect and createRoot return plain handles that can escape their owner.", text "Component.scoped (Owned s) and Root.withRoot (Region s) use rank-2 regions so memos, writers and owners cannot leak across scopes." ]
+            , [ H.a { href: urlOrHash "#cmp-tasks" } "Async event tasks", text "Overlapping async handlers race in completion order and can write state after unmount.", text "Event.createTask (Latest / Queue / Parallel) binds completions to the owner and cancels superseded work; Event.sendDetached strips write access." ]
+            , [ H.a { href: urlOrHash "#cmp-async" } "Async data & tracking", text "Async memos suspend implicitly when read anywhere; reads after await silently stop tracking.", text "createAsync returns Async a (must be awaited), captures dependencies before Load, and loadingOn statically rejects nested accessors." ]
+            , [ H.a { href: urlOrHash "#cmp-router" } "Router & links", text "useNavigate / useSearchParams / query can be called outside a router; href strings drift.", text "Route hooks require RouteSetup (Routed); route and href parse path parameters and return SafeUrl." ]
+            , [ H.a { href: urlOrHash "#cmp-server-rw" } "Server reads vs. writes", text "\"use server\" functions are arbitrary async code; cached queries can silently mutate state.", text "ServerQuery runs in Read (no MonadEffect) and cannot be mixed with ServerMutation in useQuery or load." ]
+            , [ H.a { href: urlOrHash "#cmp-revisions" } "Snapshots & revisions", text "Entity IDs are plain numbers/strings; stale updates silently overwrite concurrent changes.", text "Mutation.edit derives ID and revision from a Snapshot, enforces phantom entity domains and forbids patching id/revision." ]
+            , [ H.a { href: urlOrHash "#cmp-mutations" } "Mutation states & retry", text "Missing loading/error branches and retrying non-idempotent writes or changed inputs compile fine.", text "Mutation.view requires all 4 states; only Retryable mutations pass a retry handler, scoped to the current failed attempt." ]
+            , [ H.a { href: urlOrHash "#cmp-collections" } "Stores & keyed lists", text "Mutable draft proxies inside setStore; duplicate keys in keyed lists corrupt reconciliation at runtime.", text "KeyedArray validates uniqueness once; Store.patch forbids key edits and phantom ID mismatches; versionedCollection checks CollectionRevision." ]
+            , [ H.a { href: urlOrHash "#cmp-dom" } "DOM, URLs & HTML", text "Any string fits href/src/innerHTML; conflicting value and bind props or bad ARIA strings pass.", text "Per-element prop rows reject conflicting bindings; URL props require SafeUrl, rich HTML requires TrustedHtml, ARIA uses typed keywords." ]
+            , [ H.a { href: urlOrHash "#cmp-codecs" } "Codecs & request locals", text "JSON.parse(...) as T trusts wire data; NaN turns into null; event.locals is untyped.", text "Codec.derived rejects raw Number/Nullable/Json; versioned migrations stay explicit; Request.Registry types middleware locals." ]
+            , [ H.a { href: urlOrHash "#cmp-hydration" } "SSR, hydration & flags", text "Reading window, Date.now() or unshared flags during SSR causes runtime crashes or hydration skew.", text "Browser/Server/Universal views, Setup.onServer (ServerDecl), and Application snapshots + Boolean flag schemas keep both sides aligned." ]
+            , [ H.a { href: urlOrHash "#cmp-unsafe" } "Escape hatches", text "untrack, innerHTML, as any and arbitrary JS live alongside normal APIs.", text "Isolated in optional purs-solid-unsafe (Solid.Unsafe) and enforced in CI via purs-solid check --strict and purs-solid.audit.json." ]
             ]
+        , H.h3 {} "What purs-solid catches that Solid 2 + TypeScript misses"
+        , H.p {} [ text "Each card below pairs an idiomatic Solid 2 + TypeScript snippet that compiles without error against the exact PureScript errors ", c "purs", text " emits and the safe ", c "purs-solid", text " equivalent. Every rejected expression is verified by ", H.a { href: urlOrHash (repo <> "/blob/main/test/types/run-types.mjs") } (c "test/types/run-types.mjs"), text "." ]
+        , fragment (compareCard snippets <$> comparisons)
         , H.h3 {} "Intentionally omitted or replaced Solid APIs"
         , H.p {} "Some Solid 2 APIs are intentionally not bound because PureScript or safer abstractions replace them:"
         , H.ul {}
@@ -376,7 +386,7 @@ guide snippets = case _ of
             , H.li {} [ c "defineRoute(s)", text " / ", c "Router.paths", text ": replaced by type-level path parsing in ", c "Router.route @\"...\"", text " and ", c "Router.Path.href", text "." ]
             , H.li {} [ text "Internal, dev and legacy server exports (", c "enableExternalSource", text ", ", c "flatten", text ", ", c "getObserver", text ", ", c "$TRACK", text ", ", c "DEV", text ", ", c "\"hybrid\"", text " SSR, ", c "live", text " / ", c "GET", text ", serializer ", c "plugins", text "): excluded to keep the public surface safe and portable." ]
             ]
-        , H.p {} [ text "See ", H.a { href: urlOrHash (repo <> "/blob/main/docs/design.md") } "docs/design.md", text " for the runtime architecture and FFI rules." ]
+        , H.p {} [ text "See ", H.a { href: urlOrHash (repo <> "/blob/main/docs/vs-solid-typescript.md") } "docs/vs-solid-typescript.md", text " for the Markdown version and ", H.a { href: urlOrHash (repo <> "/blob/main/docs/design.md") } "docs/design.md", text " for the runtime architecture and FFI rules." ]
         ]
     }
   Testing ->

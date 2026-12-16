@@ -63,7 +63,8 @@ try {
   expect("Solid.Meta updated title on /docs", await tab.title(), "Docs · purs-solid");
   expect("Docs nav link marked aria-current=page", await tab.getAttribute('header.top nav a[href="/docs"]', "aria-current"), "page");
   expect("Type safety section rendered", await tab.textContent("#type-safety h2"), "Type safety and enforcement");
-  expect("Solid differences section rendered", await tab.textContent("#solid-differences h2"), "Differences from Solid 2");
+  expect("Solid differences section rendered", await tab.textContent("#solid-differences h2"), "Solid 2 + TS vs. purs-solid");
+  expect("All 13 comparison cards rendered", await tab.evaluate(() => document.querySelectorAll("#solid-differences .compare").length), 13);
 
   // 3. Click brand link -> instant SPA transition back to `/`
   await tab.click("header.top a.brand");
@@ -84,9 +85,9 @@ try {
 
   // 4b. Click TOC link `#solid-differences` -> scrolls to `#solid-differences` and updates active TOC item
   await tab.click('#toc a[href="#solid-differences"]');
-  await tab.waitForFunction(() => document.querySelector("#toc li a.active")?.textContent === "Differences from Solid 2");
+  await tab.waitForFunction(() => document.querySelector("#toc li a.active")?.textContent === "Solid 2 + TS vs. purs-solid");
   expect("SPA marker survived in-page TOC jump", await tab.evaluate(() => window.__spa), "alive");
-  expect("TOC click scrolled and activated #solid-differences", await tab.textContent("#toc li a.active"), "Differences from Solid 2");
+  expect("TOC click scrolled and activated #solid-differences", await tab.textContent("#toc li a.active"), "Solid 2 + TS vs. purs-solid");
 
   // 5. External `/api/` link bypasses router and loads static API docs
   await tab.click('header.top nav a[href="/api/"]');
@@ -111,8 +112,8 @@ try {
 
   // Scroll down to Solid differences and confirm TOC updates reactively
   await docsTab.evaluate(() => document.getElementById("solid-differences").scrollIntoView());
-  await docsTab.waitForFunction(() => document.querySelector("#toc li a.active")?.textContent === "Differences from Solid 2");
-  expect("TOC tracks scroll reactively", await docsTab.textContent("#toc li a.active"), "Differences from Solid 2");
+  await docsTab.waitForFunction(() => document.querySelector("#toc li a.active")?.textContent === "Solid 2 + TS vs. purs-solid");
+  expect("TOC tracks scroll reactively", await docsTab.textContent("#toc li a.active"), "Solid 2 + TS vs. purs-solid");
   expect("no page errors or warnings on direct /docs load", docsProblems, []);
   await docsTab.close();
 } finally {

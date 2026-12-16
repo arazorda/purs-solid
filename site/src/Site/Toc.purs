@@ -82,7 +82,7 @@ sectionTitle = case _ of
   Router -> "Router"
   Ssr -> "Server rendering and hydration"
   StartMode -> "Start mode"
-  SolidDifferences -> "Differences from Solid 2"
+  SolidDifferences -> "Solid 2 + TS vs. purs-solid"
   Testing -> "Testing"
 
 -- | The guide's contents, marking the section being read.

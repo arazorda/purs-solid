@@ -16,37 +16,45 @@ const siteDir = join(rootDir, "site");
 const outDir = join(siteDir, "dist");
 const viteConfig = join(siteDir, "vite.config.mjs");
 
-const sources = (dir) =>
+const sources = (dir, ext) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? sources(join(dir, entry.name)) : entry.name.endsWith(".purs") ? [join(dir, entry.name)] : []
+    entry.isDirectory() ? sources(join(dir, entry.name), ext) : entry.name.endsWith(ext) ? [join(dir, entry.name)] : []
   );
 
 const regions = new Map();
-for (const file of sources(join(siteDir, "src"))) {
-  let current = null;
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    const start = line.match(/^\s*-- region (\S+)$/);
-    if (start) current = { name: start[1], lines: [] };
-    else if (/^\s*-- endregion$/.test(line)) {
-      if (regions.has(current.name)) throw new Error(`region ${current.name} is defined twice`);
-      regions.set(current.name, current.lines);
-      current = null;
-    } else if (current) current.lines.push(line);
+const collectRegions = (files, lang, startRe, endRe) => {
+  for (const file of files) {
+    let current = null;
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      const start = line.match(startRe);
+      if (start) current = { name: start[1], lang, lines: [] };
+      else if (endRe.test(line)) {
+        if (regions.has(current.name)) throw new Error(`region ${current.name} is defined twice`);
+        regions.set(current.name, { lang: current.lang, lines: current.lines });
+        current = null;
+      } else if (current) current.lines.push(line);
+    }
   }
-}
+};
+
+collectRegions(sources(join(siteDir, "src"), ".purs"), "purs", /^\s*-- region (\S+)$/, /^\s*-- endregion$/);
+collectRegions(sources(join(siteDir, "samples"), ".tsx"), "tsx", /^\s*\/\/ region (\S+)$/, /^\s*\/\/ endregion$/);
 
 const dedent = (lines) => {
   const indent = Math.min(...lines.filter((line) => line.trim()).map((line) => line.match(/^ */)[0].length));
   return lines.map((line) => line.slice(indent)).join("\n").trim();
 };
 
-const token = /("""[\s\S]*?"""|"(?:\\.|[^"\\\n])*")|(--.*)|\b(module|import|where|do|let|in|case|of|if|then|else|forall|type|data|newtype|instance|class|derive|as)\b|\b([A-Z][\w']*)\b|\b(\d+(?:\.\d+)?)\b/g;
+const tokenByLang = {
+  purs: /("""[\s\S]*?"""|"(?:\\.|[^"\\\n])*")|(--.*)|\b(module|import|where|do|let|in|case|of|if|then|else|forall|type|data|newtype|instance|class|derive|as)\b|\b([A-Z][\w']*)\b|\b(\d+(?:\.\d+)?)\b/g,
+  tsx: /(`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\/\/.*|\/\*[\s\S]*?\*\/)|\b(function|const|let|var|return|async|await|import|export|from|interface|type|as|if|else|new|typeof|void|true|false|null|undefined)\b|\b([A-Z][\w]*)\b|\b(\d+(?:\.\d+)?)\b/g,
+};
 const kinds = ["str", "com", "kw", "ty", "num"];
 
-const highlight = (source) => {
+const highlight = (source, lang = "purs") => {
   const tokens = [];
   let last = 0;
-  for (const match of source.matchAll(token)) {
+  for (const match of source.matchAll(tokenByLang[lang])) {
     if (match.index > last) tokens.push({ kind: "", value: source.slice(last, match.index) });
     const kind = kinds[match.slice(1).findIndex((group) => group !== undefined)];
     tokens.push({ kind, value: match[0] });
@@ -56,7 +64,10 @@ const highlight = (source) => {
   return tokens;
 };
 
-const snippetMap = Array.from(regions, ([name, lines]) => ({ name, tokens: highlight(dedent(lines)) }));
+const snippetMap = Array.from(regions, ([name, region]) => ({
+  name,
+  tokens: highlight(dedent(region.lines), region.lang),
+}));
 
 // Compile SSR prerender module with Solid's compiled-view transform.
 env.SITE_TARGET = "server";

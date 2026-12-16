@@ -2,7 +2,7 @@
 
 PureScript bindings for [Solid 2.0](https://github.com/solidjs/solid): fine-grained reactivity, rendering, SSR and hydration, the router, head tags and start mode.
 
-The bindings use Solid's public APIs while moving runtime conventions into the type system: capability-scoped phases (`Setup`, `Owned s`, `RouteSetup`, `AppSetup`, `ServerDecl`, `Managed`, `Settled`, `Event`, `Load`, `Read`, `Action`), rank-2 regions (`Component.scoped`, `Root.withRoot`), validated boundaries (`SafeUrl`, `TrustedHtml`, `Codec`), and a strict static import checker (`purs-solid check --strict`) that isolates escape hatches in the optional `purs-solid-unsafe` package. See [design notes](docs/design.md) and the [type-safety and migration guide](docs/type-safety.md).
+The bindings use Solid's public APIs while moving runtime conventions into the type system: capability-scoped phases (`Setup`, `Owned s`, `RouteSetup`, `AppSetup`, `ServerDecl`, `Managed`, `Settled`, `Event`, `Load`, `Read`, `Action`), rank-2 regions (`Component.scoped`, `Root.withRoot`), validated boundaries (`SafeUrl`, `TrustedHtml`, `Codec`), and a strict static import checker (`purs-solid check --strict`) that isolates escape hatches in the optional `purs-solid-unsafe` package. See [Solid 2 + TypeScript vs. purs-solid](docs/vs-solid-typescript.md), the [type-safety and migration guide](docs/type-safety.md), and [design notes](docs/design.md).
 
 [Guide](https://purs-solid.vercel.app/docs/) · [API reference](https://purs-solid.vercel.app/api/) · [Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid/0.3.0) · [Compiled examples](site/src/Site/Samples/Boundaries.purs)
 
