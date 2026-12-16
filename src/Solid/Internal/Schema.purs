@@ -159,8 +159,8 @@ tagged field tag value = Json.fromObject
 payload :: String -> Json -> Either DecodeError { tag :: String, value :: Json }
 payload field json = do
   obj <- note (problem "expected tagged object") (Json.toObject json)
-  tag <- note (problem ("expected string " <> field)) (Object.lookup field obj >>= Json.toString)
-  value <- note (problem "missing value") (Object.lookup "value" obj)
+  tag <- note (at (Field field) (problem ("expected string " <> field))) (Object.lookup field obj >>= Json.toString)
+  value <- note (at (Field "value") (problem "missing value")) (Object.lookup "value" obj)
   pure { tag, value }
 
 versioned :: forall @version a. IsSymbol version => Codec a -> Codec a
@@ -168,7 +168,7 @@ versioned item = Codec
   { encode: tagged "version" version <<< encode item
   , decode: \json -> do
       envelope <- payload "version" json
-      if envelope.tag == version then decodeDetailed item envelope.value
+      if envelope.tag == version then lmap (at (Field "value")) (decodeDetailed item envelope.value)
       else Left (problem ("unsupported version " <> envelope.tag))
   }
   where
@@ -186,7 +186,7 @@ migrate previous upgrade next = Codec
   { encode: encode current
   , decode: \json -> do
       envelope <- payload "version" json
-      if envelope.tag == reflectSymbol (Proxy :: Proxy old) then decodeDetailed previous envelope.value >>= lmap problem <<< upgrade
+      if envelope.tag == reflectSymbol (Proxy :: Proxy old) then lmap (at (Field "value")) (decodeDetailed previous envelope.value >>= lmap problem <<< upgrade)
       else decodeDetailed current json
   }
   where
@@ -199,15 +199,22 @@ sum left right = Codec
       Inr b -> encode right b
   , decode: \json -> case decodeDetailed left json of
       Right a -> Right (Inl a)
-      Left err -> lmap (\other -> problem (describe err <> " or " <> describe other)) (Inr <$> decodeDetailed right json)
+      Left err -> lmap (combine err) (Inr <$> decodeDetailed right json)
   }
+  where
+  -- A matching constructor reached its payload. Preserve that path even
+  -- when another branch reports a mismatch at the tag.
+  combine a b
+    | a.path /= [] = a
+    | b.path /= [] = b
+    | otherwise = problem (describe a <> " or " <> describe b)
 
 named :: forall a. String -> Codec a -> Codec a
 named name item = Codec
   { encode: tagged "tag" name <<< encode item
   , decode: \json -> do
       envelope <- payload "tag" json
-      if envelope.tag == name then decodeDetailed item envelope.value
+      if envelope.tag == name then lmap (at (Field "value")) (decodeDetailed item envelope.value)
       else Left (problem ("expected constructor " <> name))
   }
 

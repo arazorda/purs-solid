@@ -1,7 +1,9 @@
 import { createContext } from "solid-js";
 
 // Only the handle is shared between requests. Each render provides its own snapshot.
-export const context = createContext(undefined, { name: "purs-solid render inputs" });
+export const context = createContext({
+  get value() { throw new Error("Solid.Render requires a surrounding Solid.Application"); }
+}, { name: "purs-solid render inputs" });
 
 export const capture = () => {
   const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions();

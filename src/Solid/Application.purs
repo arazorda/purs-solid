@@ -12,6 +12,7 @@ module Solid.Application
 
 import Prelude
 import Data.Argonaut.Core (Json, stringify)
+import Data.Argonaut.Parser (jsonParser)
 import Data.Either (Either(..))
 import Data.Symbol (class IsSymbol)
 import Effect (Effect)
@@ -58,7 +59,7 @@ render app props = liftEffect capture >>= \inputs -> renderWith inputs app props
 renderWith :: forall name version props. Inputs -> Application name version (Record props) -> Record props -> Aff (Either Error Page)
 renderWith inputs app@(Application build codec component) props = do
   let raw = Codec.encode codec { build, inputs, props }
-  case inspect app raw of
+  case jsonParser (stringify raw) >>= inspect app of
     Left err -> pure (Left (error err))
     Right decoded | stringify (Codec.encode codec decoded) /= stringify raw ->
       pure (Left (error "Unstable application codec round trip"))

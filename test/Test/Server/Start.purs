@@ -90,6 +90,13 @@ spec = describe "Solid.Start" do
     shouldEqual (Codec.decodeDetailed (Codec.array (Codec.record { id: Codec.int })) bad)
       (Left { path: [ Codec.Index 0, Codec.Field "id" ], message: "expected 32-bit integer" })
 
+  solidIt "keeps the matching sum constructor's payload path" do
+    let
+      wrong = Codec.encode (Codec.either Codec.string Codec.string)
+      decode = Codec.decodeDetailed (Codec.either Codec.int Codec.int)
+    for_ [ Left "bad", Right "bad" ] \side ->
+      shouldEqual (decode (wrong side)) (Left { path: [ Codec.Field "value" ], message: "expected 32-bit integer" })
+
   solidIt "rejects malformed requests before running a server function and invalid responses before returning" do
     bad <- Aff.try (toAffE (rawCall echo (fromString "not a record")))
     shouldEqual (isLeft bad) true
