@@ -26,6 +26,7 @@ import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
 import Prim.TypeError (class Fail, Text)
 import Record as Record
+import Solid.Internal.Id (Id, entityId, idValue)
 import Solid.Internal.Schema as C
 import Solid.Internal.Codec (Codec(..), DecodeError, describe, problem, at, Segment(..))
 import Data.Bifunctor (lmap)
@@ -46,6 +47,9 @@ decodeAff = either (throwError <<< error <<< ("Invalid wire value: " <> _) <<< d
 
 unpack :: forall a. Codec a -> Wire a
 unpack (Codec value) = value
+
+instance Serializable (Id entity) where
+  wire = unpack (C.refined C.int entityId idValue)
 
 instance Serializable String where
   wire = unpack C.string

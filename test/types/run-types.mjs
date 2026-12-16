@@ -84,6 +84,7 @@ data Opaque = Opaque String
 `;
 
 const accepted = [
+  ['KeyedArray "id" Refined.UserId { id :: Refined.UserId, name :: String } -> Setup JSX', '\\initial -> do { users <- Store.collection @"id" initial; pure $ Control.forEachRow users \\user -> H.li {} (_.name <$> user) }'],
   ["Component.Component {}", 'Component.scoped \\_ -> do { n <- Owned.signal 0; double <- Reactivity.deriveMemo ((_ * 2) <$> n.value); pure $ H.button { onClick: Event.handler \\_ -> n.modify (_ + 1) } (show <$> double) }'],
   ["Component.Component {}", 'Component.scoped \\_ -> do { n <- Owned.signal 0; run <- Event.latest; pure $ H.button { onClick: Event.handler \\_ -> run (pure 1) (const (n.set 1)) } "Run" }'],
   ["Server.ServerQuery Int String -> Server.ServerMutation String String -> Component.Component { id :: Accessor Int }", " \\getUser saveUser -> Component.component \\props -> do { user <- Query.useQuery getUser props.id; save <- Mutation.useMutation saveUser; pure $ Control.await empty user.data \\current -> H.button { disabled: save.pending, onClick: Event.handle current save.run } current }"],
@@ -116,6 +117,10 @@ const accepted = [
 
 // [why, type, expression, a fragment of the error]
 const rejected = [
+  ["switching ID domains", "Refined.Id Filter -> Refined.UserId", "coerce", "Coercible"],
+  ["foreign entity patch", 'Store.Collection Store.Local "id" Refined.UserId { name :: String } -> Refined.Id Filter -> Effect Unit', '\\users id -> Store.patch users id { name: "wrong" }', "UserEntity"],
+  ["patching the identity", 'Store.Collection Store.Local "id" Int { id :: Int } -> Effect Unit', '\\users -> Store.patch users 1 { id: 2 }', "Lacks"],
+  ["unversioned patch", 'Store.Collection Store.Versioned "id" Int { name :: String } -> Effect Unit', '\\users -> Store.patch users 1 { name: "wrong" }', "Versioned"],
   ["detached memo writer", "forall s. Reactivity.MemoWriter s Int -> Event.Event Unit", "\\writer -> Event.sendDetached (pure unit) (const (Reactivity.setMemo writer 0))", "Detached"],
   ["detached signal write", "Setter Int -> Event.Event Unit", "\\writer -> Event.sendDetached (pure unit) (const (set writer 0))", "CanWrite"],
   ["cross-owner dispatch", "forall s t. Event.EventFor s Unit -> Unit -> Event.DispatchFor t", "\\write -> Event.handler (const write)", "rigid"],

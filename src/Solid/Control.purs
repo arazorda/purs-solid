@@ -23,6 +23,7 @@ module Solid.Control
   , forEachUnkeyed
   , forEachUnkeyedElse
   , forEachBy
+  , forEachRow
   , forEachByElse
   , forEachByWithIndex
   , forEachByWithIndexElse
@@ -157,6 +158,9 @@ forEachUnkeyedElse :: forall a. Accessor (Array a) -> (Accessor a -> Int -> Setu
 forEachUnkeyedElse items render fallback = runFn4 forWithIndexImpl keyedByPosition items fallback (\item index -> runSetup (render item index))
 
 -- | Keyed by the validated keys from Solid.KeyedArray; the item accessor updates to the newest value.
+forEachRow :: forall mode field k a. Store.Collection mode field k a -> (Accessor a -> JSX) -> JSX
+forEachRow collection render = forEachBy (Store.rows collection) (pure <<< render)
+
 forEachBy :: forall field a k. Accessor (KeyedArray field k a) -> (Accessor a -> Setup JSX) -> JSX
 forEachBy items render = forEachByElse items render empty
 

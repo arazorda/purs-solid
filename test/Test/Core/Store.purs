@@ -23,6 +23,8 @@ import Solid.Signal (createSignal, getCommitted)
 import Solid.Signal as Signal
 import Solid.Store (createStore, focus, key, value)
 import Solid.Store as Store
+import Solid.Collection as Collection
+import Solid.KeyedArray as Keyed
 import Solid.Unsafe (createRoot, liftSetup, sample)
 import Solid.Unsafe as Unsafe
 import Solid.Utility (mapArray)
@@ -49,6 +51,30 @@ logTo ref entry = Scope.modifyRef (_ <> [ entry ]) ref
 
 spec :: Spec Unit
 spec = describe "Solid.Store" do
+  solidIt "composes local patches and rejects stale, skipped or recycled identities in one batch" do
+    let initial = keyed [ todo 1 "first", todo 2 "second" ]
+    result <- liftEffect do
+      local <- Store.collection @"id" initial
+      Store.patch local 1 { title: "changed" }
+      Store.patch local 1 { done: true }
+      remote <- Store.versionedCollection (Collection.snapshot 1 initial)
+      let replace base next xs = Store.applyChanges remote (Store.changes base (Collection.snapshot next xs))
+      outcomes <- sequence
+        [ replace 1 2 (Keyed.remove 1 initial)
+        , replace 1 3 initial
+        , replace 3 4 initial
+        , replace 2 3 initial
+        ]
+      flush
+      version <- getCommitted (Store.revision remote)
+      edited <- Keyed.toArray <$> getCommitted (Store.rows local)
+      pure { outcomes, version, edited }
+    shouldEqual result
+      { outcomes: [ Store.Applied, Store.Stale, Store.Conflict, Store.Conflict ]
+      , version: 2
+      , edited: [ { id: 1, title: "changed", done: true }, todo 2 "second" ]
+      }
+
   solidIt "reads and writes through typed paths" do
     result <- liftEffect do
       state /\ setState <- createStore { user: { name: "ada", age: 36 } }

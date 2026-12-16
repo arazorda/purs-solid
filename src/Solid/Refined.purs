@@ -22,6 +22,8 @@ module Solid.Refined
   , href
   , urlOrHash
   , safeUrlCodec
+  , module Identity
+  , UserEntity
   , UserId
   , userId
   , userIdValue
@@ -32,6 +34,8 @@ import Prelude
 
 import Data.Either (Either(..), note)
 import Data.String as String
+import Solid.Internal.Id (Id, entityId, idValue)
+import Solid.Internal.Id (Id, entityId, idValue) as Identity
 import Solid.Codec as C
 import Solid.Internal.Codec (Codec(..), problem)
 import Data.Argonaut.Core as Json
@@ -96,22 +100,17 @@ nonEmptyStringCodec = C.refined C.string nonEmptyString toString
 instance Serializable NonEmptyString where
   wire = case nonEmptyStringCodec of Codec c -> c
 
-newtype UserId = UserId PositiveInt
-
-derive newtype instance Eq UserId
-derive newtype instance Show UserId
+data UserEntity
+type UserId = Id UserEntity
 
 userId :: Int -> Either String UserId
-userId = map UserId <<< positiveInt
+userId = entityId
 
 userIdValue :: UserId -> Int
-userIdValue (UserId value) = toInt value
+userIdValue = idValue
 
 userIdCodec :: Codec UserId
-userIdCodec = C.refined C.int userId userIdValue
-
-instance Serializable UserId where
-  wire = case userIdCodec of Codec c -> c
+userIdCodec = C.derived
 
 newtype Email = Email String
 

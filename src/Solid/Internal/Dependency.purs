@@ -7,6 +7,7 @@ import Data.Maybe (Maybe)
 import Data.Nullable (Nullable)
 import Data.Tuple (Tuple)
 import Prim.RowList as RL
+import Solid.Internal.Id (Id)
 import Prim.TypeError (class Fail, Text)
 import Solid.Internal.Tracked (Accessor, Async, Memo)
 
@@ -28,6 +29,7 @@ else instance Dependency String
 else instance Dependency Boolean
 else instance Dependency Char
 else instance Dependency Int
+else instance Dependency (Id entity)
 else instance Dependency Number
 else instance Dependency Unit
 else instance (Generic a rep, DependencyRep rep) => Dependency a

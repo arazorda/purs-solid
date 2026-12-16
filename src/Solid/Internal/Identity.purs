@@ -8,6 +8,7 @@ module Solid.Internal.Identity
   ) where
 
 import Data.Newtype (class Newtype)
+import Solid.Internal.Id (Id)
 import Prim.TypeError (class Fail, Above, Quote, Text)
 import Solid.Internal.Store (AsyncStore, Store)
 
@@ -17,6 +18,7 @@ class StableIdentity :: Type -> Constraint
 class StableIdentity a
 
 instance StableIdentity Int
+else instance StableIdentity (Id entity)
 else instance StableIdentity Number
 else instance StableIdentity String
 else instance StableIdentity Boolean
