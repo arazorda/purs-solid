@@ -159,6 +159,10 @@ export const eachWhere = (predicate) => (change) => (ref) => {
 
 const reconcileWith = (prepare, next, key) => (ref) => {
   const prepared = runPreparer(prepare, next);
+  if (ref.returnReconciled) {
+    ref.returnReconciled(prepared);
+    return;
+  }
   const current = ref.get();
   if (isProxy(current) && solidIsWrappable(prepared)) solidReconcile(prepared, key)(current);
   else ref.set(prepared);
@@ -233,15 +237,37 @@ export const createDerivedStoreImpl = (prepare, compute, seed) => {
   return { store: () => { check(); return store; }, setter: (f) => { check(); setter(f); } };
 };
 
+// Returning a root replacement/reconcile value lets Solid 2.0 reconcile it
+// natively without reading the unresolved draft after `await`.
+const applyAsyncRoot = (draft, change) => {
+  let returned;
+  change({
+    get: () => draft,
+    set: (next) => { returned = next; },
+    returnReconciled: (next) => { returned = next; },
+  });
+  return returned;
+};
+
 // The derive function resolves after the Aff's update is applied to the draft.
 export const createProjectionAsyncImpl = (affPromise, prepare, compute, seed) => {
   const store = solidCreateProjection(
-    (draft) =>
-      affPromise(compute(), (change) => {
-        change(rootRef(draft));
-      }),
+    (draft) => affPromise(compute(), (change) => applyAsyncRoot(draft, change)),
     runPreparer(prepare, seed)
   );
   const check = lifetime();
   return { store: () => { check(); return store; }, refresh: { check, target: store, read: plain } };
+};
+
+export const createOptimisticProjectionAsyncImpl = (affPromise, prepare, compute, seed) => {
+  const [store, setter] = solidCreateOptimisticStore(
+    (draft) => affPromise(compute(), (change) => applyAsyncRoot(draft, change)),
+    runPreparer(prepare, seed)
+  );
+  const check = lifetime();
+  return {
+    store: () => { check(); return store; },
+    setter: (f) => { check(); setter(f); },
+    refresh: { check, target: store, read: plain },
+  };
 };

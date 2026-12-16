@@ -4,6 +4,7 @@
 module Solid.Action
   ( action
   , await
+  , perform
   , dispatch
   , Optimistic
   , createOptimistic
@@ -31,7 +32,7 @@ import Solid.Event as Event
 import Solid.Internal.Action (Action(..), liftActionEffect)
 import Solid.Internal.Action (Action) as Exports
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
-import Solid.Internal.Scope (Load(..))
+import Solid.Internal.Scope (Load(..), Sink(..))
 import Solid.Internal.Setup (class MonadReactive, Setup, SetupFor(..), liftReactive)
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
 import Solid.Reactivity (MemoOptions)
@@ -48,6 +49,10 @@ action steps = \input -> makeAff \finish ->
 -- | Only a Load may suspend a transaction. No general Effect or Aff lift.
 await :: forall a. Load a -> Action a
 await (Load work) = Await (Done <$> work)
+
+-- | Run a non-reactive `Sink` step synchronously inside a transaction.
+perform :: forall a. Sink a -> Action a
+perform (Sink work) = liftActionEffect work
 
 -- | A transaction started by an event. Its continuation receives the result
 -- | after the transaction has completed.

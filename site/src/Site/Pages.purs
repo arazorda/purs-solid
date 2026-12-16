@@ -51,6 +51,7 @@ header = H.header { class: "top" }
   [ H.a { class: "brand", href: href @"/" {} } [ H.span { class: "mark" } "λ", text "purs-solid" ]
   , H.nav {}
       [ H.a { href: href @"/docs" {} } "Docs"
+      , H.a { href: href @"/examples" {} } "Examples"
       , H.a { href: urlOrHash "/api/", rel: "external" } "API"
       , H.a { href: urlOrHash repo } "GitHub"
       ]
@@ -78,6 +79,7 @@ landing snippets = fragment
               "Signals, stores, async data, server rendering and hydration, a typed router and start mode, through Solid's public API. Compile-time phases, scoped regions, validated boundaries and a static import checker reject bugs that plain JS only warns about at runtime."
           , H.div { class: "actions" }
               [ H.a { class: "button primary", href: href @"/docs" {} } "Read the docs"
+              , H.a { class: "button", href: href @"/examples" {} } "Live examples"
               , H.a { class: "button", href: urlOrHash "/docs#type-safety" } "Type safety model"
               , H.a { class: "button", href: urlOrHash "/docs#solid-differences" } "Solid 2 + TS vs. purs-solid"
               , H.a { class: "button", href: urlOrHash repo } "View on GitHub"
@@ -106,6 +108,7 @@ landing snippets = fragment
               ]
           , H.div { class: "actions" }
               [ H.a { class: "button primary", href: href @"/docs" {} } "Get started"
+              , H.a { class: "button", href: href @"/examples" {} } "Try live examples"
               , H.a { class: "button", href: urlOrHash "/docs#solid-differences" } "Compare with Solid 2 + TS"
               ]
           ]

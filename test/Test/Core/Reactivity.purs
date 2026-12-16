@@ -142,6 +142,19 @@ spec = describe "Solid.Reactivity" do
         pure [ initial, written, rederived ]
       result `shouldEqual` [ 50, 99, 60 ]
 
+    solidIt "derives from an Async source and resets when the source changes" do
+      parts <- liftEffect $ createRoot \_ -> do
+        group /\ setGroup <- createSignal "a"
+        items /\ _ <- Async.createAsync (group <#> \g -> Async.delay (Aff.Milliseconds 5.0) $> [ g <> "1", g <> "2" ])
+        selected /\ setSelected <- createWritableMemo (Array.head <$> items)
+        pure { selected, setGroup, setSelected }
+      first <- Async.resolve parts.selected
+      liftEffect (withFlush (set parts.setSelected (Array.head [ "a2" ])))
+      picked <- Async.resolve parts.selected
+      liftEffect (withFlush (set parts.setGroup "b"))
+      reset <- Async.resolve parts.selected
+      [ first, picked, reset ] `shouldEqual` [ Array.head [ "a1" ], Array.head [ "a2" ], Array.head [ "b1" ] ]
+
   describe "createEffect" do
     solidIt "runs cleanups before the next apply and on dispose" do
       log <- liftEffect (Ref.new [])

@@ -14,6 +14,13 @@ if (!existsSync(join(distDir, "index.html"))) {
 
 const landingHtml = readFileSync(join(distDir, "index.html"), "utf8");
 const docsHtml = readFileSync(join(distDir, "docs", "index.html"), "utf8");
+const examplesHtml = readFileSync(join(distDir, "examples", "index.html"), "utf8");
+const todoHtml = readFileSync(join(distDir, "examples", "todo", "index.html"), "utf8");
+const asyncHtml = readFileSync(join(distDir, "examples", "async", "index.html"), "utf8");
+const storesHtml = readFileSync(join(distDir, "examples", "stores", "index.html"), "utf8");
+const projectionsHtml = readFileSync(join(distDir, "examples", "projections", "index.html"), "utf8");
+const actionsHtml = readFileSync(join(distDir, "examples", "actions", "index.html"), "utf8");
+const sierpinskiHtml = readFileSync(join(distDir, "examples", "sierpinski", "index.html"), "utf8");
 const markSsr = (html) =>
   html.replace(
     '<script type="module" src="/client.js"></script>',
@@ -24,6 +31,20 @@ const { server, origin } = await serve({
   "/": markSsr(landingHtml),
   "/docs": markSsr(docsHtml),
   "/docs/": markSsr(docsHtml),
+  "/examples": markSsr(examplesHtml),
+  "/examples/": markSsr(examplesHtml),
+  "/examples/todo": markSsr(todoHtml),
+  "/examples/todo/": markSsr(todoHtml),
+  "/examples/async": markSsr(asyncHtml),
+  "/examples/async/": markSsr(asyncHtml),
+  "/examples/stores": markSsr(storesHtml),
+  "/examples/stores/": markSsr(storesHtml),
+  "/examples/projections": markSsr(projectionsHtml),
+  "/examples/projections/": markSsr(projectionsHtml),
+  "/examples/actions": markSsr(actionsHtml),
+  "/examples/actions/": markSsr(actionsHtml),
+  "/examples/sierpinski": markSsr(sierpinskiHtml),
+  "/examples/sierpinski/": markSsr(sierpinskiHtml),
   "/client.js": join(distDir, "client.js"),
   "/style.css": join(distDir, "style.css"),
   "/api/": "<!doctype html><html><head><title>API Docs</title></head><body><h1>API Reference</h1></body></html>",
@@ -89,6 +110,29 @@ try {
   expect("SPA marker survived in-page TOC jump", await tab.evaluate(() => window.__spa), "alive");
   expect("TOC click scrolled and activated #solid-differences", await tab.textContent("#toc li a.active"), "Solid 2 + TS vs. purs-solid");
 
+  // 4c. Click `Examples` in top nav -> instant SPA transition to `/examples` and live examples tour
+  await tab.click('header.top nav a[href="/examples"]');
+  await tab.waitForSelector(".examples-grid");
+  expect("SPA marker survived /docs -> /examples navigation", await tab.evaluate(() => window.__spa), "alive");
+  expect("pathname updated to /examples", await tab.evaluate(() => location.pathname), "/examples");
+  expect("Solid.Meta updated title on /examples", await tab.title(), "Examples · purs-solid");
+  expect("All 6 example cards rendered", await tab.locator(".example-card").count(), 6);
+
+  // Switch into live Draft Stores example
+  await tab.click('.example-card a[href="/examples/stores"]');
+  await tab.waitForSelector("#example-live ul li");
+  expect("SPA marker survived /examples -> /examples/stores", await tab.evaluate(() => window.__spa), "alive");
+  await tab.locator("#example-live ul li").first().getByRole("button", { name: "+" }).click();
+  await tab.waitForFunction(() => document.querySelector("#example-live p")?.textContent === "Total: $34");
+  expect("live Stores example works inside site", await tab.textContent("#example-live p"), "Total: $34");
+
+  // Switch via pill bar to Projections example
+  await tab.click('.example-switcher a[href="/examples/projections"]');
+  await tab.waitForSelector("#example-live ul li");
+  await tab.locator("#example-live ul li").nth(17).click();
+  await tab.waitForFunction(() => document.querySelector("#example-live p")?.textContent === "Rows that re-ran on the last click: 2");
+  expect("live Projections example works inside site", await tab.textContent("#example-live p"), "Rows that re-ran on the last click: 2");
+
   // 5. External `/api/` link bypasses router and loads static API docs
   await tab.click('header.top nav a[href="/api/"]');
   await tab.waitForFunction(() => document.title === "API Docs");
@@ -116,6 +160,42 @@ try {
   expect("TOC tracks scroll reactively", await docsTab.textContent("#toc li a.active"), "Solid 2 + TS vs. purs-solid");
   expect("no page errors or warnings on direct /docs load", docsProblems, []);
   await docsTab.close();
+
+  // 7. Direct load of `/examples` hydrates cleanly
+  const exTab = await browser.newPage();
+  const exProblems = watchProblems(exTab);
+  await exTab.goto(`${origin}/examples`);
+  await exTab.waitForSelector(".examples-grid");
+  const exReused = await exTab.evaluate(() => {
+    const all = Array.from(document.querySelectorAll("#app *"));
+    return { total: all.length, fromServer: all.filter((el) => el.__ssr === true).length };
+  });
+  expect("examples index hydration claims every SSR element", exReused.fromServer, exReused.total);
+  expect("direct /examples title", await exTab.title(), "Examples · purs-solid");
+  expect("no page errors or warnings on direct /examples load", exProblems, []);
+  await exTab.close();
+
+  // 8. Direct load of `/examples/todo` hydrates cleanly and runs live TodoMVC
+  const todoTab = await browser.newPage();
+  await todoTab.addInitScript(() => {
+    localStorage.clear();
+    Math.random = () => 0.9;
+  });
+  const todoProblems = watchProblems(todoTab);
+  await todoTab.goto(`${origin}/examples/todo`);
+  await todoTab.waitForSelector("#example-live .new-todo");
+  await todoTab.waitForFunction(() => !document.querySelector("#example-live .loading"));
+  await todoTab.fill("#example-live .new-todo", "Deploy examples page");
+  await todoTab.press("#example-live .new-todo", "Enter");
+  await todoTab.waitForSelector("#example-live .todo.pending");
+  await todoTab.waitForFunction(() => document.querySelectorAll("#example-live .todo.pending").length === 0);
+  expect("direct /examples/todo title", await todoTab.title(), "TodoMVC (Three-Layer Async & Optimistic) · Examples · purs-solid");
+  expect("live TodoMVC on /examples/todo saves task", await todoTab.textContent("#example-live .todo label"), "Deploy examples page");
+  await todoTab.click("#example-live .filters a[href='#/active']");
+  await todoTab.waitForFunction(() => location.hash === "#/active");
+  expect("hash filter stays on /examples/todo", await todoTab.evaluate(() => location.pathname + location.hash), "/examples/todo#/active");
+  expect("no page errors or warnings on direct /examples/todo load", todoProblems, []);
+  await todoTab.close();
 } finally {
   await browser.close();
   server.close();

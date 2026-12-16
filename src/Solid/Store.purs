@@ -32,6 +32,7 @@ module Solid.Store
   , KeyedSetter
   , createKeyedStore
   , reconcileBy
+  , reconcileKeyed
   , reconcileByPosition
   , createProjection
   , createProjectionAsync
@@ -41,6 +42,7 @@ module Solid.Store
   , OptimisticStore
   , createOptimisticStore
   , createOptimisticProjection
+  , createOptimisticProjectionAsync
   , updateOptimistic
   , affects
   ) where
@@ -210,6 +212,12 @@ reconcileBy :: forall m field a k. CanWrite m => StoreValue a => KeyedSetter fie
 reconcileBy (KeyedSetter setter) (KeyedArray project rows) =
   update setter (reconcileByImpl (preparer :: Preparer (Array a)) project rows)
 
+-- | `reconcile` for an array store or projection, matching elements by their
+-- | validated `KeyedArray` key.
+reconcileKeyed :: forall field k a. StoreValue a => KeyedArray field k a -> Update (Array a)
+reconcileKeyed (KeyedArray project rows) =
+  reconcileByImpl (preparer :: Preparer (Array a)) project rows
+
 -- | `reconcile` for an array, matching elements by position.
 reconcileByPosition :: forall a. StoreValue a => Array a -> Update (Array a)
 reconcileByPosition next = reconcileByPositionImpl (preparer :: Preparer (Array a)) next
@@ -327,6 +335,27 @@ createOptimisticProjection compute seed = Setup do
 foreign import createOptimisticProjectionImpl
   :: forall s
    . EffectFn3 (Preparer s) (Accessor (Update s)) s { store :: Store s, setter :: OptimisticStore s }
+
+-- | Like `createProjectionAsync`, with tentative updates layered on top during
+-- | actions. Readers suspend until the first update; `refresh` re-runs the load.
+createOptimisticProjectionAsync
+  :: forall s
+   . StoreObject s
+  => StoreValue s
+  => Accessor (Load (Update s))
+  -> s
+  -> Setup { store :: AsyncStore s, setter :: OptimisticStore s, refresh :: Refresh s }
+createOptimisticProjectionAsync compute seed =
+  Setup (runEffectFn4 createOptimisticProjectionAsyncImpl affPromise (preparer :: Preparer s) compute seed)
+
+foreign import createOptimisticProjectionAsyncImpl
+  :: forall s
+   . EffectFn4
+       AffPromise
+       (Preparer s)
+       (Accessor (Load (Update s)))
+       s
+       { store :: AsyncStore s, setter :: OptimisticStore s, refresh :: Refresh s }
 
 -- | A tentative update, as a step of a `Solid.Action.Action`.
 updateOptimistic :: forall m s. MonadOptimistic m => OptimisticStore s -> Update s -> m Unit

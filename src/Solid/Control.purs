@@ -14,6 +14,8 @@ module Solid.Control
   , showMaybeKeyedElse
   , forEach
   , forEachElse
+  , forEachMemo
+  , forEachMemoElse
   , forEachWithIndex
   , forEachWithIndexElse
   , forEachByReference
@@ -40,6 +42,10 @@ module Solid.Control
   , constructorNameOf
   , loading
   , loadingOn
+  , Boundary
+  , loadingScope
+  , suspend
+  , suspendStore
   , module DataBoundary
   , await
   , awaitOn
@@ -128,6 +134,12 @@ forEach items render = forEachElse items render empty
 
 forEachElse :: forall a. StableIdentity a => Accessor (Array a) -> (a -> Setup JSX) -> JSX -> JSX
 forEachElse items render fallback = runFn4 forImpl keyedByIdentity items fallback (runSetup <<< render)
+
+forEachMemo :: forall s a. StableIdentity a => Memo s Accessor (Array a) -> (a -> Setup JSX) -> JSX
+forEachMemo (Memo items) render = forEach items render
+
+forEachMemoElse :: forall s a. StableIdentity a => Memo s Accessor (Array a) -> (a -> Setup JSX) -> JSX -> JSX
+forEachMemoElse (Memo items) render fallback = forEachElse items render fallback
 
 forEachWithIndex :: forall a. StableIdentity a => Accessor (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX
 forEachWithIndex items render = forEachWithIndexElse items render empty
@@ -230,6 +242,23 @@ loading fallback content = runFn3 loadingImpl null fallback content
 -- | ignores its return value.
 loadingOn :: forall a. Dependency a => Accessor a -> JSX -> JSX -> JSX
 loadingOn key fallback content = runFn3 loadingImpl (notNull key) fallback content
+
+-- | Proof that an enclosing `Loading` boundary catches suspended `Async` reads.
+data Boundary = Boundary
+
+-- | Creates a `Loading` boundary and hands its `Boundary` token to descendants
+-- | so nested components can read `Async` values with `suspend` under one
+-- | shared boundary.
+loadingScope :: JSX -> (Boundary -> JSX) -> JSX
+loadingScope fallback render = loading fallback (render Boundary)
+
+-- | Read an `Async` value inside an enclosing `loadingScope`.
+suspend :: forall a. Boundary -> Async a -> Accessor a
+suspend _ = toAccessor
+
+-- | Read an `AsyncStore` inside an enclosing `loadingScope`.
+suspendStore :: forall s. Boundary -> AsyncStore s -> Store s
+suspendStore _ = unsafeCoerce
 
 -- | Expose the source to a view under a loading boundary. The view stays
 -- | reactive across refreshes and can contain several reads of the source.

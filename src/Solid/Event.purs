@@ -17,6 +17,7 @@ module Solid.Event
   , sendDetached
   , preventDefault
   , stopPropagation
+  , flush
   , modifyRef
   , perform
   , bounds
@@ -39,6 +40,7 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Solid.Internal.Scope (DispatchFor(..), Event, EventFor(..), Global, Load(..), Sink(..))
 import Solid.Internal.Scope (Dispatch, DispatchFor, Event, EventFor) as Exports
+import Solid.Reactivity as Reactivity
 import Solid.Signal (Accessor, getCommitted)
 import Web.DOM.Element (getBoundingClientRect)
 import Web.DOM.NonElementParentNode (getElementById)
@@ -139,3 +141,8 @@ preventDefault = Event <<< DOM.preventDefault
 
 stopPropagation :: forall s. DOM.Event -> EventFor s Unit
 stopPropagation = Event <<< DOM.stopPropagation
+
+-- | Applies pending signal/store writes immediately, before starting an action
+-- | or measuring the updated DOM.
+flush :: forall s. EventFor s Unit
+flush = Event Reactivity.flush

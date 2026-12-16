@@ -1,6 +1,6 @@
 -- | Owner-bound operations for Component.scoped. Handles retain their
 -- | region through mapping, scheduling, and DOM event dispatch.
-module Solid.Owned (signal, async, projection, asyncProjection, reaction, onSettled, subscribe, elementRef) where
+module Solid.Owned (signal, async, asyncFrom, isPending, projection, asyncProjection, reaction, onSettled, subscribe, elementRef) where
 
 import Prelude
 
@@ -33,6 +33,14 @@ async :: forall s a. Accessor (Load a) -> Owned s { data :: Memo s Async a, refr
 async input = Owned do
   value /\ target <- Async.createAsync input
   pure { data: Memo value, refresh: Async.refresh target }
+
+asyncFrom :: forall s a. Memo s Async (Load a) -> Owned s { data :: Memo s Async a, refresh :: EventFor s Unit }
+asyncFrom (Memo input) = Owned do
+  value /\ target <- Async.createAsyncFrom input
+  pure { data: Memo value, refresh: Async.refresh target }
+
+isPending :: forall s f a. Tracked f => Memo s f a -> Memo s Accessor Boolean
+isPending (Memo input) = Memo (Async.isPending input)
 
 projection :: forall s a. Store.StoreObject a => Store.StoreValue a => Accessor (Store.Update a) -> a -> Owned s (Memo s Accessor a)
 projection input seed = Owned (Memo <<< Store.value <$> Store.createProjection input seed)

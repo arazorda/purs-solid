@@ -10,6 +10,9 @@ module Solid.Async
   , withCodec
   , module Exports
   , delay
+  , fail
+  , tryLoad
+  , perform
   , onLoad
   , createAsync
   , createAsyncWith
@@ -58,6 +61,18 @@ import Solid.Internal.Tracked (class Tracked, Accessor, Async, fromAccessor, toA
 -- | A cancellable delay, with no access to reactive state.
 delay :: Milliseconds -> Load Unit
 delay = Load <<< Aff.delay
+
+-- | Fail a `Load` with an error.
+fail :: forall a. Error -> Load a
+fail = Load <<< Aff.throwError
+
+-- | Catch a failure inside a `Load` as `Either Error a`.
+tryLoad :: forall a. Load a -> Load (Either Error a)
+tryLoad (Load work) = Load (Aff.try work)
+
+-- | Run a non-reactive `Sink` action inside a `Load`.
+perform :: forall a. Sink a -> Load a
+perform (Sink work) = Load (liftEffect work)
 
 -- | Observe each actual load. Hydrating a serialized value skips this hook.
 onLoad :: forall a. Sink Unit -> Load a -> Load a
