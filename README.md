@@ -2,7 +2,7 @@
 
 PureScript bindings for [Solid 2.0](https://github.com/solidjs/solid): fine-grained reactivity, rendering, SSR and hydration, the router, head tags and start mode.
 
-The bindings use Solid's public APIs. Components use `Setup` for shared operations and `Component.scoped` for owner-bound state, tasks and subscriptions, and event handlers capture inputs before writing state in `Event`. The compiler checks props against each element and derives route parameter types from the path. See [design notes](docs/design.md).
+The bindings use Solid's public APIs while moving runtime conventions into the type system: capability-scoped phases (`Setup`, `Owned s`, `RouteSetup`, `AppSetup`, `ServerDecl`, `Managed`, `Settled`, `Event`, `Load`, `Read`, `Action`), rank-2 regions (`Component.scoped`, `Root.withRoot`), validated boundaries (`SafeUrl`, `TrustedHtml`, `Codec`), and a strict static import checker (`purs-solid check --strict`) that isolates escape hatches in the optional `purs-solid-unsafe` package. See [design notes](docs/design.md) and the [type-safety and migration guide](docs/type-safety.md).
 
 [Guide](https://purs-solid.vercel.app/docs/) · [API reference](https://purs-solid.vercel.app/api/) · [Compiled examples](site/src/Site/Samples/Boundaries.purs)
 
@@ -42,7 +42,7 @@ main = mount (Component.element counter {})
 - **Reactivity:**
   - `Solid.Signal`, `Solid.Reactivity`;
   - `Solid.Setup` for components, `Solid.Owned` for scoped resources, `Solid.Event` for input and writes, `Solid.Scope` for managed subscriptions.
-  - `Solid.Root`, `Solid.Owner`, `Solid.Lifecycle`, `Solid.Context`, `Solid.Utility`.
+  - `Solid.Root`, `Solid.Lifecycle`, `Solid.Context`, `Solid.Utility` (`Solid.Owner` re-exports owner helpers from `Solid.Root`).
 - **Async:**
   - `Solid.Async` for cancellable `Load` computations and `Solid.Control.await` for rendering an `Async` with a fallback.
   - `Solid.Codec`, `Solid.Boundary` and `Solid.Refined` for wire formats, storage and validated values.
@@ -57,10 +57,10 @@ main = mount (Component.element counter {})
 - **Rendering:** `Solid.Application` for shared SSR and hydration props, `Solid.Render` for request inputs and typed Boolean flags in `Application.component`, `Solid.Browser` for browser-only work, `Solid.Web` (`mount`, render, hydrate), `Solid.Web.SSR` (string, async and streamed server rendering), `Solid.Errors` (client and server error hooks, safe errors).
 - **Routing and head tags:**
   - `Solid.Router` (`route @"/users/:id"` gives the component `params :: Accessor { id :: String }`, and `:id<int>` makes `id` an `Int`);
-  - `Solid.Router.Path` (`href`);
+  - `Solid.Router.Path` (`href`, returning `SafeUrl` directly);
   - `Solid.Router.Search` (query params typed by a schema row);
   - `Solid.Router.Query` (cached data inside `Router.RouteSetup`);
-  - `Solid.Router.Action` (mutations the router tracks: forms, submissions, revalidation);
+  - `Solid.Router.Action` (mutations the router tracks: forms, submissions, revalidation and owner-scoped `onSubmit`/`onSettled` hooks);
   - `Solid.Meta`.
 - **Testing:** `Solid.Testing` (mount into a DOM, settle, query, click, type, collect Solid's diagnostics).
 - **Start mode:** `Solid.Start.ServerFunction`, `Solid.Start.Read`, `Solid.Start.Mutation`, `Solid.Start.UseServer`, `Solid.Start.RequestEvent`, `Solid.Start.Response` (status, headers, and the `Reply` of an action: redirect, reload, respond), `Solid.Start.Middleware`.
@@ -151,9 +151,9 @@ ticketButton issueTicket name = do
     }
 ```
 
-For a versioned write, `save.submit (Mutation.edit original { name })` keeps the ID and revision from the original snapshot. The database adapter must authorize the user and compare the revision atomically with the write.
+For a versioned write, `save.submit (Mutation.edit original { name })` keeps the ID and revision from the original snapshot; use `Mutation.idempotentVersioned` to combine revision checks with idempotent retry deduplication. The database adapter must authorize the user and compare the revision atomically with the write.
 
-Use `load` for an uncached read. Use `serverReply` with `serverAction` for redirects and response headers. The [migration guide](docs/type-safety.md) covers retryable writes, revision conflicts and the strict dependency checker.
+Use `load` for an uncached read. Use `serverReply` with `serverAction` for redirects (`SafeUrl`) and response headers, and `Setup.onServer` (`ServerDecl`) for non-allocating response declarations in universal components. Run `purs-solid check --strict src` in CI to enforce safe imports and reviewed adapters. The [type-safety and migration guide](docs/type-safety.md) covers phases, codecs, retryable writes, revision conflicts and the strict dependency checker.
 
 The example hosts enable `start.nodeServer` to generate a Node server. See [StartMode](examples/src/StartMode/Host) and [HackerNews](examples/src/HackerNews/Host).
 

@@ -23,16 +23,42 @@ import Solid.Lifecycle (onSettled)
 import Solid.Scope as Scope
 import Solid.Signal (createSignal, set)
 
-data Section = Install | Components | Reactivity | ControlFlow | Stores | Async | Router | Ssr | StartMode | Testing
+data Section
+  = Install
+  | TypeSafety
+  | Components
+  | Reactivity
+  | ControlFlow
+  | Stores
+  | Async
+  | Router
+  | Ssr
+  | StartMode
+  | SolidDifferences
+  | Testing
 
 derive instance Eq Section
 
 sections :: Array Section
-sections = [ Install, Components, Reactivity, ControlFlow, Stores, Async, Router, Ssr, StartMode, Testing ]
+sections =
+  [ Install
+  , TypeSafety
+  , Components
+  , Reactivity
+  , ControlFlow
+  , Stores
+  , Async
+  , Router
+  , Ssr
+  , StartMode
+  , SolidDifferences
+  , Testing
+  ]
 
 sectionId :: Section -> String
 sectionId = case _ of
   Install -> "install"
+  TypeSafety -> "type-safety"
   Components -> "components"
   Reactivity -> "reactivity"
   ControlFlow -> "control-flow"
@@ -41,11 +67,13 @@ sectionId = case _ of
   Router -> "router"
   Ssr -> "ssr"
   StartMode -> "start-mode"
+  SolidDifferences -> "solid-differences"
   Testing -> "testing"
 
 sectionTitle :: Section -> String
 sectionTitle = case _ of
   Install -> "Install"
+  TypeSafety -> "Type safety and enforcement"
   Components -> "Components and elements"
   Reactivity -> "Signals, memos and effects"
   ControlFlow -> "Control flow"
@@ -54,6 +82,7 @@ sectionTitle = case _ of
   Router -> "Router"
   Ssr -> "Server rendering and hydration"
   StartMode -> "Start mode"
+  SolidDifferences -> "Differences from Solid 2"
   Testing -> "Testing"
 
 -- | The guide's contents, marking the section being read.

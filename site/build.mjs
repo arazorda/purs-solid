@@ -110,7 +110,7 @@ writeFileSync(
   join(outDir, "docs", "index.html"),
   document({
     title: "Docs · purs-solid",
-    description: "A guide to purs-solid: components, reactivity, stores, async, routing, SSR and start mode.",
+    description: "A guide to purs-solid: type safety, components, reactivity, stores, async, routing, SSR, start mode and differences from Solid 2.",
     root: "../",
     body: pages.docs,
     head: pages.hydration,
