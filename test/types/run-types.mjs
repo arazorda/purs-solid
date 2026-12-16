@@ -35,6 +35,7 @@ import Solid.Async (createAsync)
 import Solid.Setup (Setup, SetupFor)
 import Solid.Start.Response as Response
 import Solid.Root as Root
+import Solid.Browser as Browser
 import Solid.Event as Event
 import Solid.Scope as Scope
 import Solid.Owned as Owned
@@ -117,6 +118,7 @@ const accepted = [
 
 // [why, type, expression, a fragment of the error]
 const rejected = [
+  ["browser width in universal setup", "Setup Int", "Browser.windowWidth", "Browser"],
   ["switching ID domains", "Refined.Id Filter -> Refined.UserId", "coerce", "Coercible"],
   ["foreign entity patch", 'Store.Collection Store.Local "id" Refined.UserId { name :: String } -> Refined.Id Filter -> Effect Unit', '\\users id -> Store.patch users id { name: "wrong" }', "UserEntity"],
   ["patching the identity", 'Store.Collection Store.Local "id" Int { id :: Int } -> Effect Unit', '\\users -> Store.patch users 1 { id: 2 }', "Lacks"],

@@ -8,6 +8,8 @@ import DOM.HTML.Indexed.ButtonType (ButtonType(..))
 import Data.Maybe (Maybe(..))
 import Data.Tuple.Nested ((/\))
 import Effect.Aff (Milliseconds(..))
+import Solid.Application as Application
+import Solid.Render as Render
 import Solid.Async (Load, createAsyncWith, delay, onLoad, withCodec)
 import Solid.Codec as Codec
 import Solid.Component as Component
@@ -15,7 +17,7 @@ import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
 import Solid.Event as Event
-import Solid.JSX (JSX, text)
+import Solid.JSX (text)
 import Solid.Lifecycle (onSettled)
 import Solid.Scope (Sink)
 import Solid.Signal (createSignal, modify_, set)
@@ -26,11 +28,13 @@ fetchGreeting = do
   pure "greeting from the server"
 
 -- | `onFetch` runs whenever the async greeting is fetched.
-app :: { onFetch :: Sink Unit } -> JSX
-app = Component.element root
+app :: { onFetch :: Sink Unit } -> Application.Application "hydration" "v1" {}
+app hooks = Application.application @"hydration" @"v1" "fixture-build" Codec.derived
+  (Component.component \_ -> pure (Component.element root hooks))
 
 root :: Component.Component { onFetch :: Sink Unit }
 root = Component.component \{ onFetch } -> do
+  inputs <- Render.inputs
   settled /\ setSettled <- createSignal false
   onSettled (set setSettled true)
   count /\ setCount <- createSignal 0
@@ -40,6 +44,8 @@ root = Component.component \{ onFetch } -> do
 
   pure $ H.main { id: "hydration-app" }
     [ H.h1 {} "Hydration"
+    , H.p { id: "render-inputs" } (inputs.now <> "|" <> inputs.locale <> "|" <> inputs.timeZone <> "|" <> show inputs.seed)
+    , H.p { id: "checked-inputs" } (count <#> \n -> inputs.locale <> "|" <> inputs.timeZone <> "|" <> show inputs.seed <> "|" <> show n)
     , H.p { id: "settled" } ((if _ then "settled" else "rendering") <$> settled)
     , H.button
         { id: "increment"

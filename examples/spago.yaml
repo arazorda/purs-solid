@@ -5,6 +5,7 @@ package:
   dependencies:
     - aff
     - aff-promise
+    - argonaut-core
     - argonaut-codecs
     - arrays
     - dom-indexed

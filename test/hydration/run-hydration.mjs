@@ -15,7 +15,7 @@ expect("onSettled doesn't run on the server", html.includes(">rendering<"), true
 const { server, origin } = await serve({ "/": html, "/client.js": clientBundle });
 const browser = await launch();
 try {
-  const tab = await browser.newPage();
+  const tab = await browser.newPage({ locale: "ja-JP", timezoneId: "Pacific/Honolulu" });
   const problems = watchProblems(tab);
   await tab.goto(origin);
   await tab.waitForSelector("#app[data-hydrated]", { timeout: 5000 });
@@ -29,8 +29,12 @@ try {
   expect("async value shows after hydration", await tab.textContent("#greeting"), "greeting from the server");
   expect("onSettled runs once hydrated", await tab.textContent("#settled"), "settled");
 
+  const [, locale, zone, seed] = (await tab.textContent("#render-inputs")).split("|");
+  expect("server locale and time zone", [locale, zone], ["ka-GE", "Asia/Tbilisi"]);
+  expect("script data escaped and restored", await tab.evaluate(() => JSON.parse(document.querySelector("#payload").textContent).value.value.inputs.flags), ["</script>"]);
   const button = await tab.$("#increment");
   await tab.click("#increment");
+  expect("reactive client reads reuse the request seed and locale", await tab.textContent("#checked-inputs"), [locale, zone, seed, "1"].join("|"));
   expect("hydrated handler updates text", await tab.textContent("#increment"), "clicked 1 times");
   expect("hydrated reactive attribute", await tab.getAttribute("#increment", "title"), "count 1");
   expect("hydrated reactive class", await tab.getAttribute("#increment", "class"), "odd");

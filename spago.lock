@@ -144,6 +144,7 @@
             "aff",
             "aff-promise",
             "argonaut-codecs",
+            "argonaut-core",
             "arrays",
             "dom-indexed",
             "effect",
