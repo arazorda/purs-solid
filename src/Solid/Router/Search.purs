@@ -4,8 +4,9 @@
 -- |
 -- | ```purescript
 -- | search <- useSearch @(page :: Maybe Int, tag :: Array String)
--- | text (show <<< _.page <$> searchParams search)
--- | setSearch search { page: Just 2 }
+-- | pure $ H.button
+-- |   { onClick: Event.handler \_ -> setSearch search { page: Just 2 } }
+-- |   (show <<< _.page <$> searchParams search)
 -- | ```
 module Solid.Router.Search
   ( Search

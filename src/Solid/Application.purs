@@ -57,6 +57,8 @@ data Application (name :: Symbol) (version :: Symbol) flags props =
 
 type role Application nominal nominal nominal nominal
 
+-- | Supply a deployment build, a record of Boolean flag defaults and the props
+-- | codec. Share this declaration between the server and browser entry points.
 application
   :: forall @name @version flags fields props
    . IsSymbol name

@@ -9,7 +9,7 @@ import Solid.Internal.Id (Id)
 import Solid.Internal.Schema as Codec
 import Solid.Internal.Serializable (class Serializable)
 
--- A row, its ID, and the version seen by the editor travel together.
+-- | A nonnegative version specific to one entity or collection type.
 newtype Revision (domain :: Type) = Revision Int
 
 type role Revision nominal
@@ -27,6 +27,7 @@ validate n = if n < 0 then Left "expected a nonnegative revision" else Right (Re
 instance Serializable (Revision domain) where
   wire = case Codec.refined Codec.int validate number of Codec c -> c
 
+-- | The ID, revision and value captured when the editor opened.
 newtype Snapshot entity a = Snapshot { id :: Id entity, revision :: Revision entity, value :: a }
 
 type role Snapshot nominal nominal
@@ -48,7 +49,7 @@ type role Change nominal nominal
 
 derive newtype instance Serializable a => Serializable (Change entity a)
 
--- An editor can change fields of the value, never the identity or version.
+-- | An editor can change fields of the value, never the identity or version.
 edit
   :: forall entity row patch rest
    . Row.Union patch rest row

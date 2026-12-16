@@ -7,6 +7,8 @@ These changes break the 0.2.0 API. Use the PureScript library and the Vite wrapp
 | Where the code runs | Type | What belongs there |
 | --- | --- | --- |
 | Component body | `Setup` | Allocate signals and register lifecycle callbacks |
+| Route or layout | `Router.RouteSetup` | Read cached queries, use search and navigation, track router actions |
+| Application component | `Application.AppSetup flags` | Read the shared render inputs and declared feature flags |
 | Scoped component | `Component.Owned s` | Allocate state, tasks and subscriptions tied to this mount |
 | Detached root | `Root.Region s` | Create and consume sources and writers scoped to `s` |
 | Tracked computation | `Accessor a` or `Async a` | Read dependencies and derive a value |
@@ -111,10 +113,26 @@ profile = Component.component \props -> do
 - `createAsync` accepts `Accessor (Load a)`. Use `createAsyncFrom` for an `Async (Load a)` that depends on another pending result. Superseded work is cancelled. `Store.createProjectionAsync` accepts a loader that produces a store update.
 - `Store.createSelector` preserves readiness. An `Async a` produces predicates of type `a -> Async Boolean`. Memos preserve the same distinction.
 - Text, DOM attributes and ordinary control flow consume ready values. `Control.await` installs a fallback and supplies an `Accessor` to its view. `awaitStore` supplies a ready store. `awaitOn` shows the fallback again when its dependencies change. Supply `loadingValue` to `createAsyncWith` for an accessor available immediately, or use `resolve` in `Aff`.
-- `loadingOn` and `awaitOn` track the reads in their first argument. [Solid ignores the result](https://docs.solidjs.com/reference/solid-js/components-jsx/loading/). Use `({ page: _, filter: _ } <$> page <*> filter)` for multiple dependencies. Functions and nested accessors are rejected directly and through records, arrays, tuples, `Maybe`, `Either` and `Nullable`. For a custom sum, product or newtype, derive `Generic` so the compiler can check every field of every constructor. Opaque types fail the check. Project recursive data to a finite dependency such as an ID or revision.
+- `loadingOn` and `awaitOn` track the reads in their first argument. [Solid ignores the result](https://docs.solidjs.com/reference/solid-js/components-jsx/loading/). Use `({ page: _, filter: _ } <$> page <*> filter)` for multiple dependencies. Functions and nested accessors are rejected directly and through records, arrays, tuples, `Maybe`, `Either` and `Nullable`. For a custom sum, product or newtype, derive `Generic` so the compiler can check every field of every constructor. Opaque types fail the check. Project recursive data to a finite dependency such as an ID or the integer returned by `Revision.number`.
 - `refreshAff` returns the application value, decoding a `withCodec` result or taking a snapshot of a projected store. Failed decoding rejects the `Aff`. `refresh` and `affects` still operate on the underlying [Solid refresh target](https://docs.solidjs.com/reference/solid-js/lifecycle-actions/refresh/). A promise stored in a synchronous memo remains data.
 
-For a cached read, replace `runQuery` inside an asynchronous callback with `Query.createQuery query args` or `Query.createQueryWith options query args` in `Setup`. The arguments are an accessor. The query starts while the [router reader](https://docs.solidjs.com/reference/solid-router/data/) is active. `prefetch` remains available for route preloading.
+## Run router hooks inside a page
+
+Use `Router.page` for a leaf route. Here `Api.greet` is a `ServerQuery String String`. Mapping over `params` keeps the argument reactive when the URL changes.
+
+```purescript
+greeting :: Router.Page (name :: String)
+greeting = Router.page \params -> do
+  message <- useQuery Api.greet (_.name <$> params)
+  pure $ Control.await (H.p {} "Loading…") message.data (H.h1 {})
+
+hello :: Router.Route
+hello = Router.route @"/hello/:name" greeting
+```
+
+`useQuery` serializes the result for hydration. For a custom cache, call `Query.createQuery query args` or `Query.createQueryWith options query args` in `Router.RouteSetup` while the [router reader](https://docs.solidjs.com/reference/solid-router/data/) is active. `prefetch` remains available for route preloading.
+
+A plain `Component.component` cannot call these hooks, `useNavigate`, `useSearch` or router action hooks. Pass values or callbacks down as props. In a layout, accept `\{ params, children } -> do …` directly so the matched child is available. Use `Router.branch` for a keyed child that needs route hooks and `Setup.shared` for an ordinary `Setup` operation inside a page.
 
 ## Separate server reads and writes
 
@@ -122,40 +140,62 @@ Declare a `ServerQuery` with `serverQuery` or `serverQueryWithEvent`. Its `Read`
 
 Use `serverMutation` for a write that returns data. Use `serverReply` with `serverAction` for a redirect, reload or response with headers. Only a query can go through `load` or the query cache.
 
+### Edit the snapshot the user saw
+
+Return `Read.snapshot userId version profile` from a query. It validates a nonnegative version and binds it to the ID and value. Read them with `Revision.identityOf`, `Revision.revision` and `Revision.value`. Keep the original snapshot when the editor opens, even if a refresh arrives while the user types.
+
 ```purescript
--- Inside a route, props.id is reactive and draft is the edited name.
-user <- Query.useQuery Api.getUser props.id
-save <- Mutation.useMutation Api.rename
+rename
+  :: Snapshot UserEntity { name :: String, active :: Boolean }
+  -> String
+  -> Mutation.Change UserEntity { name :: String }
+rename original name = Mutation.edit original { name }
+```
+
+`Mutation.edit` checks the field names and types against the snapshot. It rejects changes to `id`, `revision` and `expectedRevision`. The entity type follows the edit to the endpoint, so a user edit cannot be submitted to an order endpoint.
+
+```purescript
+-- Server module
+saveName = Mutation.versioned Database.renameIfCurrent
+
+-- In component setup, with the original snapshot and a draft accessor
+save <- Mutation.useMutation Api.saveName
 pure $ H.section {}
-  [ Control.await (H.p {} "Loading…") user.data \current ->
-      H.h2 {} (_.name <$> current)
-  , H.button { disabled: save.pending, onClick: Event.handle draft save.run } "Save"
+  [ H.button
+      { disabled: save.pending
+      , onClick: Event.handle (rename original <$> draft) save.run
+      }
+      "Save"
+  , Mutation.view save
+      { idle: empty
+      , pending: H.p {} "Saving…"
+      , succeeded: case _ of
+          Left _ -> H.p {} "This profile changed. Reload before saving."
+          Right _ -> H.p {} "Saved"
+      , failed: \_ -> H.p {} "Could not save."
+      }
   ]
 ```
 
-`useQuery` needs the router context. It serializes the result for hydration. `save.submit name` runs in an event. `save.result` is an accessor of `Maybe (Either Error result)`. While a submission is in flight the same hook ignores additional submissions.
+In an event, `save.submit (rename original name)` submits the same edit. The database adapter receives the ID, expected `Revision UserEntity` and patch separately. Authorize the ID, compare the revision and write atomically. Return `Left { currentRevision }` for a conflict or `Right result` on success. Both reach `succeeded`. A failed request reaches `failed`. A valid wire format cannot prove who read a snapshot or whether it is current.
 
-For a revision-sensitive update, use `Mutation.versioned`. The database adapter receives the expected revision and the change. Compare the revision and commit the write atomically. Return `Left { currentRevision }` for a conflict or `Right result` on success.
+### Render every state and retry a failed attempt
 
-```purescript
-rename = Mutation.versioned Database.renameIfCurrent
-
--- In the event handler, use the revision the editor was opened with.
-save.submit { expectedRevision: original.revision, change: editedName }
-```
-
-For a retryable operation, supply an authentication action and a write that takes a request key. Only a `Retryable` endpoint provides `retry`. Retrying after failure reuses the original input and key even if the user has edited the form again.
+Replace the optional result accessor and standalone retry action with `Mutation.view`. Its record requires all four branches. A plain write supplies only an error to `failed`. For a retryable operation, define `issueTicket = Mutation.idempotent Auth.requirePrincipal Database.issueOnce` on the server, then pass the endpoint and a name accessor to this helper.
 
 ```purescript
-issueTicket = Mutation.idempotent Auth.requirePrincipal Database.issueOnce
-
--- In the component
-ticket <- Mutation.useMutation Api.issueTicket
-pure $ H.div {}
-  [ H.button { disabled: ticket.pending, onClick: Event.handle name ticket.run } "Issue ticket"
-  , H.button { disabled: ticket.pending, onClick: Event.handler \_ -> ticket.retry } "Try again"
-  ]
+ticketButton :: Mutation.Retryable String String -> Accessor String -> Setup JSX
+ticketButton issueTicket name = do
+  ticket <- Mutation.useMutation issueTicket
+  pure $ Mutation.view ticket
+    { idle: H.button { onClick: Event.handle name ticket.run } "Issue ticket"
+    , pending: H.button { disabled: true } "Issuing…"
+    , succeeded: H.p {}
+    , failed: \_ retry -> H.button { onClick: retry } "Try again"
+    }
 ```
+
+Only the current failed attempt supplies a live retry handler. It reuses the original input and key even if the form has changed. A new attempt or disposal invalidates retained handlers. The same hook ignores submissions while one is in flight.
 
 The server checks the principal on every attempt, coalesces concurrent requests and remembers successful results for five minutes per endpoint and process. It rejects a changed payload for a retained key and refuses new keys at 4,096 entries. To cover failures after commit, restarts and multiple workers, save the operation, authenticated principal, key, input and result in the write transaction. See the [Start example](../examples/src/StartMode/App.purs) and its [lost-response test](../test/start/run-start-mode.mjs).
 
@@ -245,14 +285,14 @@ pure $ H.ul {} $ Control.forEachRow users \user ->
     ]
 ```
 
-When the server owns the data, use a versioned collection. A change supplies the base revision and the complete next snapshot of checked rows.
+When the server owns the data, use a versioned collection. Decode revisions with `Codec.derived` as `Collection.CollectionRevision field k row` alongside the server data. The key field, key type and row type must match. A row revision or bare integer cannot stand in for a collection revision. Keep the base revision from the start of the request and supply the complete next snapshot of checked rows.
 
 ```purescript
-users <- Store.versionedCollection (Collection.snapshot 1 initial)
+users <- Store.versionedCollection (Collection.snapshot initialRevision initial)
 
 -- In an event
 outcome <- Store.applyChanges users
-  (Store.changes 1 (Collection.snapshot 2 nextRows))
+  (Store.changes baseRevision (Collection.snapshot nextRevision nextRows))
 ```
 
 `Applied` installs the snapshot. `Stale` means a newer revision already won. `Conflict` means the base is ahead, the revision did not advance, or a previously removed key was reused. Both failure cases keep the current rows. Retired IDs are retained for the collection lifetime. Only use this strategy for stable identities and complete snapshots. Filtering and pagination can make a live row look deleted.
@@ -278,24 +318,37 @@ pure $ H.div {}
 
 `JSX` is `View Universal`. `browserComponent` and `serverComponent` use `SetupFor Browser` and `SetupFor Server` respectively. Use `Setup.shared` to lift universal setup into either. Response headers and statuses require server setup. In universal components use `Setup.onServer (httpStatus 404)`, which skips that work in the browser and returns only `Unit`. Render those views through `Web.renderBrowser` and `SSR.renderServer` respectively. `Component.clientOnly` adapts a browser component to a universal one with a required fallback. Hydration requires a universal view.
 
-```purescript
-app = Application.application @"profile" @"v2" buildId userCodec profile
+### Declare the request inputs once
 
-profile = Component.component \props -> do
+Use `Application.component` when a view needs request data. The flag row describes the allowed Boolean fields. A typo in `Render.flag @"premium"`, a missing default or a read in ordinary `Setup` fails to compile. Use `{}` as the defaults when there are no flags.
+
+```purescript
+type Flags = (premium :: Boolean)
+type Profile = { name :: String }
+
+profile :: Application.Component Flags Profile
+profile = Application.component \props -> do
   locale <- Render.locale
-  showId <- Render.flag "show-id"
-  pure $ H.h1 {} (if showId then locale <> " " <> show props.id else locale)
+  premium <- Render.flag @"premium"
+  pure $ H.h1 { lang: locale }
+    (if premium then props.name <> " ★" else props.name)
+
+app :: Application.Application "profile" "v2" Flags Profile
+app = Application.application @"profile" @"v2" "build-42"
+  { premium: false }
+  Codec.derived
+  profile
 ```
+
+Use `child <- Application.element profile { name: "Ada" }` in another application component with the same flag schema. Lift ordinary setup with `Application.setup`. Pass the values needed by routes or plain components through props.
 
 Share this declaration across the two entry points. `Application.render app props` produces HTML and an encoded JSON value. Pass that value separately to `Application.hydrate app raw element`. Use the same nonempty build identifier on both sides. Hydration validates the app name, schema version, build, request inputs and props before claiming nodes. When embedding the payload in a script element of type `application/json`, use `Application.scriptData page.props`.
 
 `Application.render` captures the time, locale, time zone and random seed once. Set request-specific flags or locale with `renderWith`. Read these values under the application with `Render.inputs`, `Render.now`, `Render.locale`, `Render.timeZone`, `Render.seed` and `Render.flag`. They are sent to the browser, so keep secrets out of the snapshot. Runtime formatting differences and foreign code can still produce different markup.
 
 ```purescript
-defaults <- liftEffect Render.capture
-Application.renderWith
-  (defaults { locale = "ka-GE", flags = [ "show-id" ] })
-  app props
+inputs <- liftEffect (Render.capture { premium: true })
+Application.renderWith (inputs { locale = "ka-GE" }) app props
 ```
 
 `Browser.windowWidth` requires browser setup. For a universal component, start from shared data and subscribe after hydration with `Lifecycle.onSettled (Browser.onResize (set setWidth <<< _.width))`. In scoped components use `Owned.onSettled`.

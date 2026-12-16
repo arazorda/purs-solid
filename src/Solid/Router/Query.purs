@@ -53,7 +53,8 @@ query name load = do
 queryServer :: forall a b. Serializable a => Serializable b => ServerQuery a b -> Query a b
 queryServer fn = Query (queryServerImpl (checked fn)) wire.encode (Load <<< decodeAff)
 
--- | A serialized query with a stable server identity.
+-- | A serialized query with a stable server identity. Inside `Router.page`,
+-- | use `useQuery Api.getUser (_.id <$> params)` to track a route parameter.
 useQuery :: forall a b. Serializable a => Serializable b => ServerQuery a b -> Accessor a -> RouteSetup { data :: Async b, refresh :: Refresh b }
 useQuery fn args = do
   result /\ refresh <- createQueryWith { ssr: serialized } (queryServer fn) args

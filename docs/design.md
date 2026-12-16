@@ -27,9 +27,11 @@ In Vite builds (unless `compileViews: false`), `vite/compile.mjs` rewrites eleme
 7. **Typed DOM.** Validate the whole props row for conflicting bindings before checking individual fields against `dom-indexed`. Text, JSX and `html` are alternative child forms. Only `TrustedHtml` can fill the HTML form. URL fields require `SafeUrl`. Custom events use a codec for their detail payload.
 8. **Data crossing a boundary has a codec.** `Serializable` supplies validation for server functions, queries, mutations and serialized async data. Typed request registries decode every read.
 9. **Row identities survive edits.** `KeyedArray` tracks its identity field at the type level. Insertion checks uniqueness, and patches cannot change the key. `KeyedSetter` retains the field during reconciliation. A store cursor carries the readiness of its reader in a nominal parameter.
-10. **Reads and writes have different capabilities.** `Read` limits query implementations to read adapters. Only queries can enter the router cache. Retryable writes authenticate each attempt. The adapter owns durable deduplication and atomic revision checks.
-11. **Hydration uses a snapshot.** `Application` checks the name, schema version, build and request inputs. Both renders consume the same decoded JSON.
+10. **Reads and writes have different capabilities.** `Read` limits query implementations to read adapters. Only queries can enter the router cache. Pages and layouts supply `RouteSetup` for cached reads, navigation, search and router action hooks. Ordinary components receive data or callbacks through props.
+11. **Hydration uses a snapshot.** `Application` checks the name, schema version, build and request inputs. Both renders consume the same decoded JSON. `Application.component` and `Application.element` supply it directly through `AppSetup flags`. Only declared Boolean labels are valid in `Render.flag`.
 12. **Loading dependencies and ref writes must be inspectable.** The compiler checks primitives, containers, record fields and derived `Generic` representations recursively.
+13. **Edits keep their identity.** `Mutation.edit` derives the entity ID and expected revision from a `Snapshot`. The patch is a subset of the value fields. Whole collections carry a different revision type. The adapter must authorize the ID and compare the revision atomically with the write.
+14. **Retry belongs to a failed attempt.** `Mutation.view` requires idle, pending, success and failure branches. Only a retryable failure supplies a handler. Starting another attempt or disposing the owner revokes it. The server checks the principal on each attempt. Durable deduplication across workers requires persistent storage.
 
 ## FFI rules
 

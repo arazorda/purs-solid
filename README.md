@@ -4,7 +4,7 @@ PureScript bindings for [Solid 2.0](https://github.com/solidjs/solid): fine-grai
 
 The bindings use Solid's public APIs. Components use `Setup` for shared operations and `Component.scoped` for owner-bound state, tasks and subscriptions, and event handlers capture inputs before writing state in `Event`. The compiler checks props against each element and derives route parameter types from the path. See [design notes](docs/design.md).
 
-[Guide](https://purs-solid.vercel.app/docs/) · [API reference on Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid/0.2.0)
+[Guide](https://purs-solid.vercel.app/docs/) · [API reference](https://purs-solid.vercel.app/api/) · [Compiled examples](site/src/Site/Samples/Boundaries.purs)
 
 > The workspace includes breaking changes since 0.2.0. See the [migration guide](docs/type-safety.md) for the new APIs. Use the matching workspace version of the Vite wrapper for typed lazy imports.
 
@@ -47,19 +47,19 @@ main = mount (Component.element counter {})
   - `Solid.Async` for cancellable `Load` computations and `Solid.Control.await` for rendering an `Async` with a fallback.
   - `Solid.Codec`, `Solid.Boundary` and `Solid.Refined` for wire formats, storage and validated values.
   - `Solid.Action` (transactional mutations and optimistic values).
-- **Stores:** `Solid.Store` (typed paths, pure updates, projections, `createSelector`) and `Solid.Collection` for keyed edits and revision checks.
+- **Stores:** `Solid.Store` (typed paths, pure updates, projections, `createSelector`) and `Solid.Collection` for keyed edits and collection revisions. `Solid.Revision` ties an individual snapshot to its entity type.
 - **Views:**
   - `Solid.JSX`, `Solid.Component`;
   - `Solid.Component.JS` (use JavaScript Solid components);
   - `Solid.KeyedArray` for validated row identities.
   - `Solid.Control` (conditionals, `caseOn` for data types, lists, `loading`, `errored`, portals);
   - `Solid.DOM` (props records: `ref`, `class` toggles, `style`, `bindValue`, typed `aria-*` and `role`, `data-*`, `on:` events), `Solid.DOM.HTML`, `Solid.DOM.SVG`, `Solid.DOM.Aria`. The HTML and SVG modules are generated from `dom-indexed` by `npm run gen:dom`.
-- **Rendering:** `Solid.Application` for shared SSR and hydration props, `Solid.Render` for request inputs, `Solid.Browser` for browser-only work, `Solid.Web` (`mount`, render, hydrate), `Solid.Web.SSR` (string, async and streamed server rendering), `Solid.Errors` (client and server error hooks, safe errors).
+- **Rendering:** `Solid.Application` for shared SSR and hydration props, `Solid.Render` for request inputs and typed Boolean flags in `Application.component`, `Solid.Browser` for browser-only work, `Solid.Web` (`mount`, render, hydrate), `Solid.Web.SSR` (string, async and streamed server rendering), `Solid.Errors` (client and server error hooks, safe errors).
 - **Routing and head tags:**
   - `Solid.Router` (`route @"/users/:id"` gives the component `params :: Accessor { id :: String }`, and `:id<int>` makes `id` an `Int`);
   - `Solid.Router.Path` (`href`);
   - `Solid.Router.Search` (query params typed by a schema row);
-  - `Solid.Router.Query` (cached route data);
+  - `Solid.Router.Query` (cached data inside `Router.RouteSetup`);
   - `Solid.Router.Action` (mutations the router tracks: forms, submissions, revalidation);
   - `Solid.Meta`.
 - **Testing:** `Solid.Testing` (mount into a DOM, settle, query, click, type, collect Solid's diagnostics).
@@ -67,11 +67,17 @@ main = mount (Component.element counter {})
 
 ## Installing
 
+For the APIs shown here, replace `YOUR_COMMIT` in both snippets with the same Git commit. The [website guide](https://purs-solid.vercel.app/docs/) includes the exact revision it was built from. Add this entry under `workspace.extraPackages` in `spago.yaml`.
+
+```yaml
+purs-solid:
+  git: https://github.com/arazorda/purs-solid.git
+  ref: "YOUR_COMMIT"
+```
+
 ```bash
 spago install purs-solid
 ```
-
-For a package set that predates the release, add `purs-solid: 0.2.0` under `workspace.extraPackages` in `spago.yaml`, then run the same command.
 
 Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer, 2.0.5 or later.
 
@@ -90,7 +96,7 @@ npm install @solidjs/router@2 @solidjs/meta@2
 For compiled views or start mode, install Vite, Solid's Vite plugin and the Git-hosted `purs-solid/vite` wrapper.
 
 ```bash
-npm install --save-dev @solidjs/vite-plugin@3 vite@8 "git+https://github.com/arazorda/purs-solid.git#v0.2.0"
+npm install --save-dev @solidjs/vite-plugin@3 vite@8 "git+https://github.com/arazorda/purs-solid.git#YOUR_COMMIT"
 ```
 
 Commit `package-lock.json` and use `npm ci` for repeatable installs. Bundle development builds with the `development` export condition to get Solid's diagnostics.
@@ -119,16 +125,33 @@ greet :: ServerQuery String String
 greet = serverQuery \name -> pure ("Hello, " <> name)
 ```
 
-Inside a route, `useQuery` caches a read and shares its result with hydration. `useMutation` keeps pending state and the outcome of a write. Here `name` is an `Accessor String` and `saveName` accepts a `String`.
+`Router.page` gives `useQuery` the router context it needs. A change to the route parameter updates the query. Hydration shares the server result.
 
 ```purescript
-greeting <- useQuery Api.greet name
-save <- useMutation Api.saveName
-pure $ H.section {}
-  [ Control.await (H.p {} "Loading…") greeting.data (H.p {})
-  , H.button { disabled: save.pending, onClick: Event.handle name save.run } "Save"
-  ]
+greeting :: Router.Page (name :: String)
+greeting = Router.page \params -> do
+  message <- useQuery Api.greet (_.name <$> params)
+  pure $ Control.await (H.p {} "Loading…") message.data (H.h1 {})
+
+hello :: Router.Route
+hello = Router.route @"/hello/:name" greeting
 ```
+
+For writes, `Mutation.view` requires all four states. Only a failed retryable write provides a retry handler. It keeps the original input and key.
+
+```purescript
+ticketButton :: Mutation.Retryable String String -> Accessor String -> Setup JSX
+ticketButton issueTicket name = do
+  ticket <- Mutation.useMutation issueTicket
+  pure $ Mutation.view ticket
+    { idle: H.button { onClick: Event.handle name ticket.run } "Issue ticket"
+    , pending: H.button { disabled: true } "Issuing…"
+    , succeeded: H.p {}
+    , failed: \_ retry -> H.button { onClick: retry } "Try again"
+    }
+```
+
+For a versioned write, `save.submit (Mutation.edit original { name })` keeps the ID and revision from the original snapshot. The database adapter must authorize the user and compare the revision atomically with the write.
 
 Use `load` for an uncached read. Use `serverReply` with `serverAction` for redirects and response headers. The [migration guide](docs/type-safety.md) covers retryable writes, revision conflicts and the strict dependency checker.
 
