@@ -6,14 +6,13 @@ import Prelude
 
 import DOM.HTML.Indexed.ButtonType (ButtonType(..))
 import Data.Either (either)
-import Data.Maybe (maybe)
 import Data.Tuple.Nested ((/\))
 import Effect.Exception (message)
 import Examples.StartMode.Api as Api
 import Examples.StartMode.Footer as Footer
 import Solid.Router as Router
 import Solid.Router.Query (useQuery)
-import Solid.Start.Mutation (useMutation)
+import Solid.Start.Mutation as Mutation
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
@@ -30,7 +29,7 @@ app = Component.component \_ -> do
 home :: Router.RouteSetup JSX
 home = do
   greeting <- useQuery Api.greet (pure "page")
-  ticket <- useMutation Api.issueTicket
+  ticket <- Mutation.useMutation Api.issueTicket
   ask <- Event.latest
   reply /\ setReply <- createSignal "not asked"
   pure $ H.main {}
@@ -44,8 +43,15 @@ home = do
         "ask the server"
     , H.p { id: "reply" } reply
     , H.button { id: "ticket", disabled: ticket.pending, onClick: Event.handle (pure "Ada") ticket.run } "Issue ticket"
-    , H.button { id: "retry", disabled: ticket.pending, onClick: Event.handler \_ -> ticket.retry } "Try again"
-    , H.p { id: "status" } (maybe "" (either (const "failed") identity) <$> ticket.result)
+    , Mutation.view ticket
+        { idle: empty
+        , pending: H.p { id: "status" } "Issuing…"
+        , succeeded: H.p { id: "status" }
+        , failed: \_ retry -> H.div {}
+            [ H.p { id: "status" } "failed"
+            , H.button { id: "retry", onClick: retry } "Try again"
+            ]
+        }
     , Component.element footer { fallback: empty }
     ]
 

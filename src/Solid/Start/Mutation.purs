@@ -1,12 +1,11 @@
 -- | One in-flight submission per hook. Retries reuse the original input and key.
-module Solid.Start.Mutation (class Mutation, useMutation, idempotent, module Edits, Conflict, versioned, module Exports, Controls) where
+module Solid.Start.Mutation (class Mutation, useMutation, idempotent, module Edits, Conflict, versioned, module Exports, Controls, Status, Retry, view) where
 
 import Prelude
 
 import Control.Promise (Promise, fromAff)
 import Data.Argonaut.Core (Json)
 import Data.Either (Either(..))
-import Data.Maybe (Maybe(..))
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
 import Effect.Aff (Aff)
@@ -16,12 +15,15 @@ import Solid.Event as Event
 import Solid.Internal.Id (Id)
 import Solid.Internal.Revision (Change(..), Revision)
 import Solid.Internal.Revision (Change, edit) as Edits
-import Solid.Internal.Scope (Event, EventFor(..), Load(..))
+import Solid.Internal.Scope (Cleanup(..), Event, EventFor(..), Load(..))
 import Solid.Internal.Serializable (class Serializable, decodeAff, wire)
 import Solid.Internal.ServerFunction (Attempt(..), Endpoint, Retryable, RetryMode, WriteMode)
 import Solid.Internal.ServerFunction (Retryable) as Exports
 import Solid.Internal.Setup (Setup, SetupFor(..))
+import Solid.JSX (JSX, reactive)
+import Solid.Lifecycle (onCleanup)
 import Solid.Setup (shared)
+import Web.UIEvent.MouseEvent (MouseEvent)
 import Solid.Signal (Accessor, createSignal, set)
 import Solid.Start.ServerFunction (ServerMutation, call, serverMutation)
 
@@ -50,60 +52,86 @@ foreign import deduplicate
    . (Json -> Effect (Promise { scope :: String, key :: String, input :: Json, execute :: Effect (Promise Json) }))
   -> Retryable a b
 
-type Controls a b e more =
+-- | Bind directly to onClick. Only the current failed attempt can be retried.
+type Retry = MouseEvent -> Event.Dispatch
+
+data Status b failure
+  = Idle
+  | Pending
+  | Succeeded b
+  | Failed (failure -> JSX)
+
+type Controls a b e failure =
   { pending :: Accessor Boolean
-  , result :: Accessor (Maybe (Either Error b))
+  , status :: Accessor (Status b failure)
   , run :: a -> e -> Event Unit
   , submit :: a -> Event Unit
-  | more
   }
 
-class Mutation mode input a (more :: Row Type) | mode input -> a more where
-  useMutation :: forall e b env. Serializable a => Serializable b => Endpoint mode input b -> SetupFor env (Controls a b e more)
+-- | A plain write supplies only an Error. A retryable write also supplies
+-- | the handler for that exact request, including its original key and input.
+view
+  :: forall a b e failure
+   . Controls a b e failure
+  -> { idle :: JSX, pending :: JSX, succeeded :: b -> JSX, failed :: failure }
+  -> JSX
+view controls cases = reactive $ controls.status <#> case _ of
+  Idle -> cases.idle
+  Pending -> cases.pending
+  Succeeded value -> cases.succeeded value
+  Failed render -> render cases.failed
 
-instance Mutation WriteMode a a () where
-  useMutation endpoint = shared do
-    { pending, result, submit } <- install pure (call endpoint)
-    pure { pending, result, submit, run: \input _ -> submit input }
+class Mutation mode input a failure | mode input -> a failure where
+  useMutation :: forall e b env. Serializable a => Serializable b => Endpoint mode input b -> SetupFor env (Controls a b e failure)
 
-instance Mutation RetryMode (Attempt a) a (retry :: Event Unit) where
-  useMutation endpoint = shared do
-    { pending, result, submit, retry } <- install prepare (call endpoint)
-    pure { pending, result, submit, retry, run: \input _ -> submit input }
+instance Mutation WriteMode a a (Error -> JSX) where
+  useMutation endpoint = shared $ install pure (call endpoint) \err _ render -> render err
+
+instance Mutation RetryMode (Attempt a) a (Error -> Retry -> JSX) where
+  useMutation endpoint = shared $ install prepare (call endpoint) \err retry render -> render err retry
     where
     prepare input = freshKey <#> \key -> Attempt { key, input }
 
 foreign import freshKey :: Effect String
 
 install
-  :: forall a b request
+  :: forall a b e failure request
    . (a -> Effect request)
   -> (request -> Aff b)
-  -> Setup
-       { pending :: Accessor Boolean, result :: Accessor (Maybe (Either Error b)), submit :: a -> Event Unit, retry :: Event Unit }
-install prepare execute = do
+  -> (Error -> Retry -> failure -> JSX)
+  -> Setup (Controls a b e failure)
+install prepare execute failure = do
   task <- Event.createTask Event.Latest
-  pending /\ setPending <- createSignal false
-  result /\ setResult <- createSignal Nothing
+  status /\ publish <- createSignal Idle
+  -- Solid batches signal updates. Invalidate a retained handler synchronously
+  -- even when two clicks arrive before the next reactive flush.
   busy <- Setup (Ref.new false)
-  failed <- Setup (Ref.new Nothing)
+  revoke <- Setup (Ref.new (pure unit :: Effect Unit))
   let
+    invalidate = do
+      join (Ref.read revoke)
+      Ref.write (pure unit) revoke
     start request = do
+      Event invalidate
       Event (Ref.write true busy)
-      Event (Ref.write Nothing failed)
-      set setPending true
-      set setResult Nothing
+      set publish Pending
       Event.send task (Load (execute request)) \outcome -> do
-        case outcome of
-          Left _ -> Event (Ref.write (Just request) failed)
-          Right _ -> pure unit
         Event (Ref.write false busy)
-        set setResult (Just outcome)
-        set setPending false
+        case outcome of
+          Right value -> set publish (Succeeded value)
+          Left err -> do
+            live <- Event (Ref.new true)
+            Event (Ref.write (Ref.write false live) revoke)
+            let
+              retry = Event.handler \_ -> do
+                current <- Event (Ref.read live)
+                when current (start request)
+            set publish (Failed (failure err retry))
     submit input = do
       active <- Event (Ref.read busy)
       unless active (Event (prepare input) >>= start)
-    retry = Event (Ref.read failed) >>= case _ of
-      Nothing -> pure unit
-      Just request -> start request
-  pure { pending, result, submit, retry }
+    pending = status <#> case _ of
+      Pending -> true
+      _ -> false
+  onCleanup (Cleanup (Ref.write true busy *> invalidate))
+  pure { pending, status, submit, run: \input _ -> submit input }
