@@ -11,7 +11,7 @@ import { DOMWithState, SVGElements, VoidElements } from "@solidjs/web";
 
 const generate = generateModule.default;
 
-const helpers = ["childValue", "readValue", "fieldValue", "fieldProps", "fieldPart", "listen"];
+const helpers = ["childValue", "childValues", "readValue", "fieldValue", "fieldProps", "fieldPart", "listen"];
 const helper = (name) => t.identifier(`$$${name}`);
 
 // Module names, with purs (`_`) and purs-backend-es (`$d`) escapes undone.
@@ -412,7 +412,8 @@ export const compileViews = ({ attributeName, eventName }) => {
       const content = [];
       if (info.kind === "array") {
         if (!t.isArrayExpression(children)) return undefined;
-        for (const item of children.elements) content.push(childOf(item));
+        // A spread inserts every child of its array (purs-backend-es writes `a <> b` as `[...a, ...b]`).
+        for (const item of children.elements) content.push(t.isSpreadElement(item) ? container(call("childValues", item.argument)) : childOf(item));
       } else if (info.kind === "text") content.push(text(children));
       else if (info.kind === "jsx") content.push(childOf(children));
       const name = t.jsxIdentifier(info.tag);

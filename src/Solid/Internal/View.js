@@ -93,6 +93,9 @@ const realizeChildren = (children) => {
 // several (`bindValue`'s `value` and `onInput`).
 export const childValue = (jsx) => untrack(() => realizeChild(jsx));
 
+// Every child of a spread array (purs-backend-es writes `a <> b` as `[...a, ...b]`).
+export const childValues = (children) => untrack(() => realizeChildren(children));
+
 export const readValue = (value) => (typeof value === "function" ? value() : value);
 
 export const fieldValue = (value, convert) => convert(typeof value === "function" ? value() : value);
