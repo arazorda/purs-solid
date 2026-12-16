@@ -148,19 +148,19 @@ foreign import setLocalImpl :: forall a. EffectFn3 RequestEvent (LocalKey a) a U
 -- | A static schema shared by middleware and server functions, even when
 -- | compiled in separate bundles. Each namespace belongs to one application.
 -- | For handles that cannot be encoded, allocate a LocalKey in Effect.
-data Registry (schema :: Row Type) = Registry String (Record schema)
+data Registry (namespace :: Symbol) (schema :: Row Type) = Registry String (Record schema)
 
-type role Registry nominal
+type role Registry nominal nominal
 
-registry :: forall schema list row. RL.RowToList schema list => Fields list schema row => String -> Record schema -> Registry schema
-registry = Registry
+registry :: forall @namespace schema list row. IsSymbol namespace => RL.RowToList schema list => Fields list schema row => Record schema -> Registry namespace schema
+registry = Registry (reflectSymbol (Proxy :: Proxy namespace))
 
 readLocal
-  :: forall @name schema rest a
+  :: forall @name namespace schema rest a
    . IsSymbol name
   => Row.Cons name (Codec a) rest schema
   => Row.Lacks name rest
-  => Registry schema
+  => Registry namespace schema
   -> RequestEvent
   -> Effect (Maybe a)
 readLocal (Registry namespace schema) event = do
@@ -174,11 +174,11 @@ readLocal (Registry namespace schema) event = do
       (decode (Record.get label schema) entry.value)
 
 writeLocal
-  :: forall @name schema rest a
+  :: forall @name namespace schema rest a
    . IsSymbol name
   => Row.Cons name (Codec a) rest schema
   => Row.Lacks name rest
-  => Registry schema
+  => Registry namespace schema
   -> a
   -> RequestEvent
   -> Effect Unit

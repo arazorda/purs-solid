@@ -11,8 +11,8 @@ import Solid.Start.Middleware (MiddlewareFn)
 import Solid.Start.Middleware as Middleware
 import Solid.Start.RequestEvent (Registry, registry, writeLocal, setResponseHeader)
 
-locals :: Registry (greeter :: Codec.Codec String)
-locals = registry "start-mode" { greeter: Codec.string }
+locals :: Registry "start-mode" (greeter :: Codec.Codec String)
+locals = registry @"start-mode" { greeter: Codec.string }
 
 middleware :: MiddlewareFn
 middleware = Middleware.middleware \event request next -> do

@@ -1,10 +1,12 @@
 // Public API examples the type checker must accept or reject. Each rejected case is
 // its own module, compiled in one `purs` run against the built library.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checks, rootDir } from "../support.mjs";
+
+import { checkApplications, readCore, workspaceGraph } from "../../scripts/check-safe.mjs";
 
 const { expect, report } = checks("types");
 
@@ -75,7 +77,7 @@ const accepted = [
   ["Accessor (KeyedArray \"id\" RowId { id :: RowId }) -> JSX", "\\xs -> Control.forEachBy xs (\\_ -> pure empty)"],
   ["Accessor Filter -> JSX", "\\key -> Control.loadingOn key empty empty"],
   ["Codec.Codec { ids :: Array RowId }", "Codec.record { ids: Codec.array (Codec.wrapped Codec.int) }"],
-  ["Request.RequestEvent -> Effect (Maybe Int)", "Request.readLocal @\"count\" (Request.registry \"test\" { count: Codec.int })"],
+  ["Request.RequestEvent -> Effect (Maybe Int)", "Request.readLocal @\"count\" (Request.registry @\"test\" { count: Codec.int })"],
   ["Async String -> JSX", "\\source -> Control.await empty source text"],
   ["TrustedHtml -> JSX", "\\safe -> H.section {} (DOM.html safe)"],
   ["Signal Int -> Action Unit", "\\(_ /\\ s) -> set s 3"],
@@ -117,9 +119,11 @@ const rejected = [
   ["an accessor in an alternate constructor", "Accessor Hidden -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Accessor"],
   ["an async inside a newtype", "Accessor Suspended -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Async"],
   ["uninspectable dependency", "Accessor Opaque -> JSX", "\\key -> Control.loadingOn key empty empty", "Generic"],
-  ["missing request label", "Request.RequestEvent -> Effect (Maybe String)", "Request.readLocal @\"other\" (Request.registry \"test\" { user: Codec.string })", "other"],
-  ["wrong request value", "Request.RequestEvent -> Effect Unit", "Request.writeLocal @\"user\" (Request.registry \"test\" { user: Codec.string }) 1", "String"],
-  ["registry coercion", "Request.Registry (user :: Codec.Codec Int) -> Request.Registry (user :: Codec.Codec RowId)", "coerce", "Coercible"],
+  ["missing request label", "Request.RequestEvent -> Effect (Maybe String)", "Request.readLocal @\"other\" (Request.registry @\"test\" { user: Codec.string })", "other"],
+  ["wrong request value", "Request.RequestEvent -> Effect Unit", "Request.writeLocal @\"user\" (Request.registry @\"test\" { user: Codec.string }) 1", "String"],
+  ["namespace substitution", "Request.Registry \"a\" () -> Request.Registry \"b\" ()", "coerce", "Coercible"],
+  ["self migration", "Codec.Codec Int", "Codec.migrate @\"v1\" @\"v1\" Codec.int pure Codec.int", "distinct versions"],
+  ["registry coercion", "Request.Registry \"app\" (user :: Codec.Codec Int) -> Request.Registry \"app\" (user :: Codec.Codec RowId)", "coerce", "Coercible"],
   ["forged codec", "Codec.Codec String", "Codec.Codec { encode: identity, decode: identity }", "Unknown data constructor"],
   ["SSR codec coercion", "Async.AsyncSsr Int -> Async.AsyncSsr RowId", "coerce", "Coercible"],
   ["codec coercion", "Codec.Codec Int -> Codec.Codec RowId", "coerce", "Coercible"],
@@ -184,21 +188,16 @@ const moduleSource = (name, cases) =>
   `module ${name} where\n\n${imports}\n${cases.map(([type, expression], i) => `x${i} :: ${type}\nx${i} = ${expression}\n`).join("\n")}`;
 
 const bin = (name) => join(rootDir, "node_modules", ".bin", name);
-// Check source imports with the compiler. CoreFn also lists implementation
-// modules pulled in by type class dictionaries, which are safe to consume.
-const workspace = JSON.parse(execFileSync(bin("spago"), ["sources", "--json"], { cwd: rootDir, stdio: ["ignore", "pipe", "ignore"] }));
-const graph = JSON.parse(execFileSync(bin("purs"), ["graph", ...workspace], { cwd: rootDir, maxBuffer: 4_000_000 }));
-const escapes = [];
-for (const [name, { path, depends }] of Object.entries(graph)) {
-  if (!/^(examples|site)\/src\//.test(path)) continue;
-  for (const dep of depends) {
-    if (/^Solid\.Internal(?:\.|$)|(?:^|\.)Unsafe(?:\.|$)/.test(dep)) escapes.push(name + " -> " + dep);
-  }
-  if (existsSync(join(rootDir, path.replace(/\.purs$/, ".js")))) escapes.push(name + " -> FFI");
-}
-expect("the application import check covers the site and examples",
-  ["site", "examples"].every((dir) => Object.values(graph).some(({ path }) => path.startsWith(dir + "/src/"))), true);
-expect("applications have no unsafe imports or FFI", escapes.sort(), []);
+const graph = workspaceGraph();
+const apps = ["examples/src", "site/src"];
+expect("applications have no unsafe imports, FFI or duplicate registries", checkApplications(graph, apps, readCore), []);
+const fixture = graph["Examples.StartMode.Middleware"];
+expect("a second declaration of the same namespace fails even through an import alias",
+  checkApplications({ A: fixture, B: fixture }, ["examples/src"], () => readCore("Examples.StartMode.Middleware")),
+  ["B duplicates registry start-mode in A"]);
+expect("unsafe imports and FFI are rejected in consumer projects",
+  checkApplications({ Bad: { path: "app/Bad.purs", depends: ["Solid.Internal.Scope", "Solid.Unsafe"] } }, ["app"], readCore, () => true),
+  ["Bad -> FFI", "Bad -> Solid.Internal.Scope", "Bad -> Solid.Unsafe"]);
 expect("core does not depend on the optional unsafe package",
   Object.entries(graph).filter(([, mod]) => mod.path.startsWith("src/") && mod.depends.includes("Solid.Unsafe")).map(([name]) => name), []);
 

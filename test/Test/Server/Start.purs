@@ -173,10 +173,10 @@ spec = describe "Solid.Start" do
     request <- liftEffect (newRequest "https://app.test/" "")
     let
       schema = { name: Codec.string, visits: Codec.int }
-      locals = Request.registry "app" schema
-      peer = Request.registry "app" schema
-      other = Request.registry "other" schema
-      incompatible = Request.registry "app" { name: Codec.int }
+      locals = Request.registry @"app" schema
+      peer = Request.registry @"app" schema
+      other = Request.registry @"other" schema
+      incompatible = Request.registry @"app" { name: Codec.int }
       current = Request.getRequestEvent >>= maybe' (throw "no request event")
     first <- liftEffect $ withRequestEventImpl request do
       event <- current
