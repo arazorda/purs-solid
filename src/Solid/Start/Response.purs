@@ -24,22 +24,24 @@ import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, runEffectFn1, runEffec
 import Prim.Row as Row
 import Solid.Internal.Reply (Reply)
 import Solid.Internal.Reply (Reply) as Exports
-import Solid.Internal.Setup (SetupFor(..))
-import Solid.Internal.View (Server)
+import Solid.Internal.Setup (class ServerResponse, serverDecl)
+import Solid.Internal.Setup (ServerDecl, class ServerResponse) as Exports
+import Solid.Refined (SafeUrl)
+import Solid.Refined as Refined
 import Solid.Router.Query (QueryKey)
 import Unsafe.Coerce (unsafeCoerce)
 
-httpStatus :: Int -> SetupFor Server Unit
-httpStatus code = Setup (runEffectFn1 httpStatusImpl code)
+httpStatus :: forall m. ServerResponse m => Int -> m Unit
+httpStatus code = serverDecl (runEffectFn1 httpStatusImpl code)
 
-httpStatusText :: Int -> String -> SetupFor Server Unit
-httpStatusText code text = Setup (runEffectFn2 httpStatusTextImpl code text)
+httpStatusText :: forall m. ServerResponse m => Int -> String -> m Unit
+httpStatusText code text = serverDecl (runEffectFn2 httpStatusTextImpl code text)
 
-httpHeader :: String -> String -> SetupFor Server Unit
-httpHeader name value = Setup (runEffectFn3 httpHeaderImpl name value false)
+httpHeader :: forall m. ServerResponse m => String -> String -> m Unit
+httpHeader name value = serverDecl (runEffectFn3 httpHeaderImpl name value false)
 
-appendHttpHeader :: String -> String -> SetupFor Server Unit
-appendHttpHeader name value = Setup (runEffectFn3 httpHeaderImpl name value true)
+appendHttpHeader :: forall m. ServerResponse m => String -> String -> m Unit
+appendHttpHeader name value = serverDecl (runEffectFn3 httpHeaderImpl name value true)
 
 foreign import httpStatusImpl :: EffectFn1 Int Unit
 
@@ -59,12 +61,12 @@ type ReplyOptions =
 reply :: forall b. b -> Reply b
 reply = unsafeCoerce
 
-redirect :: forall b. String -> Reply b
+redirect :: forall b. SafeUrl -> Reply b
 redirect = redirectWith {}
 
 -- | Takes any subset of `ReplyOptions`.
-redirectWith :: forall b given missing. Row.Union given missing ReplyOptions => { | given } -> String -> Reply b
-redirectWith options url = redirectImpl url options
+redirectWith :: forall b given missing. Row.Union given missing ReplyOptions => { | given } -> SafeUrl -> Reply b
+redirectWith options url = redirectImpl (Refined.href url) options
 
 -- | Revalidates the page's data without a value.
 reload :: forall b. Reply b

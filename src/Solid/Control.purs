@@ -68,7 +68,6 @@ import Data.Generic.Rep (class Generic, Constructor, Sum(..), from)
 import Data.Maybe (Maybe(..), maybe)
 import Data.Nullable (Nullable, notNull, null, toNullable)
 import Data.Symbol (class IsSymbol, reflectSymbol)
-import Effect (Effect)
 import Effect.Exception (Error)
 import Prim.Row as Row
 import Solid.Component (Component)
@@ -76,6 +75,7 @@ import Solid.Component as Component
 import Solid.Internal.Equality (eqEquality)
 import Solid.Internal.Identity (class StableIdentity, KeyedArray, Reference(..), entries)
 import Solid.Internal.Identity (class StableIdentity) as Exports
+import Solid.Internal.Scope (class CanWrite, write)
 import Solid.Internal.Store (Store, AsyncStore)
 import Solid.Internal.Tracked (Accessor, Async, Memo(..), toAccessor)
 import Solid.Internal.View (JSX, WhenValue, empty, erroredImpl, forImpl, forWithIndexImpl, hydrationImpl, keyedBy, keyedByIdentity, keyedByPosition, loadingImpl, matchImpl, matchMaybeImpl, noHydrationImpl, portalImpl, repeatImpl, revealImpl, showImpl, showMaybeImpl, switchImpl, whenValue)
@@ -245,14 +245,15 @@ readyView :: forall a. Async a -> (Accessor a -> JSX) -> JSX
 readyView source render = showMaybe (Just <$> toAccessor source) (pure <<< render)
 
 -- | Store cursors use the same representation before and after loading.
+-- | Uses a shallow readiness probe instead of walking the whole store tree.
 awaitStore :: forall s. JSX -> AsyncStore s -> (Store s -> JSX) -> JSX
-awaitStore fallback source render = loading fallback (readyView (Store.value source) (const (render (unsafeCoerce source))))
+awaitStore fallback source render = loading fallback (readyView (Store.ready source) (const (render (unsafeCoerce source))))
 
--- | The fallback receives the error and a `reset` effect (call it from an
--- | event handler) that retries.
-errored :: (Accessor Error -> Effect Unit -> Setup JSX) -> JSX -> JSX
+-- | The fallback receives the error and a `reset` action (callable from an
+-- | event handler or Effect) that retries.
+errored :: (Accessor Error -> (forall m. CanWrite m => m Unit) -> Setup JSX) -> JSX -> JSX
 errored renderFallback content =
-  runFn2 erroredImpl (\error reset -> runSetup (renderFallback error reset)) content
+  runFn2 erroredImpl (\error reset -> runSetup (renderFallback error (write reset))) content
 
 newtype RevealOrder = RevealOrder String
 

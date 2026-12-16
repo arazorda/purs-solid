@@ -20,7 +20,8 @@ export const guardSignalImpl = (get, set) => {
 // Box them so Solid never assimilates the result. Compare original values.
 const boxedOptions = ({ equals, ...options }) => ({
   ...options,
-  equals: equals === false ? false : (a, b) => equals === undefined ? a.value === b.value : equals(a.value, b.value),
+  equals: equals === false ? false : (a, b) =>
+    a === b ? true : a == null || b == null ? false : equals === undefined ? a.value === b.value : equals(a.value, b.value),
 });
 
 export const createMemoImpl = (options, compute) => {
@@ -32,9 +33,19 @@ export const createMemoImpl = (options, compute) => {
 export const createWritableMemoImpl = (options, compute) => {
   const check = guard();
   const [getBox, setBox] = solidCreateSignal(() => ({ value: compute() }), boxedOptions(options));
+  let initialized = !options.lazy;
+  const set = (update) => {
+    check();
+    if (!initialized) {
+      getBox();
+      initialized = true;
+    }
+    setBox((box) => ({ value: update.length === 0 ? update() : update(box.value) }));
+  };
+  set._boxed = true;
 
   return {
-    get: () => { check(); return getBox().value; },
-    set: (update) => { check(); setBox((box) => ({ value: update(box.value) })); },
+    get: () => { check(); initialized = true; return getBox().value; },
+    set,
   };
 };

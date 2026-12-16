@@ -2,7 +2,6 @@ import {
   browserHistory as solidBrowserHistory,
   createRouter as solidCreateRouter,
   hashHistory as solidHashHistory,
-  int,
   memoryHistory as solidMemoryHistory,
   useBeforeLeave,
   useIsRouting as solidUseIsRouting,
@@ -13,9 +12,15 @@ import {
   usePreloadRoute,
   useResolvedPath,
 } from "@solidjs/router";
-import { createComponent } from "solid-js";
+import { createComponent, createMemo } from "solid-js";
 
-const filters = { int };
+const int32 = (value) => {
+  if (!/^-?\d+$/.test(value)) return false;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && (n | 0) === n;
+};
+
+const filters = { int: int32 };
 
 const readParams = (pattern, just, nothing) => (params) => {
   const record = {};
@@ -39,13 +44,15 @@ export const routeImpl = (spec) => {
 
   const definition = {
     path: pattern.path,
-    component: (props) =>
-      spec.realize(
+    component: (props) => {
+      const params = createMemo(() => toParams(props.params));
+      return spec.realize(
         spec.render({
-          params: () => toParams(props.params),
+          params,
           children: () => props.children,
         })()
-      ),
+      );
+    },
   };
 
   const matchFilters = matchFiltersOf(pattern);
@@ -94,10 +101,10 @@ export const useIsRoutingImpl = () => solidUseIsRouting();
 export const useMatchImpl = ({ pattern, just, nothing }) => {
   const toParams = readParams(pattern, just, nothing);
   const match = solidUseMatch(() => pattern.path, matchFiltersOf(pattern));
-  return () => {
+  return createMemo(() => {
     const found = match();
     return found === undefined ? nothing : just(toParams(found.params));
-  };
+  });
 };
 
 export const useLinkStateImpl = (to) => useLinkState(to);

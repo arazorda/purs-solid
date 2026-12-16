@@ -7,6 +7,7 @@ module Solid.Reactivity
   , setMemo
   , deriveMemo
   , observeMemo
+  , liftTracked
   , createMemo
   , createMemoWith
   , createWritableMemo
@@ -39,8 +40,9 @@ import Solid.Internal.Tracked (Memo) as Exports
 import Solid.Internal.Scope (EventFor, runManaged, Sink(..), Cleanup)
 import Solid.Internal.Setup (Owned(..), Setup, SetupFor(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, Memo(..), toAccessor)
-import Solid.Scope (Managed, perform)
+import Solid.Scope (Managed)
 import Solid.Signal (Setter, set)
+import Unsafe.Coerce (unsafeCoerce)
 
 -- | Memos stay in the component's rank-2 region, including after mapping.
 createMemo :: forall s f a. Tracked f => f a -> Owned s (Memo s f a)
@@ -61,6 +63,10 @@ deriveMemo (Memo input) = createMemo input
 
 observeMemo :: forall s f a. Tracked f => Memo s f a -> (a -> Managed Unit) -> Owned s Unit
 observeMemo (Memo input) = Owned <<< createEffect input
+
+-- | Lift an outer tracked value into a component region to combine with memos.
+liftTracked :: forall s f a. Tracked f => f a -> Memo s f a
+liftTracked = Memo
 
 newtype MemoWriter (s :: Type) a = MemoWriter (Setter a)
 
@@ -99,7 +105,9 @@ createEffect :: forall f a. Tracked f => f a -> (a -> Managed Unit) -> Setup Uni
 createEffect = createEffectWith {}
 
 createEffect_ :: forall f a. Tracked f => f a -> (a -> Sink Unit) -> Setup Unit
-createEffect_ compute apply = createEffect compute \value -> perform (apply value)
+createEffect_ compute apply = Setup do
+  observed <- monitor {} "createEffect" (toAccessor compute) (mkEffectFn1 \value -> case apply value of Sink run -> unsafeCoerce run)
+  runEffectFn3 createEffectImpl {} observed.compute observed.apply
 
 -- | Takes any subset of `EffectOptions`.
 createEffectWith
@@ -126,7 +134,9 @@ createRenderEffect compute apply = Setup do
   runEffectFn2 createRenderEffectImpl observed.compute observed.apply
 
 createRenderEffect_ :: forall f a. Tracked f => f a -> (a -> Sink Unit) -> Setup Unit
-createRenderEffect_ compute apply = createRenderEffect compute \value -> perform (apply value)
+createRenderEffect_ compute apply = Setup do
+  observed <- monitor {} "createRenderEffect" (toAccessor compute) (mkEffectFn1 \value -> case apply value of Sink run -> unsafeCoerce run)
+  runEffectFn2 createRenderEffectImpl observed.compute observed.apply
 
 foreign import createRenderEffectImpl
   :: forall a

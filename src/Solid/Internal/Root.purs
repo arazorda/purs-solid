@@ -39,10 +39,12 @@ createRootWith options body =
   liftReactive (runEffectFn2 createRootImpl (mkEffectFn1 (runSetup <<< body)) options)
 
 foreign import createRootImpl :: forall a options. EffectFn2 (EffectFn1 (Effect Unit) a) { | options } a
+foreign import createDetachedRootImpl :: forall a options. EffectFn2 (EffectFn1 (Effect Unit) a) { | options } a
 
--- | Dispose the root on success, failure or cancellation.
+-- | Dispose the root on success, failure or cancellation. Always detached
+-- | from any ambient owner.
 withRoot :: forall a b. Setup a -> (a -> Aff b) -> Aff b
 withRoot setup use = bracket
-  (liftEffect (createRoot \dispose -> setup <#> \value -> { value, dispose }))
+  (liftEffect (runEffectFn2 createDetachedRootImpl (mkEffectFn1 \dispose -> runSetup (setup <#> \value -> { value, dispose })) {}))
   (liftEffect <<< _.dispose)
   (use <<< _.value)

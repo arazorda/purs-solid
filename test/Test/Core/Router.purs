@@ -22,6 +22,7 @@ import Solid.DOM.HTML as H
 import Solid.Event as Event
 import Solid.JSX (JSX, text)
 import Solid.Reactivity (createEffect_)
+import Solid.Refined as Refined
 import Solid.Router (href)
 import Solid.Router as Router
 import Solid.Router.Action (onSettled, onSubmit, routerAction, useSubmit, useSubmissions)
@@ -97,11 +98,11 @@ spec :: Spec Unit
 spec = describe "Solid.Router" do
   describe "href" do
     solidIt "builds URLs from typed params" do
-      href @"/users/:id/:tab?" { id: "42", tab: Nothing } `shouldEqual` "/users/42"
-      href @"/users/:id/:tab?" { id: "a b", tab: Just "posts" } `shouldEqual` "/users/a%20b/posts"
-      href @"/files/*rest" { rest: "docs/read me.md" } `shouldEqual` "/files/docs/read%20me.md"
-      href @"/" {} `shouldEqual` "/"
-      href @"/items/:id<int>/:page<int>?" { id: 42, page: Just 2 } `shouldEqual` "/items/42/2"
+      Refined.href (href @"/users/:id/:tab?" { id: "42", tab: Nothing }) `shouldEqual` "/users/42"
+      Refined.href (href @"/users/:id/:tab?" { id: "a b", tab: Just "posts" }) `shouldEqual` "/users/a%20b/posts"
+      Refined.href (href @"/files/*rest" { rest: "docs/read me.md" }) `shouldEqual` "/files/docs/read%20me.md"
+      Refined.href (href @"/" {}) `shouldEqual` "/"
+      Refined.href (href @"/items/:id<int>/:page<int>?" { id: 42, page: Just 2 }) `shouldEqual` "/items/42/2"
 
   solidIt "renders the matched route with its typed params" do
     r <- withRouter "/users/7"
@@ -120,9 +121,9 @@ spec = describe "Solid.Router" do
           pure (user props)
       ]
     html r.mounted >>= shouldEqual "<main>home</main>"
-    go r.navigate (href @"/users/:id/:tab?" { id: "1", tab: Nothing })
+    go r.navigate (Refined.href (href @"/users/:id/:tab?" { id: "1", tab: Nothing }))
     html r.mounted >>= shouldEqual "<main><p>user 1 / profile</p></main>"
-    go r.navigate (href @"/users/:id/:tab?" { id: "2", tab: Just "posts" })
+    go r.navigate (Refined.href (href @"/users/:id/:tab?" { id: "2", tab: Just "posts" }))
     html r.mounted >>= shouldEqual "<main><p>user 2 / posts</p></main>"
     -- Same route: the component is reused.
     liftEffect (Ref.read created) >>= shouldEqual 1
@@ -158,7 +159,7 @@ spec = describe "Solid.Router" do
 
   solidIt "plain links navigate and the active link is marked" do
     r <- withRouter "/"
-      [ Router.route @"/" \_ -> pure (H.a { href: urlOrHash (href @"/users/:id/:tab?" { id: "9", tab: Nothing }) } "open")
+      [ Router.route @"/" \_ -> pure (H.a { href: href @"/users/:id/:tab?" { id: "9", tab: Nothing } } "open")
       , Router.route @"/users/:id/:tab?" \props -> pure (H.div {} [ user props, H.a { id: "self", href: urlOrHash "/users/9" } "me" ])
       ]
     link <- query "a" r.mounted >>= maybe (throwError (error "no link")) pure
@@ -216,7 +217,7 @@ spec = describe "Solid.Router" do
     solidIt "useSubmit delivers results while mounted and suppresses callbacks after a redirect" do
       results <- liftEffect (Ref.new [])
       let
-        rename = routerAction "rename" \name -> pure (if name == "" then redirect "/done" else reply ("renamed " <> name))
+        rename = routerAction "rename" \name -> pure (if name == "" then redirect (href @"/done" {}) else reply ("renamed " <> name))
         page = Router.page \_ -> do
           run <- useSubmit Event.Queue rename
           submissions <- useSubmissions rename
@@ -344,23 +345,32 @@ spec = describe "Solid.Router" do
       html r.mounted >>= shouldEqual "<main>done</main>"
       liftEffect r.mounted.dispose
 
-  solidIt "onSubmit makes optimistic writes; onSettled sees every run" do
+  solidIt "onSubmit makes optimistic writes; onSettled sees every run (including Unit replies)" do
     settled <- liftEffect (Ref.new [])
+    unitResults <- liftEffect (Ref.new [])
     saving /\ setSaving <- liftEffect (createOptimistic false)
     let
       save = routerAction "save" (\n -> delay (Milliseconds 10.0) $> reply (n * 2))
-        # onSubmit (\_ -> setOptimistic setSaving true)
-        # onSettled (\s -> void (Event.modifyRef (_ <> [ s.result ]) settled))
+      ping = routerAction "ping" (\_ -> pure (reply unit))
       page = Router.page \_ -> do
+        onSubmit save \_ -> setOptimistic setSaving true
+        onSettled save \s -> void (Event.modifyRef (_ <> [ s.result ]) settled)
+        onSettled ping \s -> void (Event.modifyRef (_ <> [ s.result ]) unitResults)
         run <- useSubmit Event.Queue save
-        pure (H.button { id: "save", onClick: Event.handler \_ -> run 21 (const (pure unit)) } (show <$> saving))
+        runPing <- useSubmit Event.Queue ping
+        pure $ H.div {}
+          [ H.button { id: "save", onClick: Event.handler \_ -> run 21 (const (pure unit)) } (show <$> saving)
+          , H.button { id: "ping", onClick: Event.handler \_ -> runPing unit (const (pure unit)) } "ping"
+          ]
     r <- withRouter "/" [ Router.route @"/" page ]
     query "#save" r.mounted >>= traverse_ (liftEffect <<< click)
     settle
     during <- liftEffect (getCommitted saving)
     delay (Milliseconds 30.0)
+    query "#ping" r.mounted >>= traverse_ (liftEffect <<< click)
     waitLoad
     after <- liftEffect (getCommitted saving)
     { during, after } `shouldEqual` { during: true, after: false }
     liftEffect (Ref.read settled) >>= shouldEqual [ Just 42 ]
+    liftEffect (Ref.read unitResults) >>= shouldEqual [ Just unit ]
     liftEffect r.mounted.dispose

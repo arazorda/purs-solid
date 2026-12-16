@@ -19,6 +19,7 @@ module Solid.Router
   , layout
   , layoutWith
   , layoutLazy
+  , layoutLazyWith
   , lazyRoutes
   , LazyRoutes
   , Router
@@ -45,6 +46,8 @@ module Solid.Router
   , usePreloadRoute
   , BeforeLeave
   , useBeforeLeave
+  , retryLeave
+  , forceRetryLeave
   , Navigate
   , NavigateOptions
   , useNavigate
@@ -69,6 +72,7 @@ import Solid.Control as Control
 import Solid.Internal.Setup (RouteSetup) as Routing
 import Solid.Internal.Setup (class MonadReactive, RouteSetup, SetupFor(..), liftReactive, runSetup)
 import Solid.Internal.View (JSX, Realized, realize)
+import Solid.Refined as Refined
 import Solid.Router.Path (class PathParams, RoutePattern, href, routePattern)
 import Solid.Router.Path (href) as Exports
 import Solid.Signal (Accessor)
@@ -155,7 +159,18 @@ layoutLazy
   => LazyRoutes
   -> Page params
   -> Route
-layoutLazy children render = defineRoute @path {} render (unsafeCoerce children)
+layoutLazy = layoutLazyWith @path {}
+
+layoutLazyWith
+  :: forall @path params given missing
+   . IsSymbol path
+  => PathParams path params
+  => Row.Union given missing (RouteOptions params)
+  => { | given }
+  -> LazyRoutes
+  -> Page params
+  -> Route
+layoutLazyWith options children render = defineRoute @path options render (unsafeCoerce children)
 
 defineRoute
   :: forall @path params options
@@ -325,6 +340,12 @@ type BeforeLeave =
 useBeforeLeave :: (BeforeLeave -> Effect Unit) -> RouteSetup Unit
 useBeforeLeave listener = Setup (runEffectFn1 useBeforeLeaveImpl listener)
 
+retryLeave :: forall m. CanWrite m => BeforeLeave -> m Unit
+retryLeave leave = write leave.retry
+
+forceRetryLeave :: forall m. CanWrite m => BeforeLeave -> m Unit
+forceRetryLeave leave = write leave.forceRetry
+
 foreign import useBeforeLeaveImpl :: EffectFn1 (BeforeLeave -> Effect Unit) Unit
 
 foreign import data Navigate :: Type
@@ -367,7 +388,7 @@ navigateTo
   => Navigate
   -> { | params }
   -> m Unit
-navigateTo nav params = navigate nav (href @path params)
+navigateTo nav params = navigate nav (Refined.href (href @path params))
 
 foreign import navigateImpl :: forall options. EffectFn3 Navigate String { | options } Unit
 

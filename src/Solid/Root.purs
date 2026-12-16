@@ -54,6 +54,12 @@ type role Source nominal nominal
 derive newtype instance Functor (Source s)
 derive newtype instance Apply (Source s)
 derive newtype instance Applicative (Source s)
+derive newtype instance Bind (Source s)
+derive newtype instance Monad (Source s)
+derive newtype instance Semigroup a => Semigroup (Source s a)
+derive newtype instance Monoid a => Monoid (Source s a)
+derive newtype instance HeytingAlgebra a => HeytingAlgebra (Source s a)
+derive newtype instance BooleanAlgebra a => BooleanAlgebra (Source s a)
 
 newtype Writer (s :: Type) a = Writer (Setter a)
 

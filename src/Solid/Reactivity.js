@@ -12,16 +12,16 @@ const toError = (error) =>
 
 export const createEffectImpl = (options, compute, apply) => {
   const { onError, ...rest } = options;
-  const effect = (value) => apply(value);
+  const effect = (box) => apply(box.value);
   solidCreateEffect(
-    () => compute(),
+    () => ({ value: compute() }),
     onError === undefined ? effect : { effect, error: (error) => onError(toError(error))() },
     rest
   );
 };
 
 export const createRenderEffectImpl = (compute, apply) => {
-  solidCreateRenderEffect(() => compute(), (value) => apply(value));
+  solidCreateRenderEffect(() => ({ value: compute() }), (box) => apply(box.value));
 };
 
 export const createReactionImpl = (onInvalidate) => {
@@ -43,4 +43,11 @@ export const flush = () => {
   solidFlush();
 };
 
-export const withFlushImpl = (action) => solidFlush(() => action());
+export const withFlushImpl = (action) => {
+  let ran = false;
+  const out = solidFlush(() => {
+    ran = true;
+    return action();
+  });
+  return ran ? out : action();
+};

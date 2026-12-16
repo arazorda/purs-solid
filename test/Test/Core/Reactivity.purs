@@ -239,3 +239,13 @@ spec = describe "Solid.Reactivity" do
     liftEffect (set setValue { n: 1 })
     settle
     liftEffect (Ref.read runs) >>= shouldEqual 1
+
+  solidIt "createWritableMemoWith lazy allows set before first read" do
+    result <- liftEffect do
+      parts <- createRoot \_ -> do
+        source /\ _ <- createSignal 1
+        memo /\ setter <- createWritableMemoWith { lazy: true } source
+        pure { memo, setter }
+      withFlush (set parts.setter 9)
+      getCommitted parts.memo
+    result `shouldEqual` 9

@@ -7,6 +7,9 @@ module Solid.KeyedArray
   , insert
   , remove
   , update
+  , modify
+  , lookup
+  , length
   , sortBy
   , reference
   , deref
@@ -20,7 +23,8 @@ import Prelude
 
 import Data.Array as Array
 import Data.Either (Either(..))
-import Data.Function.Uncurried (Fn4, runFn4)
+import Data.Function.Uncurried (Fn3, Fn4, runFn3, runFn4)
+import Data.Maybe (Maybe)
 import Data.Symbol (class IsSymbol)
 import Prim.Row as Row
 import Record as Record
@@ -58,6 +62,7 @@ remove :: forall field k a. k -> KeyedArray field k a -> KeyedArray field k a
 remove key (KeyedArray project rows) = KeyedArray project (Array.filter (not <<< same key <<< _.key) rows)
 
 -- A patch must be a subset of the row and cannot contain its identity.
+-- Returns the original array unchanged if the key is absent.
 update
   :: forall field k row patch rest
    . Row.Lacks field patch
@@ -66,18 +71,32 @@ update
   -> Record patch
   -> KeyedArray field k (Record row)
   -> KeyedArray field k (Record row)
-update key patch (KeyedArray project rows) = KeyedArray project (map change rows)
-  where
-  change row
-    | same key row.key = row { value = applyPatch patch row.value }
-    | otherwise = row
+update key patch = modify key (const patch)
+
+-- | Derive a key-preserving patch from the current row.
+modify
+  :: forall field k row patch rest
+   . Row.Lacks field patch
+  => Row.Union patch rest row
+  => k
+  -> (Record row -> Record patch)
+  -> KeyedArray field k (Record row)
+  -> KeyedArray field k (Record row)
+modify key makePatch (KeyedArray project rows) =
+  KeyedArray project (runFn3 updateRowImpl key makePatch rows)
+
+lookup :: forall field k a. k -> KeyedArray field k a -> Maybe a
+lookup key (KeyedArray _ rows) = _.value <$> Array.find (same key <<< _.key) rows
+
+length :: forall field k a. KeyedArray field k a -> Int
+length = Array.length <<< entries
 
 sortBy :: forall field k a. (a -> a -> Ordering) -> KeyedArray field k a -> KeyedArray field k a
 sortBy compareRows (KeyedArray project rows) =
   KeyedArray project (Array.sortBy (\a b -> compareRows a.value b.value) rows)
 
 foreign import same :: forall k. k -> k -> Boolean
-foreign import applyPatch :: forall patch row. Record patch -> Record row -> Record row
+foreign import updateRowImpl :: forall k row patch. Fn3 k (Record row -> Record patch) (Array (Entry k (Record row))) (Array (Entry k (Record row)))
 
 -- Allocate once at row creation, outside any tracked computation.
 reference :: forall m a. CanWrite m => a -> m (Reference a)

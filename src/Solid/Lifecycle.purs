@@ -1,7 +1,6 @@
 module Solid.Lifecycle
   ( onCleanup
   , onSettled
-  , onSettled_
   ) where
 
 import Prelude
@@ -25,6 +24,3 @@ foreign import onCleanupImpl :: EffectFn1 (Effect Unit) Unit
 -- | Managed subscriptions belong to this mount.
 onSettled :: Settled Unit -> Setup Unit
 onSettled = registerSettled
-
-onSettled_ :: Settled Unit -> Setup Unit
-onSettled_ = onSettled

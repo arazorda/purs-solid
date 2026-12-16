@@ -16,6 +16,7 @@ module Solid.Store
   , focusKey
   , atKey
   , value
+  , ready
   , items
   , snapshot
   , Update
@@ -53,8 +54,9 @@ import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, EffectFn4, runEffectFn
 import Prim.Row as Row
 import Prim.TypeError (class Fail, Text)
 import Solid.Async (Refresh)
-import Solid.Collection (Collection, Local, Versioned, collection, rows, patch, Snapshot, CollectionRevision, Patch, changes, versionedCollection, revision, applyChanges, Result(..)) as Collections
+import Solid.Collection (Collection, Local, Versioned, collection, rows, patch, insert, remove, filterRows, modifyRow, Snapshot, CollectionRevision, Patch, changes, versionedCollection, revision, applyChanges, Result(..)) as Collections
 import Solid.Internal.Aff (AffPromise, affPromise)
+import Solid.Internal.Id (Id)
 import Solid.Internal.Identity (KeyedArray(..), Entry)
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
 import Solid.Internal.Optimistic (class MonadOptimistic) as Exports
@@ -103,7 +105,7 @@ instance Semigroupoid Path where
 instance Category Path where
   identity = Path []
 
-key :: forall @l r a tail. IsSymbol l => Row.Cons l a tail r => Path (Record r) a
+key :: forall @l r a tail. IsSymbol l => Row.Lacks "__proto__" r => Row.Cons l a tail r => Path (Record r) a
 key = Path [ reflectSymbol (Proxy :: Proxy l) ]
 
 focus :: forall f s a. Tracked f => Path s a -> Cursor f s -> Cursor f a
@@ -113,11 +115,11 @@ foreign import focusImpl :: forall f s a. Array String -> Cursor f s -> Cursor f
 
 -- | `focusKey @"todos" store` is `focus (key @"todos") store`.
 focusKey
-  :: forall @l f r a tail. Tracked f => IsSymbol l => Row.Cons l a tail r => Cursor f (Record r) -> Cursor f a
+  :: forall @l f r a tail. Tracked f => IsSymbol l => Row.Lacks "__proto__" r => Row.Cons l a tail r => Cursor f (Record r) -> Cursor f a
 focusKey = focus (key @l)
 
 -- | `atKey @"todos" change` is `at (key @"todos") change`.
-atKey :: forall @l r a tail. IsSymbol l => Row.Cons l a tail r => Update a -> Update (Record r)
+atKey :: forall @l r a tail. IsSymbol l => Row.Lacks "__proto__" r => Row.Cons l a tail r => Update a -> Update (Record r)
 atKey = at (key @l)
 
 -- | Tracks the whole focused part; `focus` first to track less.
@@ -125,6 +127,12 @@ value :: forall f a. Tracked f => Cursor f a -> f a
 value = fromAccessor <<< valueImpl
 
 foreign import valueImpl :: forall f a. Cursor f a -> Accessor a
+
+-- | Shallow readiness probe for an async store without walking every field.
+ready :: forall f a. Tracked f => Cursor f a -> f Boolean
+ready = fromAccessor <<< readyImpl
+
+foreign import readyImpl :: forall f a. Cursor f a -> Accessor Boolean
 
 -- | A cursor per element. Cursors keep their identity while an element stays in
 -- | the array, so keyed list rendering reuses rows.
@@ -279,7 +287,8 @@ class SelectorKey key
 
 instance SelectorKey Int
 else instance SelectorKey String
-else instance Fail (Text "Selector keys must be Int or String") => SelectorKey key
+else instance SelectorKey (Id entity)
+else instance Fail (Text "Selector keys must be Int, String or Id") => SelectorKey key
 
 -- | Updated only from a `Solid.Action.Action`; its updates show immediately
 -- | and revert when the action settles.

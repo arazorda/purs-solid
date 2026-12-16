@@ -11,7 +11,7 @@ import { DOMWithState, SVGElements, VoidElements } from "@solidjs/web";
 
 const generate = generateModule.default;
 
-const helpers = ["childValue", "childValues", "readValue", "fieldValue", "fieldProps", "fieldPart", "listen", "ownedHandler"];
+const helpers = ["childValue", "childValues", "readValue", "fieldValue", "fieldProps", "bindProp", "htmlValue", "listen", "ownedHandler"];
 const helper = (name) => t.identifier(`$$${name}`);
 
 // Module names, with purs (`_`) and purs-backend-es (`$d`) escapes undone.
@@ -32,7 +32,7 @@ const reserved = new Set(["ado", "case", "class", "data", "derive", "do", "else"
 const tagOf = (name) => (name.endsWith("_") && reserved.has(name.slice(0, -1)) ? name.slice(0, -1) : name);
 
 // Converters whose values are already what Solid sets.
-const identityConverters = /^(identity|unsafeCoerce|attrValue(String|Int|Number|Boolean)|ariaValue(String|Int|Number))$/;
+const identityConverters = /^(identity|unsafeCoerce|href|attrValue(String|Int|Number|Boolean)|ariaValue(String|Int|Number))$/;
 
 // Replaces identifiers (not property names) with the expressions bound to them.
 const substitute = (node, locals) => {
@@ -131,8 +131,8 @@ export const compileViews = ({ attributeName, eventName }) => {
       let list;
       const direct = resolve(dict);
       if (t.isObjectExpression(direct)) {
-        list = direct.properties.find((p) => ["props", "untypedProps"].includes(nameOf(p.key)))?.value;
-      } else if (["propsRecord", "untypedPropsRecord"].includes(rootName(flatten(dict)))) list = lastArgument(flatten(dict));
+        list = direct.properties.find((p) => nameOf(p.key) === "props")?.value;
+      } else if (rootName(flatten(dict)) === "propsRecord") list = lastArgument(flatten(dict));
       if (!list) return undefined;
       const out = new Map();
       let node = list;
@@ -172,6 +172,10 @@ export const compileViews = ({ attributeName, eventName }) => {
         case "entryBindValue":
         case "entryBindChecked":
           return { kind: "bind", entry: member(dict, "entry") };
+        case "entryValueInput":
+          return { kind: "valueEvent", name: "onInput", prop: "value", type: "string" };
+        case "entryCheckedChange":
+          return { kind: "valueEvent", name: "onChange", prop: "checked", type: "boolean" };
         case "entryRole":
           return attribute(label, null);
         case "entryClass":
@@ -190,7 +194,9 @@ export const compileViews = ({ attributeName, eventName }) => {
           return attribute(label, member(lastArgument(prefixed), "ariaValue"));
         case "prefixedAttribute": {
           const attr = inner(prefixed);
-          if (rootName(attr) !== "attributeTyped") return undefined;
+          const attrName = rootName(attr);
+          if (/^attributeSafeUrl/.test(attrName ?? "")) return attribute(attributeName(label), null);
+          if (attrName !== "attributeTyped") return undefined;
           const field = inner(attr);
           if (/^rowField\w*Event$/.test(rootName(field))) return { kind: "event", name: eventName(label) };
           if (rootName(field) === "rowFieldAttribute") return attribute(attributeName(label), member(lastArgument(field), "toAttrValue"));
@@ -202,7 +208,10 @@ export const compileViews = ({ attributeName, eventName }) => {
     // purs-backend-es: instance bodies inlined as `{entry: …}`.
     const decodeEntry = (label, entry) => {
       const chain = flatten(entry);
-      if (rootName(chain) === "bindingProp" && chain.args.length === 3) {
+      const root = rootName(chain);
+      if (root === "valueInput") return { kind: "valueEvent", name: "onInput", prop: "value", type: "string" };
+      if (root === "checkedChange") return { kind: "valueEvent", name: "onChange", prop: "checked", type: "boolean" };
+      if (root === "bindingProp" && chain.args.length === 3) {
         const name = nameArgument(chain.args[1][0]);
         if (name !== undefined) return attribute(name, chain.args[2][0]);
       }
@@ -237,9 +246,9 @@ export const compileViews = ({ attributeName, eventName }) => {
       const direct = resolve(dict);
       if (t.isObjectExpression(direct)) {
         const source = generate(direct).code;
-        return source.includes("textBindingImpl") ? "text" : source.includes("unsafeCoerce") ? "array" : undefined;
+        return source.includes("textBindingImpl") ? "text" : source.includes("unsafeCoerce") ? "array" : source.includes("contentProps") && source.includes("toChildren") && source.includes("[]") && !source.includes("[child]") ? "html" : undefined;
       }
-      return { childrenArray: "array", childrenJSX: "jsx", childrenText: "text" }[rootName(flatten(dict))];
+      return { childrenArray: "array", childrenJSX: "jsx", childrenText: "text", childrenHtml: "html" }[rootName(flatten(dict))];
     };
 
     // `typedElement(props)(children)(ns)(tag)` / `typedVoidElement(props)(ns)(tag)`
@@ -283,6 +292,24 @@ export const compileViews = ({ attributeName, eventName }) => {
     const event = t.identifier("$$event");
     return call("ownedHandler", t.arrowFunctionExpression([event], runHandler(value, event)));
   };
+  const valueEventHandler = (value, prop, expectedType) => {
+    const event = t.identifier("$$event");
+    const target = t.identifier("$$v");
+    return call("ownedHandler", t.arrowFunctionExpression([event], t.blockStatement([
+      t.variableDeclaration("const", [
+        t.variableDeclarator(target, t.optionalMemberExpression(
+          t.memberExpression(event, t.identifier("currentTarget")),
+          t.identifier(prop),
+          false,
+          true
+        )),
+      ]),
+      t.ifStatement(
+        t.binaryExpression("===", t.unaryExpression("typeof", target), t.stringLiteral(expectedType)),
+        t.expressionStatement(runHandler(value, target))
+      ),
+    ])));
+  };
   const isPlainRecord = (node) => t.isObjectExpression(node) && node.properties.every((p) => t.isObjectProperty(p) && !p.computed);
   const record = (node) =>
     t.objectExpression(node.properties.map((p) =>
@@ -291,7 +318,7 @@ export const compileViews = ({ attributeName, eventName }) => {
 
   // JSX attributes for one element's literal props record. Stateful DOM
   // properties (`value`, `checked`) are attributes in server HTML.
-  const attributes = (info, props, server, constant) => {
+  const attributes = (info, props, server, constant, hoist) => {
     const state = (name) => (server ? name : `prop:${name}`);
     if (!isPlainRecord(props)) return undefined;
     const out = [];
@@ -316,11 +343,14 @@ export const compileViews = ({ attributeName, eventName }) => {
         case "event":
           out.push(jsxAttribute(field.name, container(eventHandler(v))));
           break;
+        case "valueEvent":
+          out.push(jsxAttribute(field.name, container(valueEventHandler(v, field.prop, field.type))));
+          break;
         case "nativeEvent":
           if (!server) refs.push(call("listen", el, t.stringLiteral(field.name), eventHandler(v)));
           break;
         case "ref":
-          refs.push(runHandler(v, el));
+          if (!server) refs.push(runHandler(v, el));
           break;
         case "classRecord":
         case "styleRecord":
@@ -329,8 +359,9 @@ export const compileViews = ({ attributeName, eventName }) => {
           break;
         case "bind": {
           const [property, event] = label === "bindValue" ? ["value", "onInput"] : ["checked", "onChange"];
-          out.push(jsxAttribute(state(property), container(call("fieldPart", field.entry, v, t.stringLiteral(property)))));
-          if (!server) out.push(jsxAttribute(event, container(call("fieldPart", field.entry, t.cloneNode(v, true), t.stringLiteral(event)))));
+          const id = hoist("bind", call("bindProp", field.entry, v, t.stringLiteral(property), t.stringLiteral(event)));
+          out.push(jsxAttribute(state(property), container(t.callExpression(t.memberExpression(t.cloneNode(id), t.identifier("get")), []))));
+          if (!server) out.push(jsxAttribute(event, container(t.memberExpression(t.cloneNode(id), t.identifier("on")))));
           break;
         }
         default:
@@ -339,7 +370,7 @@ export const compileViews = ({ attributeName, eventName }) => {
     }
     if (refs.length > 0) {
       const body = refs.length === 1 ? refs[0] : t.blockStatement(refs.map((expression) => t.expressionStatement(expression)));
-      out.push(jsxAttribute("ref", container(t.arrowFunctionExpression([el], body))));
+      out.push(jsxAttribute("ref", container(call("ownedHandler", t.arrowFunctionExpression([el], body)))));
     }
     return out;
   };
@@ -367,15 +398,17 @@ export const compileViews = ({ attributeName, eventName }) => {
     const { elements, flatten, rootName, lastArgument } = analyse(ast);
     if (elements.size === 0) return undefined;
 
-    // A text child is a pure `String` or `Accessor String`, bound to a constant
-    // before the element so Solid inserts a string once and tracks an accessor
-    // itself, without a thunk and an effect per text.
-    const texts = [];
+    // Text children and bind descriptors are hoisted before the element so Solid
+    // inserts static text once, tracks accessors directly, and evaluates bindings once.
+    const hoisted = [];
+    const hoist = (prefix, init) => {
+      const id = t.identifier(`$$${prefix}${hoisted.length}`);
+      hoisted.push(t.variableDeclarator(id, init));
+      return id;
+    };
     const text = (node) => {
       if (t.isStringLiteral(node)) return container(node);
-      const id = t.identifier(`$$text${texts.length}`);
-      texts.push(t.variableDeclarator(id, node));
-      return container(t.cloneNode(id));
+      return container(t.cloneNode(hoist("text", node)));
     };
 
     // `text(x)` (purs) / `textBindingImpl(x)` (purs-backend-es) in an array of children.
@@ -403,19 +436,27 @@ export const compileViews = ({ attributeName, eventName }) => {
       if (info === undefined) return undefined;
       // A root SVG element needs a tag Solid knows is SVG; HTML can't sit inside SVG here.
       if (info.svg ? !parentSvg && !SVGElements.has(info.tag) : parentSvg) return undefined;
-      const attrs = attributes(info, props, server, constant);
-      if (attrs === undefined) return undefined;
+      const saved = hoisted.length;
+      const attrs = attributes(info, props, server, constant, hoist);
+      if (attrs === undefined) {
+        hoisted.length = saved;
+        return undefined;
+      }
       const inSvg = info.svg || info.tag === "svg";
       const childOf = (item) => convert(item, inSvg) ?? textChild(item) ?? container(call("childValue", item));
       const content = [];
       if (info.kind === "array") {
-        if (!t.isArrayExpression(children)) return undefined;
+        if (!t.isArrayExpression(children)) {
+          hoisted.length = saved;
+          return undefined;
+        }
         // A spread inserts every child of its array (purs-backend-es writes `a <> b` as `[...a, ...b]`).
         for (const item of children.elements) content.push(t.isSpreadElement(item) ? container(call("childValues", item.argument)) : childOf(item));
       } else if (info.kind === "text") content.push(text(children));
       else if (info.kind === "jsx") content.push(childOf(children));
+      else if (info.kind === "html") attrs.push(jsxAttribute("innerHTML", container(call("htmlValue", children))));
       const name = t.jsxIdentifier(info.tag);
-      const empty = info.kind === "void";
+      const empty = info.kind === "void" || info.kind === "html";
       return t.jsxElement(t.jsxOpeningElement(name, attrs, empty), empty ? null : t.jsxClosingElement(name), content, empty);
     };
 
@@ -426,7 +467,7 @@ export const compileViews = ({ attributeName, eventName }) => {
       const jsx = convert(node, false);
       if (jsx !== undefined) {
         rewritten += 1;
-        const bound = texts.splice(0).map((declarator) => t.variableDeclarator(declarator.id, visit(declarator.init)));
+        const bound = hoisted.splice(0).map((declarator) => t.variableDeclarator(declarator.id, visit(declarator.init)));
         const body = visit(jsx);
         return t.arrowFunctionExpression([], bound.length === 0 ? body : t.blockStatement([t.variableDeclaration("const", bound), t.returnStatement(body)]));
       }

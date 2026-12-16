@@ -15,7 +15,9 @@ export const queryServerImpl = (fn) => {
 export const runQueryImpl = (q, argument) => Promise.resolve(q(argument));
 
 export const prefetchImpl = (q, argument) => {
-  Promise.resolve(q(argument)).catch(() => {});
+  try {
+    Promise.resolve(q(argument)).catch(() => {});
+  } catch {}
 };
 
 // Revalidation prefix-matches keys; the `[` keeps "user" from matching "userPosts".
@@ -23,10 +25,10 @@ export const queryKeyImpl = (q) => q.key + "[";
 
 export const queryKeyForImpl = (q, argument) => q.keyFor(argument);
 
-export const revalidateKeys = (keys) => () => {
+export const revalidateKeysImpl = (keys) => () => {
   revalidate(keys);
 };
 
-export const revalidateAll = () => {
+export const revalidateAllImpl = () => {
   revalidate();
 };

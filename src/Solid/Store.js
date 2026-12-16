@@ -12,9 +12,7 @@ import {
   snapshot as solidSnapshot,
 } from "solid-js";
 
-const runPreparer = (prepare, value) => {
-  if (prepare !== null) prepare(value);
-};
+const runPreparer = (prepare, value) => (prepare !== null ? prepare(value) : value);
 
 const isProxy = (node) =>
   node !== null && typeof node === "object" && node[$PROXY] !== undefined;
@@ -22,8 +20,7 @@ const isProxy = (node) =>
 const plain = (node) => (isProxy(node) ? solidSnapshot(node) : node);
 
 export const createStoreImpl = (prepare, initial) => {
-  runPreparer(prepare, initial);
-  const [store, setter] = solidCreateStore(initial);
+  const [store, setter] = solidCreateStore(runPreparer(prepare, initial));
   return { store: () => store, setter };
 };
 
@@ -46,6 +43,12 @@ export const valueImpl = (cursor) => () => {
   if (!isProxy(node)) return node;
   Reflect.has(node, pendingKey);
   return solidDeep(node);
+};
+
+export const readyImpl = (cursor) => () => {
+  const node = cursor();
+  if (isProxy(node)) Reflect.has(node, pendingKey);
+  return true;
 };
 
 const itemCursors = new WeakMap();
@@ -75,7 +78,7 @@ const replaceContents = (draft, next) => {
     return;
   }
   for (const k of Object.keys(draft)) {
-    if (!(k in next)) delete draft[k];
+    if (!Object.prototype.hasOwnProperty.call(next, k)) delete draft[k];
   }
   for (const k of Object.keys(next)) draft[k] = next[k];
 };
@@ -112,27 +115,29 @@ export const atImpl = (keys) => (change) => (ref) => {
 };
 
 export const setImpl = (prepare) => (next) => (ref) => {
-  runPreparer(prepare, next);
-  ref.set(next);
+  ref.set(runPreparer(prepare, next));
 };
 
 export const modifyImpl = (prepare) => (f) => (ref) => {
   const next = f(plain(ref.get()));
-  runPreparer(prepare, next);
-  ref.set(next);
+  ref.set(runPreparer(prepare, next));
 };
 
 export const pushImpl = (prepare) => (element) => (ref) => {
-  runPreparer(prepare, element);
-  ref.get().push(element);
+  ref.get().push(runPreparer(prepare, element));
 };
 
 // Predicates see draft proxies; atomic fields are raw, so matching works.
 export const filter = (keep) => (ref) => {
   const array = ref.get();
-  for (let i = array.length - 1; i >= 0; i -= 1) {
-    if (!keep(array[i])) array.splice(i, 1);
+  let write = 0;
+  for (let i = 0; i < array.length; i += 1) {
+    if (keep(array[i])) {
+      if (write !== i) array[write] = array[i];
+      write += 1;
+    }
   }
+  if (write !== array.length) array.length = write;
 };
 
 export const atIndex = (index) => (change) => (ref) => {
@@ -153,22 +158,20 @@ export const eachWhere = (predicate) => (change) => (ref) => {
 };
 
 const reconcileWith = (prepare, next, key) => (ref) => {
-  runPreparer(prepare, next);
+  const prepared = runPreparer(prepare, next);
   const current = ref.get();
-  if (isProxy(current) && solidIsWrappable(next)) solidReconcile(next, key)(current);
-  else ref.set(next);
+  if (isProxy(current) && solidIsWrappable(prepared)) solidReconcile(prepared, key)(current);
+  else ref.set(prepared);
 };
 
 export const reconcileByPositionImpl = (prepare) => (next) => reconcileWith(prepare, next, null);
 
 export const reconcileByImpl = (prepare) => (project) => (rows) => {
-  const keys = new Map();
-  const next = rows.map(({ key, value }) => {
-    keys.set(value, key);
-    return value;
-  });
-  // Solid also asks for keys of proxies already present in the store.
-  return reconcileWith(prepare, next, (item) => keys.has(item) ? keys.get(item) : project(item));
+  const next = rows.map(({ value }) => value);
+  // Guard arrays and primitives so a key field named "length" never inspects the root array.
+  return reconcileWith(prepare, next, (item) =>
+    Array.isArray(item) || item == null || typeof item !== "object" ? undefined : project(item)
+  );
 };
 
 const lifetime = () => {
@@ -179,39 +182,39 @@ const lifetime = () => {
 };
 
 export const createProjectionImpl = (prepare, compute, seed) => {
-  runPreparer(prepare, seed);
   const store = solidCreateProjection((draft) => {
     compute()(rootRef(draft));
-  }, seed);
+  }, runPreparer(prepare, seed));
   const check = lifetime();
   return () => { check(); return store; };
 };
 
+const encodeSelectorKey = (k) => (typeof k === "string" ? "s:" + k : "n:" + k);
+
 export const createSelectorImpl = (toKey, source) => {
+  const check = lifetime();
   let previous;
   const selected = solidCreateProjection((draft) => {
-    const next = toKey(source());
+    const next = encodeSelectorKey(toKey(source()));
     if (previous !== undefined && previous !== next) delete draft[previous];
     draft[next] = true;
     previous = next;
   }, {});
   return (candidate) => {
-    const key = toKey(candidate);
-    return () => selected[key] === true;
+    const key = encodeSelectorKey(toKey(candidate));
+    return () => { check(); return selected[key] === true; };
   };
 };
 
 export const createOptimisticStoreImpl = (prepare, initial) => {
-  runPreparer(prepare, initial);
-  const [store, setter] = solidCreateOptimisticStore(initial);
+  const [store, setter] = solidCreateOptimisticStore(runPreparer(prepare, initial));
   return { store: () => store, setter };
 };
 
 export const createOptimisticProjectionImpl = (prepare, compute, seed) => {
-  runPreparer(prepare, seed);
   const [store, setter] = solidCreateOptimisticStore((draft) => {
     compute()(rootRef(draft));
-  }, seed);
+  }, runPreparer(prepare, seed));
   const check = lifetime();
   return { store: () => { check(); return store; }, setter: (f) => { check(); setter(f); } };
 };
@@ -223,23 +226,21 @@ export const affectsImpl = (cursor) => {
 };
 
 export const createDerivedStoreImpl = (prepare, compute, seed) => {
-  runPreparer(prepare, seed);
   const [store, setter] = solidCreateStore((draft) => {
     compute()(rootRef(draft));
-  }, seed);
+  }, runPreparer(prepare, seed));
   const check = lifetime();
   return { store: () => { check(); return store; }, setter: (f) => { check(); setter(f); } };
 };
 
 // The derive function resolves after the Aff's update is applied to the draft.
 export const createProjectionAsyncImpl = (affPromise, prepare, compute, seed) => {
-  runPreparer(prepare, seed);
   const store = solidCreateProjection(
     (draft) =>
       affPromise(compute(), (change) => {
         change(rootRef(draft));
       }),
-    seed
+    runPreparer(prepare, seed)
   );
   const check = lifetime();
   return { store: () => { check(); return store; }, refresh: { check, target: store, read: plain } };

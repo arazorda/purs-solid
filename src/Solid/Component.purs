@@ -26,6 +26,7 @@ import Data.Function.Uncurried (runFn2)
 import Effect (Effect)
 import Effect.Uncurried (runEffectFn1)
 import Prim.Row as Row
+import Solid.Internal.Scope (class CanWrite, write)
 import Solid.Internal.Setup (Owned) as Ownership
 import Solid.Internal.Setup (Owned(..), Setup, SetupFor(..), runSetup)
 import Solid.Internal.View (View, Browser, Server, Universal, ComponentRep, JSX, childrenArrayImpl, childrenImpl, clientOnlyImpl, componentElement, componentRep, lazyImpl, preloadImpl)
@@ -82,7 +83,7 @@ lazy = lazyImpl
 clientOnly :: forall props. Row.Lacks "fallback" props => ComponentFor Browser { | props } -> Component { fallback :: JSX | props }
 clientOnly = clientOnlyImpl
 
--- | Starts loading a `lazy` component early (e.g. on hover). Does nothing for
--- | other components.
-preload :: forall props. Component props -> Effect Unit
-preload = runEffectFn1 preloadImpl
+-- | Starts loading a `lazy` or `clientOnly` component early (e.g. on hover).
+-- | Does nothing for other components.
+preload :: forall m props. CanWrite m => Component props -> m Unit
+preload = write <<< runEffectFn1 preloadImpl

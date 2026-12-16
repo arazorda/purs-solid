@@ -24,6 +24,7 @@ const bundles = {};
 for (const mode of modes) for (const target of ["client", "hydrate", "server"]) bundles[`${mode}-${target}`] = build(mode, target);
 const expect = (label, actual, expected) => check(`${output}: ${label}`, actual, expected);
 expect("the compiled bundle has Solid templates", readFileSync(bundles["compiled-client"], "utf8").includes("<main"), true);
+expect("the compiled bundle has no fieldProps deopts for standard fields", readFileSync(bundles["compiled-client"], "utf8").includes("fieldProps("), false);
 
 // The first difference between two snapshots, with some context, or `null`.
 const difference = (actual, expected) => {

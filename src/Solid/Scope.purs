@@ -5,6 +5,7 @@ module Solid.Scope
   , Managed
   , Settled
   , SettledFor
+  , liftSettled
   , perform
   , release
   , onScroll
@@ -73,6 +74,10 @@ setTitle title = Sink (HTML.window >>= Window.document >>= Document.setTitle tit
 type Managed = Internal.Managed Applying
 type Settled = SettledFor Internal.Global
 type SettledFor s = Internal.Managed (Mounted s)
+
+-- | Lift an unscoped settled subscription into a scoped component region.
+liftSettled :: forall s a. Settled a -> SettledFor s a
+liftSettled (Internal.Managed run) = Internal.Managed run
 
 perform :: forall phase a. Sink a -> Internal.Managed phase a
 perform (Sink action) = Internal.Managed (ReaderT (const action))

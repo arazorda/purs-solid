@@ -19,10 +19,12 @@ module Solid.Refined
   , emailCodec
   , SafeUrl
   , safeUrl
+  , mailtoUrl
   , href
   , urlOrHash
   , safeUrlCodec
   , module Identity
+  , idCodec
   , UserEntity
   , UserId
   , userId
@@ -51,7 +53,9 @@ derive newtype instance Show FiniteNumber
 foreign import finite :: Number -> Boolean
 
 finiteNumber :: Number -> Either String FiniteNumber
-finiteNumber n = if finite n then Right (FiniteNumber n) else Left "expected a finite number"
+finiteNumber n =
+  if finite n then Right (FiniteNumber (if n == 0.0 then 0.0 else n))
+  else Left "expected a finite number"
 
 toNumber :: FiniteNumber -> Number
 toNumber (FiniteNumber n) = n
@@ -86,6 +90,7 @@ instance Serializable PositiveInt where
 newtype NonEmptyString = NonEmptyString String
 
 derive newtype instance Eq NonEmptyString
+derive newtype instance Ord NonEmptyString
 derive newtype instance Show NonEmptyString
 
 nonEmptyString :: String -> Either String NonEmptyString
@@ -99,6 +104,9 @@ nonEmptyStringCodec = C.refined C.string nonEmptyString toString
 
 instance Serializable NonEmptyString where
   wire = case nonEmptyStringCodec of Codec c -> c
+
+idCodec :: forall entity. Codec (Id entity)
+idCodec = C.derived
 
 data UserEntity
 type UserId = Id UserEntity
@@ -115,6 +123,7 @@ userIdCodec = C.derived
 newtype Email = Email String
 
 derive newtype instance Eq Email
+derive newtype instance Ord Email
 derive newtype instance Show Email
 
 -- | A conservative address syntax check. Deliverability requires verification.
@@ -133,11 +142,16 @@ instance Serializable Email where
 newtype SafeUrl = SafeUrl String
 
 derive newtype instance Eq SafeUrl
+derive newtype instance Ord SafeUrl
 derive newtype instance Show SafeUrl
 
 -- | HTTP(S) or a relative link. This does not enforce a host allowlist.
 safeUrl :: String -> Either String SafeUrl
 safeUrl url = if validUrl url then Right (SafeUrl url) else Left "expected an HTTP(S) or relative link"
+
+-- | Construct a mailto: link from a validated email address.
+mailtoUrl :: Email -> SafeUrl
+mailtoUrl addr = SafeUrl ("mailto:" <> emailAddress addr)
 
 -- | Explicit fallback for navigation links. For resources, handle Left
 -- | from safeUrl and omit the element on failure.

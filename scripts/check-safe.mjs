@@ -12,13 +12,28 @@ const registry = (node) =>
   node.value.moduleName?.join(".") === "Solid.Start.RequestEvent";
 
 // A registry call receives an IsSymbol dictionary as its first argument.
-// Fail closed for an unresolved dictionary or a bare higher-order reference.
+// Follow local hoisted dictionary bindings; fail closed for unresolved dicts.
 export function registryNames(core) {
+  const decls = new Map();
+  for (const decl of core.decls ?? []) {
+    if (decl?.bindType === "NonRec" && decl.identifier) decls.set(decl.identifier, decl.expression);
+    else if (decl?.bindType === "Rec") {
+      for (const b of decl.binds ?? []) if (b.identifier) decls.set(b.identifier, b.expression);
+    }
+  }
+  const resolveExpr = (expr, seen = new Set()) => {
+    if (expr?.type === "Var" && !expr.value?.moduleName?.length && decls.has(expr.value.identifier) && !seen.has(expr.value.identifier)) {
+      seen.add(expr.value.identifier);
+      return resolveExpr(decls.get(expr.value.identifier), seen);
+    }
+    return expr;
+  };
   const names = [];
   function walk(node, parent) {
     if (!node || typeof node !== "object") return;
     if (registry(node)) {
-      const fields = parent?.abstraction === node && parent.argument?.argument?.value;
+      const arg = parent?.abstraction === node ? resolveExpr(parent.argument) : null;
+      const fields = arg?.argument?.value ?? arg?.value;
       const label = fields?.literalType === "ObjectLiteral" &&
         fields.value.find(([key]) => key === "reflectSymbol")?.[1]?.body?.value;
       names.push(label?.literalType === "StringLiteral" ? label.value : null);
@@ -73,14 +88,15 @@ export function checkApplications(graph, roots, readCore, exists = existsSync, a
       return;
     }
     const { path, depends } = mod;
-    if (!entry && inside(path, library) && name.startsWith("Solid.")) return;
+    const pkg = /(?:^|[\\/])\.spago[\\/]p[\\/]([^\\/]+)[\\/]/.exec(path)?.[1];
+    const inPackage = (name) => !exists(path) || inside(realpathSync(path), join(".spago", "p", name));
+    const isLibraryPackage = !!pkg && /^purs-solid-(?!unsafe(?:-|$))/.test(pkg) && inPackage(pkg);
+    if (!entry && name.startsWith("Solid.") && (inside(path, library) || isLibraryPackage)) return;
     visited.add(name);
 
     // Installed dependencies have their own private FFI. Follow their public
     // re-exports without treating all of their implementation as app code.
-    const pkg = /(?:^|[\\/])\.spago[\\/]p[\\/]([^\\/]+)[\\/]/.exec(path)?.[1];
-    const external = !entry && !!pkg && (!audit || (audit.packages?.includes(pkg)
-      && inside(realpathSync(path), join(".spago", "p", pkg))));
+    const external = !entry && !!pkg && (!audit || (audit.packages?.includes(pkg) && inPackage(pkg)));
     const core = readCore(name);
     const edges = new Set(Object.keys(core.reExports ?? {}));
     const adapter = audit?.adapters?.[name];

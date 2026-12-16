@@ -27,6 +27,7 @@ import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
 import Solid.Event as Event
 import Solid.JSX (JSX, text)
+import Solid.Refined as Refined
 import Solid.Sanitize (sanitize)
 import Solid.Scope (setDataAttribute)
 import Solid.Signal (Accessor, createBinding, createSignal, modify_)
@@ -55,6 +56,8 @@ fixture = Component.component \_ -> do
     , H.section { ref: \section -> setDataAttribute "ref" "yes" (HTMLElement.toElement section) } []
     , H.input { id: "name", type: InputText, bindValue: nameBinding, placeholder: "name" }
     , H.input { id: "done", type: InputCheckbox, bindChecked: doneBinding }
+    , H.a { id: "link", href: Refined.urlOrHash "/docs" } "docs"
+    , H.table {} [ H.tbody {} [ H.tr {} [ H.td {} "cell" ] ] ]
     , H.div {} (html (sanitize "<b onclick='bad()'>bold</b>"))
     , H.p {} label
     , H.div

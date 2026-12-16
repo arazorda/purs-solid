@@ -20,8 +20,9 @@ import Web.DOM.Element as Element
 import Solid.Internal.Root (RootOptions, createRoot, createRootWith, withRoot) as Roots
 import Solid.Internal.Scope (Sink(..), Cleanup(..), Load(..), Event, EventFor(..))
 import Solid.Internal.Setup (Setup, SetupFor(..))
-import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
-import Solid.Signal (getCommitted, Setter, Binding, Signal)
+import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, initialImpl, toAccessor)
+import Solid.Signal (Setter, Binding)
+import Unsafe.Coerce (unsafeCoerce)
 
 -- | Only for an audited read-only backend.
 readAdapter :: forall a. Aff a -> Read a
@@ -31,7 +32,7 @@ liftSetup :: forall a. Effect a -> Setup a
 liftSetup = Setup
 
 sample :: forall a. Accessor a -> Setup a
-sample = Setup <<< getCommitted <<< untrack
+sample = Setup <<< initialImpl
 
 untrack :: forall f a. Tracked f => f a -> f a
 untrack = fromAccessor <<< untrackImpl <<< toAccessor
@@ -55,10 +56,7 @@ codec :: forall a. (a -> Json) -> (Json -> Either String a) -> Codec a
 codec encode decode = Codec { encode, decode: lmap problem <<< decode }
 
 customBinding :: forall a. Accessor a -> Setter a -> Binding a
-
-customBinding value setter = bindTuple (value /\ setter)
-
-foreign import bindTuple :: forall a. Signal a -> Binding a
+customBinding value setter = unsafeCoerce (value /\ setter)
 
 event :: forall a. Effect a -> Event a
 event = Event

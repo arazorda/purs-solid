@@ -4,6 +4,9 @@ module Solid.Internal.Setup
   , Routed
   , RouteSetup
   , SetupFor(..)
+  , ServerDecl(..)
+  , class ServerResponse
+  , serverDecl
   , Owned(..)
   , runSetup
   , class MonadReactive
@@ -14,7 +17,7 @@ import Prelude
 
 import Control.Monad.Rec.Class (class MonadRec)
 import Effect (Effect)
-import Solid.Internal.View (Universal)
+import Solid.Internal.View (Server, Universal)
 
 -- | Code that runs inside a reactive owner: a component body, a `createRoot`
 -- | body, a list-item mapper.
@@ -49,6 +52,27 @@ instance MonadReactive Effect where
 
 instance MonadReactive (SetupFor env) where
   liftReactive = Setup
+
+-- | Non-allocating server-only response declarations (status, headers).
+-- | Cannot run `Setup` or `shared` primitives, so it cannot shift hydration IDs.
+newtype ServerDecl a = ServerDecl (Effect a)
+
+type role ServerDecl nominal
+
+derive newtype instance Functor ServerDecl
+derive newtype instance Apply ServerDecl
+derive newtype instance Applicative ServerDecl
+derive newtype instance Bind ServerDecl
+derive newtype instance Monad ServerDecl
+
+class Monad m <= ServerResponse m where
+  serverDecl :: forall a. Effect a -> m a
+
+instance ServerResponse ServerDecl where
+  serverDecl = ServerDecl
+
+instance ServerResponse (SetupFor Server) where
+  serverDecl = Setup
 
 -- | A component introduces a fresh region at each mount.
 newtype Owned (s :: Type) a = Owned (Setup a)

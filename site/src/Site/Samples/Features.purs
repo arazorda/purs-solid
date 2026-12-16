@@ -62,7 +62,7 @@ routes =
   [ Router.route @"/users/:id<int>" \{ params } ->
       pure (H.h1 {} (show <<< _.id <$> params))
   , Router.route @"/" \_ -> pure $
-      H.a { href: urlOrHash (href @"/users/:id<int>" { id: 7 }) } "7"
+      H.a { href: href @"/users/:id<int>" { id: 7 } } "7"
   ]
 
 -- endregion

@@ -42,20 +42,24 @@ module Solid.Component.JS
 import Prelude
 
 import Data.Argonaut.Core (Json)
+import Data.Array as Array
 import Data.Either (Either)
 import Data.Function.Uncurried (runFn2)
 import Data.Maybe (Maybe, maybe)
 import Data.Symbol (class IsSymbol, reflectSymbol)
-import Effect.Uncurried (mkEffectFn1)
+import Effect (Effect)
+import Effect.Aff (Aff)
+import Effect.Uncurried (EffectFn1, mkEffectFn1)
 import Prim.Row as Row
 import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
 import Prim.TypeError (class Fail, Text)
 import Record.Unsafe (unsafeGet)
 import Solid.Codec (Codec, decode)
-import Solid.Internal.Scope (Dispatch, DispatchFor(..))
-import Solid.Internal.Tracked (Accessor, Async)
-import Solid.Internal.View (JSX, JsPropEntry, fragment, jsPropsComponentElement, realize)
+import Solid.Internal.Scope (Cleanup, Dispatch, DispatchFor(..), EventFor, Load, Managed, Sink)
+import Solid.Internal.Setup (Owned, SetupFor)
+import Solid.Internal.Tracked (Accessor, Async, Memo(..))
+import Solid.Internal.View (JSX, JsPropEntry, Realized, View, fragment, jsPropsComponentElement, realize)
 import Type.Proxy (Proxy(..))
 import Unsafe.Coerce (unsafeCoerce)
 
@@ -82,6 +86,8 @@ instance OptionalFields rest => OptionalFields (RL.Cons label (Maybe a) rest)
 foreign import data JsValue :: Type
 
 foreign import undefinedValue :: JsValue
+foreign import tagCallback :: forall a. EffectFn1 a Unit -> JsValue
+foreign import lazyRealize :: (JSX -> Realized) -> JSX -> Accessor Realized
 
 newtype Callback (a :: Type) = Callback (Json -> Dispatch)
 
@@ -102,14 +108,42 @@ class ToJsValue a where
 
 instance ToJsValue a => ToJsValue (Maybe a) where
   toJsValue = maybe undefinedValue toJsValue
-else instance Fail (Text "JSX can only be passed as a prop of its own (a field of type JSX, Array JSX or Accessor JSX).") => ToJsValue JSX where
+else instance Fail (Text "JSX can only be passed as a prop of its own (a field of type JSX, Array JSX or Accessor JSX).") => ToJsValue (View env) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Pass Accessor as a top-level JS prop, not nested inside another value.") => ToJsValue (Accessor a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Render Async props inside Control.await.") => ToJsValue (Async a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Pass Memo as a top-level JS prop, not nested inside another value.") => ToJsValue (Memo s f a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Use callback or renderer with an input codec instead of passing Effect to JavaScript.") => ToJsValue (Effect a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Use callback or renderer with an input codec instead of passing Aff to JavaScript.") => ToJsValue (Aff a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Cannot pass reactive setup or phase actions directly to JavaScript.") => ToJsValue (SetupFor env a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Cannot pass reactive setup or phase actions directly to JavaScript.") => ToJsValue (Owned s a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Cannot pass reactive setup or phase actions directly to JavaScript.") => ToJsValue (EventFor s a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Cannot pass reactive setup or phase actions directly to JavaScript.") => ToJsValue (DispatchFor s) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Cannot pass reactive setup or phase actions directly to JavaScript.") => ToJsValue (Sink a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Cannot pass reactive setup or phase actions directly to JavaScript.") => ToJsValue (Cleanup a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Cannot pass reactive setup or phase actions directly to JavaScript.") => ToJsValue (Managed phase a) where
+  toJsValue = unsafeCoerce
+else instance Fail (Text "Cannot pass reactive setup or phase actions directly to JavaScript.") => ToJsValue (Load a) where
   toJsValue = unsafeCoerce
 else instance ToJsValue (Renderer a) where
   toJsValue (Renderer render) = unsafeCoerce \a -> realize (render a)
 else instance ToJsValue (Callback a) where
-  toJsValue (Callback respond) = unsafeCoerce (mkEffectFn1 \a -> case respond a of Dispatch run -> run)
+  toJsValue (Callback respond) = tagCallback (mkEffectFn1 \a -> case respond a of Dispatch run -> run)
 else instance Fail (Text "Use callback or renderer with an input codec for JavaScript functions.") => ToJsValue (a -> b) where
   toJsValue = unsafeCoerce
+else instance ToJsValue a => ToJsValue (Array a) where
+  toJsValue = unsafeCoerce <<< map toJsValue
 else instance ToJsValue a where
   toJsValue = unsafeCoerce
 
@@ -117,14 +151,20 @@ class ToJsProp a where
   toJsProp :: String -> a -> JsPropEntry
 
 instance ToJsProp JSX where
-  toJsProp key content = getter key (realize <$> pure content)
+  toJsProp key content = getter key (lazyRealize realize content)
 else instance ToJsProp (Array JSX) where
-  toJsProp key content = getter key (realize <$> pure (fragment content))
+  toJsProp key content = getter key (lazyRealize realize (fragment content))
 else instance ToJsProp (Accessor JSX) where
   toJsProp key content = getter key (realize <$> content)
+else instance ToJsProp (Memo s Accessor JSX) where
+  toJsProp key (Memo content) = getter key (realize <$> content)
 else instance ToJsValue a => ToJsProp (Accessor a) where
   toJsProp key read = getter key (toJsValue <$> read)
+else instance ToJsValue a => ToJsProp (Memo s Accessor a) where
+  toJsProp key (Memo read) = getter key (toJsValue <$> read)
 else instance Fail (Text "Render Async props inside Control.await") => ToJsProp (Async a) where
+  toJsProp _ = unsafeCoerce
+else instance Fail (Text "Render Async props inside Control.await") => ToJsProp (Memo s Async a) where
   toJsProp _ = unsafeCoerce
 else instance ToJsValue a => ToJsProp a where
   toJsProp key value = unsafeCoerce { key, value: toJsValue value }
@@ -147,6 +187,6 @@ instance
   ) =>
   ToJsProps (RL.Cons label a tail) props where
   jsPropEntries _ props =
-    [ toJsProp key (unsafeGet key props :: a) ] <> jsPropEntries (Proxy :: Proxy tail) props
+    Array.cons (toJsProp key (unsafeGet key props :: a)) (jsPropEntries (Proxy :: Proxy tail) props)
     where
     key = reflectSymbol (Proxy :: Proxy label)

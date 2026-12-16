@@ -210,3 +210,14 @@ spec = describe "Solid.Async" do
           Right _ -> "accepted"
       )
       "purs-solid: could not decode server value: unexpected name"
+
+  solidIt "killing a fiber awaiting resolve disposes its watcher cleanly" do
+    { slow, dispose } <- liftEffect $ createRoot \dispose -> do
+      slow /\ _ <- createAsync (pure (Async.delay (Milliseconds 50.0) $> "done"))
+      pure { slow, dispose }
+    fiber <- forkAff (resolve slow)
+    delay (Milliseconds 5.0)
+    killFiber (error "cancelled") fiber
+    outcome <- try (joinFiber fiber)
+    liftEffect dispose
+    isLeft outcome `shouldEqual` true

@@ -5,7 +5,9 @@ module Test.Core.Store
 import Prelude
 
 import Data.Array as Array
+import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
+import Partial.Unsafe (unsafeCrashWith)
 import Data.Traversable (sequence, traverse)
 import Data.Tuple.Nested ((/\))
 import Effect.Aff (Milliseconds(..), delay)
@@ -34,6 +36,10 @@ import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
 
 data Status = Active | Archived { reason :: String }
+
+newtype WrappedRecord = WrappedRecord { name :: String }
+
+derive newtype instance Eq WrappedRecord
 
 derive instance Eq Status
 
@@ -297,6 +303,72 @@ spec = describe "Solid.Store" do
     first `shouldEqual` "loading"
     waitForHtml "<ul><li>ada</li><li>lin</li></ul>" mounted
     liftEffect mounted.dispose
+
+  solidIt "createSelector handles __proto__ string keys safely" do
+    result <- liftEffect do
+      parts <- createRoot \_ -> do
+        selected /\ setSelected <- createSignal "__proto__"
+        isSelected <- Store.createSelector identity selected
+        pure { isSelected, setSelected }
+      flush
+      a <- getCommitted (parts.isSelected "__proto__")
+      b <- getCommitted (parts.isSelected "other")
+      withFlush (Signal.set parts.setSelected "other")
+      c <- getCommitted (parts.isSelected "__proto__")
+      d <- getCommitted (parts.isSelected "other")
+      pure { a, b, c, d }
+    result `shouldEqual` { a: true, b: false, c: false, d: true }
+
+  solidIt "reconcileBy handles a key field named length without crashing on array length changes" do
+    let
+      first = case Keyed.fromArray @"length" [ { length: 1, label: "a" }, { length: 2, label: "b" } ] of
+        Right rows -> rows
+        Left _ -> case Keyed.fromArray @"length" [] of
+          Right emptyRows -> emptyRows
+          Left _ -> unsafeCrashWith "empty"
+      second = case Keyed.fromArray @"length" [ { length: 2, label: "b2" } ] of
+        Right rows -> rows
+        Left _ -> first
+    result <- liftEffect do
+      store /\ writer <- Store.createKeyedStore first
+      withFlush (Store.reconcileBy writer second)
+      getCommitted (value store)
+    result `shouldEqual` [ { length: 2, label: "b2" } ]
+
+  solidIt "newtype-wrapped records in a store do not poison shared plain records" do
+    let shared = { name: "ada" }
+    result <- liftEffect do
+      _ /\ _ <- createStore { wrapped: WrappedRecord shared }
+      plain /\ setPlain <- createStore { user: shared }
+      runs <- Ref.new 0
+      _ <- createRoot \_ ->
+        createEffect_ (value (focus (key @"user") plain)) \_ -> Scope.modifyRef (_ + 1) runs
+      flush
+      withFlush (Store.update setPlain (Store.atKey @"user" (Store.atKey @"name" (Store.set "grace"))))
+      after <- getCommitted (value (focus (key @"user") plain))
+      count <- Ref.read runs
+      pure { original: shared.name, updated: after.name, notified: count > 1 }
+    result `shouldEqual` { original: "ada", updated: "grace", notified: true }
+
+  solidIt "rejected Collection.applyChanges and missing Collection.patch do not notify readers" do
+    let
+      initial = keyed [ todo 1 "first" ]
+      next = keyed [ todo 1 "second" ]
+    runs <- liftEffect (Ref.new 0)
+    localRuns <- liftEffect (Ref.new 0)
+    outcome <- liftEffect do
+      versioned <- Store.versionedCollection (Collection.snapshot (Revision 2) initial)
+      local <- Store.collection @"id" initial
+      _ <- createRoot \_ -> do
+        createEffect_ (Store.rows versioned) \_ -> Scope.modifyRef (_ + 1) runs
+        createEffect_ (Store.rows local) \_ -> Scope.modifyRef (_ + 1) localRuns
+      flush
+      stale <- withFlush (Store.applyChanges versioned (Store.changes (Revision 1) (Collection.snapshot (Revision 3) next)))
+      withFlush (Store.patch local 999 { title: "nope" })
+      pure stale
+    outcome `shouldEqual` Store.Stale
+    liftEffect (Ref.read runs) >>= shouldEqual 1
+    liftEffect (Ref.read localRuns) >>= shouldEqual 1
 
   solidIt "focusKey and atKey shorten one-key paths" do
     result <- liftEffect do

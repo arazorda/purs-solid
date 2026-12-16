@@ -27,6 +27,7 @@ import Solid.Revision as Revision
 import Solid.Application as App
 import Solid.Render as Render
 import Solid.Router as Router
+import Solid.Router.Action as RouterAction
 import Solid.Router.Query as Query
 import Data.Newtype (class Newtype)
 import Safe.Coerce (coerce)
@@ -37,6 +38,7 @@ import Effect.Aff.Class (liftAff)
 import Solid.Async as Async
 import Solid.Async (createAsync)
 import Solid.Setup (Setup, SetupFor)
+import Solid.Setup as Setup
 import Solid.Start.Response as Response
 import Solid.Root as Root
 import Solid.Browser as Browser
@@ -81,6 +83,8 @@ derive instance Newtype RowId _
 derive instance Generic RowId _
 data Filter = All | User RowId (Maybe String)
 derive instance Generic Filter _
+data ActionChoice = IdleChoice | PickChoice Int (Maybe String)
+derive instance Generic ActionChoice _
 data Hidden = Done | Waiting (Accessor Int)
 derive instance Generic Hidden _
 newtype Suspended = Suspended (Async Int)
@@ -97,6 +101,12 @@ const accepted = [
   ["Component.Component {}", 'Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  run <- Event.latest\n  pure $ H.button { onClick: Event.handler \\_ -> run (pure 1) (const (n.set 1)) } "Run"'],
   ["Server.ServerQuery Int String -> Server.ServerMutation String String -> Router.Page (id :: Int)", "\\getUser saveUser -> Router.page \\params -> do\n  user <- Query.useQuery getUser (_.id <$> params)\n  save <- Mutation.useMutation saveUser\n  pure $ Control.await empty user.data \\current -> H.button { disabled: save.pending, onClick: Event.handle current save.run } current"],
   ["Mutation.Retryable Int Int -> Setup JSX", '\\order -> do\n  save <- Mutation.useMutation order\n  pure $ Mutation.view save { idle: empty, pending: empty, succeeded: text <<< show, failed: \\_ retry -> H.button { onClick: retry } "Retry" }'],
+  ["Event.Event Unit -> Component.Component {}", '\\onSave -> Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  pure $ H.button { onClick: Event.handler \\_ -> n.modify (_ + 1) *> Event.lift onSave } "Save"'],
+  ["Component.ComponentFor Component.Browser {}", 'Component.browserComponent \\_ -> do\n  _ <- Event.latest\n  pure empty'],
+  ["JSX -> JSX", 'Control.errored (\\_ reset -> pure (H.button { onClick: Event.handler \\_ -> reset } "Retry"))'],
+  ["Query.Query Int String -> Event.Event Unit", 'Query.revalidate'],
+  ["Codec.Codec ActionChoice", 'Codec.derivedGeneric'],
+  ["Accessor Refined.UserId -> Setup (Refined.UserId -> Accessor Boolean)", 'Store.createSelector identity'],
   ["Server.ServerMutation Int Int -> Setup JSX", '\\order -> do\n  save <- Mutation.useMutation order\n  pure $ Mutation.view save { idle: empty, pending: empty, succeeded: text <<< show, failed: const empty }'],
   ["Accessor Refined.SafeUrl -> JSX", "\\url -> H.a { href: url } \"link\""],
   ["Maybe JSX", 'DOM.customElement "x-number" { "on:number": DOM.customEvent Codec.int (const (pure unit)) } []'],
@@ -296,7 +306,17 @@ const rejected = [
   ["a signal write during setup", "Component.Component {}", `Component.component \\_ -> createSignal 0 >>= \\(_ /\\ setCount) -> set setCount 1 *> pure (text "")`, "CanWrite (SetupFor"],
   ["reading an Async with getCommitted", "Component.Component {}", `Component.component \\_ -> createAsync (pure (pure 1)) >>= \\(user /\\ _) -> getCommitted user *> pure (text "")`, "Could not match type Async with type Accessor"],
   ["a view that branches on isServer", "Component.Component {}", `Component.component \\_ -> pure (if isServer then text "server" else text "browser")`, "Could not match type Effect Boolean with type Boolean"],
-  ["a route param of the wrong type", "JSX", `H.a { href: Refined.urlOrHash (href @"/users/:id<int>" { id: "7" }) } "x"`, "Could not match type Int with type String while matching label id"],
+  ["a route param of the wrong type", "JSX", `H.a { href: href @"/users/:id<int>" { id: "7" } } "x"`, "Could not match type Int with type String while matching label id"],
+  ["duplicate route param", "Refined.SafeUrl", `href @"/:id/:id" { id: "1" }`, "Prim.Row.Cons"],
+  ["empty splat route param", "Refined.SafeUrl", `href @"/*" {}`, "Route parameter name cannot be empty"],
+  ["invalid optional filter order", "Refined.SafeUrl", `href @"/:id?<int>" {}`, "Could not match type \"<\" with type \"/\""],
+  ["hydration-id allocation inside onServer", "Setup Unit", `Setup.onServer (Setup.shared (void Component.createUniqueId))`, "ServerDecl"],
+  ["raw string redirect", "Response.Reply Unit", `Response.redirect "javascript:alert(1)"`, "SafeUrl"],
+  ["pure router action onSubmit outside RouteSetup", "RouterAction.RouterAction Int Int -> Setup Unit", `\\a -> RouterAction.onSubmit a (\\_ -> pure unit)`, "Routed"],
+  ["__proto__ store key", "Store.Store { \"__proto__\" :: Int } -> Store.Store Int", `Store.focusKey @"__proto__"`, "Lacks"],
+  ["nested accessor in JS component prop", "JS.JsComponent (x :: Maybe (Accessor Int)) -> Accessor Int -> JSX", `\\w a -> JS.jsElement w { x: pure a }`, "top-level JS prop"],
+  ["effect in JS component prop", "JS.JsComponent (x :: Effect Unit) -> JSX", `\\w -> JS.jsElement w { x: pure unit }`, "passing Effect"],
+  ["effect in loadingOn dependency", "Accessor (Effect Unit) -> JSX", `\\e -> Control.loadingOn e empty empty`, "not an Effect"],
 ];
 
 const moduleSource = (name, cases) =>
@@ -308,6 +328,20 @@ const apps = ["examples/src", "site/src"];
 expect("applications have no unsafe imports, FFI or duplicate registries", checkApplications(graph, apps, readCore), []);
 const audit = JSON.parse(readFileSync("purs-solid.audit.json", "utf8"));
 expect("strict package audit", checkApplications(graph, apps, readCore, undefined, audit), []);
+expect("consumer project with purs-solid in .spago passes strict audit", checkApplications({
+  App: { path: "app/App.purs", depends: ["Solid.Signal"] },
+  "Solid.Signal": { path: ".spago/p/purs-solid-abc123/src/Solid/Signal.purs", depends: ["Solid.Internal.Scope"] },
+  "Solid.Internal.Scope": { path: ".spago/p/purs-solid-abc123/src/Solid/Internal/Scope.purs", depends: [] },
+}, ["app"], (name) => ({ decls: [], foreign: name.startsWith("Solid.") ? ["x"] : [] }), () => false, audit), []);
+expect("hoisted IsSymbol dictionary resolves registry namespace", checkApplications({
+  A: { path: "app/A.purs", depends: [] },
+  B: { path: "app/B.purs", depends: [] },
+}, ["app"], () => ({
+  decls: [
+    { bindType: "NonRec", identifier: "nsDict", expression: { argument: { value: { literalType: "ObjectLiteral", value: [["reflectSymbol", { body: { value: { literalType: "StringLiteral", value: "shared-ns" } } }]] } } } },
+    { bindType: "NonRec", identifier: "reg", expression: { abstraction: { type: "Var", value: { identifier: "registry", moduleName: ["Solid", "Start", "RequestEvent"] } }, argument: { type: "Var", value: { identifier: "nsDict" } } } },
+  ],
+}), () => false), ["B duplicates registry shared-ns in A"]);
 expect("unlisted packages cannot hide an unsafe implementation", checkApplications({
   App: { path: "app/App.purs", depends: ["ThirdParty"] },
   ThirdParty: { path: ".spago/p/helper-1.0.0/src/ThirdParty.purs", depends: ["Solid.Unsafe"] },

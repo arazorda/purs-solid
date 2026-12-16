@@ -1,6 +1,7 @@
 export const validUrl = (value) => {
-  if (!value || value.trim() !== value || /[\u0000-\u001f\u007f\\]/.test(value) || value.startsWith("//")) return false;
+  if (!value || value.trim() !== value || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\\]/.test(value) || value.startsWith("//")) return false;
   if (/^[a-z][a-z\d+.-]*:/i.test(value) && !/^https?:\/\/[^/]/i.test(value)) return false;
+  if (/^https?:\/\/[^/?#]*@/i.test(value)) return false;
   try {
     const url = new URL(value, "https://example.invalid/");
     return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password;

@@ -28,7 +28,7 @@ import Effect (Effect)
 import Effect.Uncurried (EffectFn2, runEffectFn2)
 import Prim.Row as Row
 import Solid.Async (AsyncOptions, class AsyncResult, Refresh, createAsyncWith, serialized)
-import Solid.Internal.Scope (Load(..))
+import Solid.Internal.Scope (class CanWrite, Load(..), write)
 import Solid.Internal.Serializable (class Serializable, decodeAff, wire)
 import Solid.Internal.Serializable (class Serializable) as Exports
 import Solid.Internal.ServerFunction (ServerQuery, checked)
@@ -74,9 +74,9 @@ createQueryWith
 createQueryWith options (Query q encode decode) args =
   shared $ createAsyncWith options (args <#> \arg -> Load (toAffE (runEffectFn2 runQueryImpl q (encode arg))) >>= decode)
 
--- | Starts loading a value into the cache, e.g. from a route's `preload`.
-prefetch :: forall a b. Query a b -> a -> Effect Unit
-prefetch (Query q encode _) = runEffectFn2 prefetchImpl q <<< encode
+-- | Starts loading a value into the cache, e.g. from a route's `preload` or an event.
+prefetch :: forall m a b. CanWrite m => Query a b -> a -> m Unit
+prefetch (Query q encode _) = write <<< runEffectFn2 prefetchImpl q <<< encode
 
 -- | Names cached values: all of a query's, or one argument's. Also what a
 -- | `Solid.Start.Response.Reply` revalidates.
@@ -93,17 +93,22 @@ queryKeyFor :: forall a b. Query a b -> a -> QueryKey
 queryKeyFor (Query q encode _) = runFn2 queryKeyForImpl q <<< encode
 
 -- | Marks every cached value of a query stale and reloads the ones on screen.
-revalidate :: forall a b. Query a b -> Effect Unit
+revalidate :: forall m a b. CanWrite m => Query a b -> m Unit
 revalidate q = revalidateKeys [ queryKey q ]
 
 -- | Marks one argument's cached value stale and reloads it if it's on screen.
-revalidateWith :: forall a b. Query a b -> a -> Effect Unit
+revalidateWith :: forall m a b. CanWrite m => Query a b -> a -> m Unit
 revalidateWith q argument = revalidateKeys [ queryKeyFor q argument ]
 
-foreign import revalidateKeys :: Array QueryKey -> Effect Unit
+revalidateKeys :: forall m. CanWrite m => Array QueryKey -> m Unit
+revalidateKeys = write <<< revalidateKeysImpl
 
 -- | Marks every cached query value stale, and reloads the ones on screen.
-foreign import revalidateAll :: Effect Unit
+revalidateAll :: forall m. CanWrite m => m Unit
+revalidateAll = write revalidateAllImpl
+
+foreign import revalidateKeysImpl :: Array QueryKey -> Effect Unit
+foreign import revalidateAllImpl :: Effect Unit
 
 foreign import queryImpl :: EffectFn2 String (Json -> Effect (Promise Json)) RawQuery
 foreign import queryServerImpl :: forall a b. ServerQuery a b -> RawQuery

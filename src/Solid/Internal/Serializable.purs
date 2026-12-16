@@ -3,21 +3,25 @@ module Solid.Internal.Serializable
   ( class Serializable
   , Wire
   , wire
-  , schema
   , codec
   , decodeAff
   , class SerializableFields
+  , serializableFields
+  , class SerializableRep
+  , repCodec
+  , derivedGeneric
   ) where
 
 import Prelude
 
 import Data.Argonaut.Core (Json)
 import Data.Argonaut.Core as Json
-import Data.Either (Either(..), either, note)
+import Data.Array as Array
+import Data.Either (Either(..), either)
+import Data.Generic.Rep (class Generic, Argument(..), Constructor(..), NoArguments(..), Product, Sum)
 import Data.Maybe (Maybe)
 import Data.Nullable (Nullable)
-import Data.Symbol (class IsSymbol)
-import Data.TraversableWithIndex (traverseWithIndex)
+import Data.Symbol (class IsSymbol, reflectSymbol)
 import Effect (Effect)
 import Effect.Aff (Aff, error, throwError)
 import Foreign.Object (Object)
@@ -25,11 +29,9 @@ import Prim.Row as Row
 import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
 import Prim.TypeError (class Fail, Text)
-import Record as Record
+import Solid.Internal.Codec (Codec(..), DecodeError, describe, problem)
 import Solid.Internal.Id (Id, entityId, idValue)
 import Solid.Internal.Schema as C
-import Solid.Internal.Codec (Codec(..), DecodeError, describe, problem, at, Segment(..))
-import Data.Bifunctor (lmap)
 import Type.Proxy (Proxy(..))
 
 -- | The dictionary carries both directions. A structural representation
@@ -64,7 +66,7 @@ instance Serializable Boolean where
   wire = unpack C.boolean
 
 instance Serializable Unit where
-  wire = { encode: const Json.jsonNull, decode: \j -> if Json.isNull j then Right unit else Left (problem "expected null") }
+  wire = unpack C.unit
 
 instance Fail (Text "Decode raw JSON with an explicit schema first") => Serializable Json where
   wire = invalid
@@ -82,35 +84,55 @@ instance Serializable a => Serializable (Array a) where
   wire = unpack (C.array codec)
 
 instance Serializable a => Serializable (Object a) where
-  wire =
-    { encode: Json.fromObject <<< map (C.encode codec)
-    , decode: \j -> note (problem "expected object") (Json.toObject j) >>= traverseWithIndex (\k -> lmap (at (Field k)) <<< C.decodeDetailed codec)
-    }
+  wire = unpack (C.object codec)
 
-instance (RowToList row list, SerializableFields list fields, RowToList fields codecs, C.Fields codecs fields row) => Serializable (Record row) where
-  wire = unpack (C.record (schema (Proxy :: Proxy list)))
-
-class SerializableFields (list :: RowList Type) (fields :: Row Type) | list -> fields where
-  schema :: Proxy list -> Record fields
-
-instance SerializableFields RL.Nil () where
-  schema _ = {}
-
-instance
-  ( IsSymbol name
-  , Serializable a
-  , SerializableFields tail rest
-  , Row.Cons name (Codec a) rest fields
-  , Row.Lacks name rest
-  ) =>
-  SerializableFields (RL.Cons name a tail) fields where
-  schema _ = Record.insert (Proxy :: Proxy name) (codec :: Codec a) (schema (Proxy :: Proxy tail))
+instance (RowToList row list, Row.Lacks "__proto__" row, SerializableFields list) => Serializable (Record row) where
+  wire = unpack (C.recordFromFields (serializableFields (Proxy :: Proxy list)))
 
 instance Fail (Text "Functions can't be sent between server and client.") => Serializable (a -> b) where
   wire = invalid
 
 instance Fail (Text "Effects can't be sent between server and client.") => Serializable (Effect a) where
   wire = invalid
+
+class SerializableFields (list :: RowList Type) where
+  serializableFields :: Proxy list -> Array C.FieldCodec
+
+instance SerializableFields RL.Nil where
+  serializableFields _ = []
+
+instance (IsSymbol name, Serializable a, SerializableFields tail) => SerializableFields (RL.Cons name a tail) where
+  serializableFields _ =
+    Array.cons (C.fieldCodec (reflectSymbol (Proxy :: Proxy name)) (codec :: Codec a)) (serializableFields (Proxy :: Proxy tail))
+
+-- | Automatically derive a named-constructor codec for any `Generic` ADT whose
+-- | constructor payloads are `Serializable`.
+derivedGeneric :: forall a rep. Generic a rep => SerializableRep rep => Codec a
+derivedGeneric = C.generic repCodec
+
+class SerializableRep rep where
+  repCodec :: Codec rep
+
+instance SerializableRep NoArguments where
+  repCodec = C.imap (const NoArguments) (const unit) C.unit
+
+else instance Serializable a => SerializableRep (Argument a) where
+  repCodec = C.imap Argument (\(Argument a) -> a) codec
+
+else instance (SerializableRep a, SerializableRep b) => SerializableRep (Product a b) where
+  repCodec = C.product repCodec repCodec
+
+else instance (SerializableRep a, SerializableRep b) => SerializableRep (Sum a b) where
+  repCodec = C.sum repCodec repCodec
+
+else instance IsSymbol name => SerializableRep (Constructor name NoArguments) where
+  repCodec = C.nullary @name
+
+else instance (IsSymbol name, Serializable a) => SerializableRep (Constructor name (Argument a)) where
+  repCodec = C.constructor @name codec
+
+else instance (IsSymbol name, SerializableRep args) => SerializableRep (Constructor name args) where
+  repCodec = C.named (reflectSymbol (Proxy :: Proxy name)) (C.imap Constructor (\(Constructor x) -> x) repCodec)
 
 invalid :: forall a. Wire a
 invalid = { encode: const Json.jsonNull, decode: const (Left (problem "Unsupported wire type")) }

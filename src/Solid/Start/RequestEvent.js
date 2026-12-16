@@ -12,17 +12,28 @@ const responseHeaders = (event) => {
   return headers;
 };
 
+const checkCookieOption = (name, value) => {
+  if (value !== undefined && /[;\r\n]/.test(value)) {
+    throw new Error(`purs-solid: invalid cookie ${name}`);
+  }
+};
+
 export const setCookieImpl = (event, name, value, options) => {
+  checkCookieOption("path", options.path);
+  checkCookieOption("domain", options.domain);
   const cookieOptions = { path: "/", httpOnly: true, secure: true, sameSite: "lax", ...options };
   responseHeaders(event).append("set-cookie", serializeCookie(name, value, cookieOptions));
 };
 
 export const deleteCookieImpl = (event, name, options) => {
-  const cookieOptions = { path: "/", ...options, maxAge: 0, expires: new Date(0) };
+  checkCookieOption("path", options.path);
+  checkCookieOption("domain", options.domain);
+  const cookieOptions = { path: "/", secure: true, ...options, maxAge: 0, expires: new Date(0) };
   responseHeaders(event).append("set-cookie", serializeCookie(name, "", cookieOptions));
 };
 
 export const setResponseStatusImpl = (event, status) => {
+  if (event.response == null) throw new Error("purs-solid: this request event has no response");
   event.response.status = status;
 };
 
@@ -40,15 +51,14 @@ export const setLocalImpl = (event, name, value) => {
   event.locals[name] = { value };
 };
 
-// A single enumerable symbol survives Solid's request copies. Keep the
-// namespaces and entries on the request, never in a process-wide cache.
-const registries = Symbol.for("purs-solid.request-locals");
+// Store each registry entry directly under an enumerable symbol on event.locals
+// so shallow copies stay isolated and survive Solid's request cloning.
+const registryKey = (namespace, name) =>
+  Symbol.for("purs-solid.request-local:" + JSON.stringify([namespace, name]));
 
 export const readLocalImpl = (event, namespace, name) =>
-  event.locals[registries]?.get(namespace)?.get(name) ?? null;
+  event.locals[registryKey(namespace, name)] ?? null;
 
 export const writeLocalImpl = (event, namespace, name, value) => {
-  const scopes = (event.locals[registries] ??= new Map());
-  if (!scopes.has(namespace)) scopes.set(namespace, new Map());
-  scopes.get(namespace).set(name, { value });
+  event.locals[registryKey(namespace, name)] = { value };
 };

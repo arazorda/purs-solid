@@ -7,8 +7,10 @@ import Solid.Setup as Setup
 
 import Control.Promise (Promise, toAffE)
 import Data.Argonaut.Core (Json, fromString, fromNumber)
+import Data.Argonaut.Parser (jsonParser)
 import Data.Array (range)
 import Data.Foldable (for_)
+import Data.Generic.Rep (class Generic)
 import Data.Int as Int
 import Data.Either (Either(..), isLeft)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
@@ -18,6 +20,8 @@ import Effect.Aff as Aff
 import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
+import Foreign.Object (Object)
+import Solid.Reactivity (withFlush)
 import Solid.Start.Mutation as Mutation
 import Solid.Start.Read as Read
 import Solid.Revision as Revision
@@ -44,6 +48,14 @@ import Web.Fetch.Response (Response)
 echo :: ServerQuery { name :: String, tag :: Maybe String } { greeting :: String }
 echo = serverQuery \{ name, tag } ->
   pure { greeting: "hello " <> name <> maybe "" (\t -> " (" <> t <> ")") tag }
+
+data MultiArg = Empty | Pair Int String
+
+derive instance Generic MultiArg _
+derive instance Eq MultiArg
+instance Show MultiArg where
+  show Empty = "Empty"
+  show (Pair a b) = "Pair " <> show a <> " " <> show b
 
 newtype UserId = UserId String
 
@@ -214,7 +226,7 @@ spec = describe "Solid.Start" do
       Request.deleteCookie "session" {} event
     scoped.status `shouldEqual` 201
     scoped.trace `shouldEqual` "a, b"
-    scoped.headers `shouldEqual` [ "session=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT" ]
+    scoped.headers `shouldEqual` [ "session=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure" ]
 
   solidIt "unbundled server functions have independent query identities" do
     let key = Query.queryKey (Query.queryServer echo)
@@ -222,7 +234,7 @@ spec = describe "Solid.Start" do
     shouldEqual (key == Query.queryKey (Query.queryServer session)) false
 
   solidIt "replies carry redirects, reloads and values" do
-    replyInfo (redirectWith { status: 303 } "/done" :: Reply Int) `shouldEqual` { status: 303, location: "/done", revalidate: "", value: null }
+    replyInfo (redirectWith { status: 303 } (Refined.urlOrHash "/done") :: Reply Int) `shouldEqual` { status: 303, location: "/done", revalidate: "", value: null }
     todos <- liftEffect (Query.query "todos" (\(_ :: Unit) -> pure [ "a" ]))
     other <- liftEffect (Query.query "todos" (\(_ :: Unit) -> pure 7))
     let key = Query.queryKey todos
@@ -292,6 +304,53 @@ spec = describe "Solid.Start" do
     scoped <- liftEffect $ withRequestEventImpl request (SSR.renderToString (Component.element notFound {}))
     render scoped.result >>= shouldEqual true
     scoped.status `shouldEqual` 404
+
+  solidIt "withFlush executes and returns its value on the server" do
+    value <- liftEffect (withFlush (pure 42))
+    value `shouldEqual` 42
+
+  solidIt "codecs reject prototype pollution, Object.prototype keys, and chain multi-version migrations" do
+    let
+      protoObj = jsonParser """{"__proto__":{"isAdmin":1}}""" >>= Codec.decode (Codec.derived :: Codec.Codec (Object (Object Int)))
+      ctorRec = jsonParser "{}" >>= Codec.decode (Codec.record { constructor: Codec.record {} })
+      v1 = Codec.int
+      v2 = Codec.record { n: Codec.int }
+      v3 = Codec.record { n: Codec.int, tag: Codec.string }
+      chained =
+        Codec.migrateFrom @"1" v1 (\n -> Right { n, tag: "from-v1" })
+          (Codec.migrate @"2" @"3" v2 (\r -> Right { n: r.n, tag: "from-v2" }) v3)
+      fromV1 = Codec.decode chained (Codec.encode (Codec.versioned @"1" v1) 7)
+      fromV2 = Codec.decode chained (Codec.encode (Codec.versioned @"2" v2) { n: 8 })
+      fromV3 = Codec.decode chained (Codec.encode chained { n: 9, tag: "v3" })
+      multiCodec = Codec.derivedGeneric :: Codec.Codec MultiArg
+      roundTripped = Codec.decode multiCodec (Codec.encode multiCodec (Pair 3 "ok"))
+    isLeft protoObj `shouldEqual` true
+    isLeft ctorRec `shouldEqual` true
+    fromV1 `shouldEqual` Right { n: 7, tag: "from-v1" }
+    fromV2 `shouldEqual` Right { n: 8, tag: "from-v2" }
+    fromV3 `shouldEqual` Right { n: 9, tag: "v3" }
+    roundTripped `shouldEqual` Right (Pair 3 "ok")
+
+  solidIt "idempotent mutations authenticate before decoding and normalize UUID case" do
+    runs <- liftEffect (Ref.new 0)
+    let
+      guarded = Mutation.idempotent (Aff.throwError (Exception.error "unauthorized")) \_ (n :: Int) -> pure n
+      echoed = Mutation.idempotent (pure "alice") \_ (n :: Int) -> liftEffect (Ref.modify (_ + 1) runs) $> n
+      uuidLower = "550e8400-e29b-41d4-a716-446655440000"
+      uuidUpper = "550E8400-E29B-41D4-A716-446655440000"
+    authFail <- Aff.attempt (toAffE (rawCall guarded (fromString "not-an-attempt")))
+    ( case authFail of
+        Left err -> Left (Exception.message err)
+        Right _ -> Right unit
+    ) `shouldEqual` Left "unauthorized"
+    _ <- toAffE (rawCall echoed (Codec.encode (Codec.record { key: Codec.string, input: Codec.int }) { key: uuidLower, input: 5 }))
+    _ <- toAffE (rawCall echoed (Codec.encode (Codec.record { key: Codec.string, input: Codec.int }) { key: uuidUpper, input: 5 }))
+    liftEffect (Ref.read runs) >>= shouldEqual 1
+
+  solidIt "comma query keys degrade cleanly in revalidate headers" do
+    q <- liftEffect (Query.query "comma" (\(x :: { a :: Int, b :: Int }) -> pure (x.a + x.b)))
+    let info = replyInfo (reloadWith { revalidate: [ Query.queryKeyFor q { a: 1, b: 2 } ] } :: Reply Int)
+    info.revalidate `shouldEqual` queryName (Query.queryKey q)
   where
   maybe' err = case _ of
     Just event -> pure event

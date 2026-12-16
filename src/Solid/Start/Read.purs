@@ -4,9 +4,8 @@ module Solid.Start.Read (module Exports, getText, parallel, fail, delay, local, 
 import Prelude
 import Control.Parallel (parTraverse)
 import Data.Either (either)
-import Solid.Internal.Id (Id)
-import Solid.Internal.Revision (Snapshot(..), validate)
 import Data.Maybe (Maybe)
+import Data.String as String
 import Data.Symbol (class IsSymbol)
 import Effect.Aff (Milliseconds, error, throwError)
 import Effect.Aff as Aff
@@ -14,6 +13,8 @@ import Effect.Class (liftEffect)
 import Fetch (fetch)
 import Prim.Row as Row
 import Solid.Codec (Codec)
+import Solid.Internal.Id (Id)
+import Solid.Internal.Revision (Snapshot(..), validate)
 import Solid.Internal.ServerFunction (Read(..), runRead)
 import Solid.Internal.ServerFunction (Read) as Exports
 import Solid.Start.RequestEvent (RequestEvent, Registry, readLocal)
@@ -26,8 +27,12 @@ snapshot id version value = do
 
 getText :: String -> Read String
 getText url = Read do
+  unless (String.startsWith (String.Pattern "https://") url || String.startsWith (String.Pattern "http://") url)
+    (throwError (error "GET requires an HTTP(S) URL"))
   response <- fetch url {}
-  unless response.ok (throwError (error ("GET failed with status " <> show response.status)))
+  unless response.ok do
+    void response.text
+    throwError (error ("GET failed with status " <> show response.status))
   response.text
 
 parallel :: forall a b. (a -> Read b) -> Array a -> Read (Array b)

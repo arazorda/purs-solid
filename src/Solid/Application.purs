@@ -88,10 +88,12 @@ render app@(Application _ defaults _ _) props = liftEffect (capture defaults) >>
 
 renderWith :: forall name version flags props. Inputs flags -> Application name version flags (Record props) -> Record props -> Aff (Either Error Page)
 renderWith inputs app@(Application build _ codec (Component root)) props = do
-  let raw = Codec.encode codec { build, inputs, props }
-  case jsonParser (stringify raw) >>= inspect app of
+  let
+    raw = Codec.encode codec { build, inputs, props }
+    encodedText = stringify raw
+  case jsonParser encodedText >>= inspect app of
     Left err -> pure (Left (error err))
-    Right decoded | stringify (Codec.encode codec decoded) /= stringify raw ->
+    Right decoded | stringify (Codec.encode codec decoded) /= encodedText ->
       pure (Left (error "Unstable application codec round trip"))
     Right decoded -> do
       let view = UI.element (root decoded.inputs) decoded.props

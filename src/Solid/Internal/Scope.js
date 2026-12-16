@@ -19,5 +19,5 @@ export const runManagedImpl = (run) => () => {
     }
     throw error;
   }
-  return release;
+  return stack.length ? release : undefined;
 };

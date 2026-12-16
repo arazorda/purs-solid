@@ -1,5 +1,5 @@
 -- | One in-flight submission per hook. Retries reuse the original input and key.
-module Solid.Start.Mutation (class Mutation, useMutation, idempotent, module Edits, Conflict, versioned, module Exports, Controls, Status, Retry, view) where
+module Solid.Start.Mutation (class Mutation, useMutation, idempotent, idempotentVersioned, module Edits, Conflict, versioned, module Exports, Controls, Status, Retry, view) where
 
 import Prelude
 
@@ -43,13 +43,27 @@ versioned
   -> ServerMutation (Change entity (Record patch)) (Either (Conflict entity) b)
 versioned commit = serverMutation \(Change { id, expectedRevision, change }) -> commit id expectedRevision change
 
--- | Authenticate every attempt, including cache hits. Persist the key with
--- | the write to cover restarts, other workers and ambiguous failures.
+-- | Authenticate every attempt before decoding, including cache hits. Persist
+-- | the key with the write to cover restarts, other workers and ambiguous failures.
 idempotent :: forall a b. Serializable a => Serializable b => Aff String -> (String -> a -> Aff b) -> Retryable a b
 idempotent principal write = deduplicate \raw -> fromAff do
-  Attempt { key, input } <- (decodeAff raw :: Aff (Attempt a))
   scope <- principal
+  Attempt { key, input } <- (decodeAff raw :: Aff (Attempt a))
   pure { scope, key, input: wire.encode input, execute: fromAff (wire.encode <$> write key input) }
+
+-- | Combine optimistic concurrency checks with idempotent retry deduplication.
+idempotentVersioned
+  :: forall entity patch b
+   . Row.Lacks "id" patch
+  => Row.Lacks "revision" patch
+  => Row.Lacks "expectedRevision" patch
+  => Serializable (Record patch)
+  => Serializable b
+  => Aff String
+  -> (String -> Id entity -> Revision entity -> Record patch -> Aff (Either (Conflict entity) b))
+  -> Retryable (Change entity (Record patch)) (Either (Conflict entity) b)
+idempotentVersioned principal commit =
+  idempotent principal \key (Change { id, expectedRevision, change }) -> commit key id expectedRevision change
 
 foreign import deduplicate
   :: forall a b

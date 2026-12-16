@@ -12,4 +12,15 @@ export const validate = (duplicate, success, project, values) => {
 
 // SameValueZero, matching Set in validate (including NaN).
 export const same = (a) => (b) => a === b || (a !== a && b !== b);
-export const applyPatch = (patch) => (value) => ({ ...value, ...patch });
+
+export const updateRowImpl = (key, makePatch, rows) => {
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (row.key === key || (row.key !== row.key && key !== key)) {
+      const next = rows.slice();
+      next[i] = { key: row.key, value: { ...row.value, ...makePatch(row.value) } };
+      return next;
+    }
+  }
+  return rows;
+};

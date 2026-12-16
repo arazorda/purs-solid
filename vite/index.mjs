@@ -59,29 +59,45 @@ const splitLazyImports = (code) => {
     }
   }
   const split = new Set();
-  t.traverseFast(ast, (node) => {
-    if (t.isIdentifier(node) && imports.has(node.name)) uses.set(node.name, (uses.get(node.name) ?? 0) + 1);
-    if (!t.isCallExpression(node) || node.arguments.length !== 1) return;
-    // purs may pass an erased Row.Lacks dictionary before the component.
-    const call = t.isIdentifier(node.callee) ? aliases.get(node.callee.name) :
-      t.isCallExpression(node.callee) && node.callee.arguments.length === 0 ? node.callee.callee : node.callee;
-    const callee = member(call);
-    const arg = node.arguments[0];
-    const target = member(arg);
-    if (!callee || !target) return;
-    const method = call.property.name;
-    const module = callee.source.value;
-    if (!(module === "../Solid.Component/index.js" && ["lazy", "clientOnly"].includes(method)) &&
-        !(module === "../Solid.Internal.View/index.js" && ["lazyImpl", "clientOnlyImpl"].includes(method)) &&
-        !(module === "../Solid.Router/index.js" && method === "lazyRoutes")) return;
-    const name = arg.object.name;
-    split.add(name);
-    uses.set(name, (uses.get(name) ?? 0) - 1);
-    edits.push([arg, '{ name: ' + JSON.stringify(arg.property.name) + ', load: () => import(' + JSON.stringify(target.source.value) + ') }']);
-  });
+  const walk = (node, parent, key) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child, parent, key);
+      return;
+    }
+    if (t.isIdentifier(node) && imports.has(node.name)) {
+      const nonReference =
+        t.isImportNamespaceSpecifier(parent) ||
+        (key === "property" && t.isMemberExpression(parent) && !parent.computed) ||
+        (key === "key" && (t.isObjectProperty(parent) || t.isObjectMethod(parent)) && !parent.computed);
+      if (!nonReference) uses.set(node.name, (uses.get(node.name) ?? 0) + 1);
+    }
+    if (t.isCallExpression(node) && node.arguments.length === 1) {
+      // purs may pass an erased Row.Lacks dictionary before the component.
+      const call = t.isIdentifier(node.callee) ? aliases.get(node.callee.name) :
+        t.isCallExpression(node.callee) && node.callee.arguments.length === 0 ? node.callee.callee : node.callee;
+      const callee = member(call);
+      const arg = node.arguments[0];
+      const target = member(arg);
+      if (callee && target) {
+        const method = call.property.name;
+        const module = callee.source.value;
+        if ((module === "../Solid.Component/index.js" && ["lazy", "clientOnly"].includes(method)) ||
+            (module === "../Solid.Internal.View/index.js" && ["lazyImpl", "clientOnlyImpl"].includes(method)) ||
+            (module === "../Solid.Router/index.js" && method === "lazyRoutes")) {
+          const name = arg.object.name;
+          split.add(name);
+          uses.set(name, (uses.get(name) ?? 0) - 1);
+          edits.push([arg, '{ name: ' + JSON.stringify(arg.property.name) + ', load: () => import(' + JSON.stringify(target.source.value) + ') }']);
+        }
+      }
+    }
+    for (const childKey of t.VISITOR_KEYS[node.type] ?? []) walk(node[childKey], node, childKey);
+  };
+  walk(ast.program, null, null);
   if (!edits.length) return null;
   for (const name of split) {
-    if (uses.get(name) === 1) edits.push([imports.get(name), ""]);
+    if ((uses.get(name) ?? 0) === 0) edits.push([imports.get(name), ""]);
   }
   for (const [node, text] of edits.sort(([a], [b]) => b.start - a.start)) {
     code = code.slice(0, node.start) + text + code.slice(node.end);
@@ -101,8 +117,11 @@ const serverExports = (id, module, specifiers) => {
     return specifiers.filter((s) => !s.reExport);
   }
   const corefn = path.join(path.dirname(path.dirname(path.dirname(id))), "output", module, "corefn.json");
-  const { exports, reExports } = JSON.parse(readFileSync(corefn, "utf8"));
-  if (!reExports["Solid.Start.UseServer"]?.includes(marker)) return null;
+  if (!existsSync(corefn)) return null;
+  const raw = readFileSync(corefn, "utf8");
+  if (!raw.includes('"Solid.Start.UseServer"')) return null;
+  const { exports, reExports } = JSON.parse(raw);
+  if (!reExports?.["Solid.Start.UseServer"]?.includes(marker)) return null;
   return exports.map((name) => {
     const escaped = [name, `$$${name}`, name.replaceAll("'", "$p")];
     const found = specifiers.find((s) => !s.reExport && escaped.includes(exportName(s.exported)));
@@ -166,9 +185,10 @@ export default function pursSolid({ compileViews = true, ...options } = {}) {
       }
     },
     transform: {
-      filter: { id: compiledModule, code: /useServer|Solid\$dStart\$dServerFunction/ },
+      filter: { id: compiledModule },
       handler(code, id) {
-        const [, , module] = id.match(compiledModule);
+        const [, es, module] = id.match(compiledModule);
+        if (!es && !code.includes(marker)) return null;
         const result = markServerModule(code, id, module, this.environment.config.consumer === "server");
         return result && { code: result, map: null };
       },

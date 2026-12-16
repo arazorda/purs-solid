@@ -35,9 +35,12 @@ export const hrefImpl = (toNullable, pattern, params) => {
     else {
       const value = segment.optional ? toNullable(params[segment.name]) : params[segment.name];
       if (value === null) continue;
-      if (segment.rest) out.push(String(value).split("/").map(encode).join("/"));
-      else out.push(encode(String(value)));
+      if (segment.rest) {
+        for (const part of String(value).split("/")) if (part !== "") out.push(encode(part));
+      } else {
+        out.push(encode(String(value)));
+      }
     }
   }
-  return "/" + out.join("/");
+  return "/" + out.filter((s) => s !== "").join("/");
 };

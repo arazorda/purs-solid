@@ -1,7 +1,6 @@
 module Site.Samples.Router where
 
 import Prelude
-import Solid.Refined (urlOrHash)
 
 import Data.Maybe (Maybe, fromMaybe)
 import Solid.Component as Component
@@ -16,7 +15,7 @@ app = Component.component \_ -> do
   router <- Router.createRouter
     { routes:
         [ Router.route @"/" \_ -> pure $
-            H.a { href: urlOrHash (href @"/users/:id<int>" { id: 7 }) } "User 7"
+            H.a { href: href @"/users/:id<int>" { id: 7 } } "User 7"
         , Router.route @"/users/:id<int>" \props -> do
             search <- useSearch @(tab :: Maybe String)
             let

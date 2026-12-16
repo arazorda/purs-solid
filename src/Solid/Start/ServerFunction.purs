@@ -17,8 +17,9 @@ import Data.Argonaut.Core (Json)
 import Data.Either (Either(..))
 import Data.Maybe (maybe)
 import Effect (Effect)
-import Effect.Aff (Aff, effectCanceler, makeAff)
-import Effect.Exception (Error, throw)
+import Effect.Aff (Aff, effectCanceler, error, makeAff, throwError)
+import Effect.Class (liftEffect)
+import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1, EffectFn5, mkEffectFn1, runEffectFn5)
 import Prim.Row as Row
 import Solid.Internal.Reply (Reply)
@@ -49,9 +50,9 @@ foreign import mutationImpl :: forall a b. (Json -> Effect (Promise (Reply Json)
 -- | A server function that also gets the request it runs in.
 serverQueryWithEvent
   :: forall a b. Serializable a => Serializable b => (RequestEvent -> a -> Read b) -> ServerQuery a b
-serverQueryWithEvent run = serverFunctionImpl \argument ->
-  getRequestEvent >>= maybe (throw "purs-solid: server function called outside of a request") \event ->
-    fromAff (decodeAff argument >>= runRead <<< run event <#> wire.encode)
+serverQueryWithEvent run = serverFunctionImpl \argument -> fromAff do
+  event <- liftEffect getRequestEvent >>= maybe (throwError (error "purs-solid: server function called outside of a request")) pure
+  decodeAff argument >>= runRead <<< run event <#> wire.encode
 
 -- | Runs directly on the server and over the network from the client.
 -- | Killing the fiber aborts the request.

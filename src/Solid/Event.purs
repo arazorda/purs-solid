@@ -4,6 +4,7 @@ module Solid.Event
   ( module Exports
   , handler
   , handle
+  , lift
   , Task
   , TaskFor
   , class Owns
@@ -30,14 +31,13 @@ import Data.Either (Either)
 import Data.Maybe (Maybe(..))
 import Effect (Effect)
 import Effect.Aff (launchAff_, try, runAff, killFiber, error)
-import Solid.Internal.Setup (Owned(..), Routed, SetupFor)
-import Solid.Internal.View (Universal)
+import Solid.Internal.Setup (Owned(..), SetupFor)
 import Effect.Console as Console
 import Effect.Class (liftEffect)
 import Effect.Exception (Error)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import Solid.Internal.Scope (DispatchFor(..), EventFor(..), Global, Load(..), Sink(..))
+import Solid.Internal.Scope (DispatchFor(..), Event, EventFor(..), Global, Load(..), Sink(..))
 import Solid.Internal.Scope (Dispatch, DispatchFor, Event, EventFor) as Exports
 import Solid.Signal (Accessor, getCommitted)
 import Web.DOM.Element (getBoundingClientRect)
@@ -55,6 +55,10 @@ handle input respond e = Dispatch do
   captured <- getCommitted input
   case respond captured e of Event run -> run
 
+-- | Lift an unscoped event action into a scoped component region.
+lift :: forall s a. Event a -> EventFor s a
+lift (Event run) = Event run
+
 -- | One independent lane per createTask, closed on owner disposal.
 foreign import data TaskFor :: Type -> Type
 
@@ -64,10 +68,7 @@ type Task = TaskFor Global
 class Monad m <= Owns m s | m -> s where
   createTask :: Policy -> m (TaskFor s)
 
-instance Owns (SetupFor Universal) Global where
-  createTask = createTaskImpl <<< policyName
-
-instance Owns (SetupFor Routed) Global where
+instance Owns (SetupFor env) Global where
   createTask = createTaskImpl <<< policyName
 
 instance Owns (Owned s) s where

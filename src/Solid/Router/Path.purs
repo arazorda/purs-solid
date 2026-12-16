@@ -9,8 +9,11 @@ module Solid.Router.Path
   ( class PathParams
   , class ParsePath
   , class ParseSegment
+  , class SkipStatic
+  , class SkipStaticChar
   , class ParseName
   , class ParseNameChar
+  , class AfterOptional
   , class ParseFilter
   , class ParseFilterChar
   , class ParamFilter
@@ -26,6 +29,7 @@ import Data.Symbol (class IsSymbol, reflectSymbol)
 import Prim.Row as Row
 import Prim.Symbol as Symbol
 import Prim.TypeError (class Fail, Beside, Quote, Text)
+import Solid.Refined (SafeUrl, urlOrHash)
 import Type.Proxy (Proxy(..))
 
 -- | `params` is the row of params that `path` declares.
@@ -43,23 +47,46 @@ else instance (Symbol.Cons head tail path, ParseSegment head tail params) => Par
 class ParseSegment :: Symbol -> Symbol -> Row Type -> Constraint
 class ParseSegment head tail params | head tail -> params
 
-instance ParseName tail "" String params => ParseSegment ":" tail params
+instance ParsePath tail params => ParseSegment "/" tail params
+else instance ParseName tail "" String params => ParseSegment ":" tail params
 else instance ParseName tail "" String params => ParseSegment "*" tail params
-else instance ParsePath tail params => ParseSegment head tail params
+else instance SkipStatic tail params => ParseSegment head tail params
+
+class SkipStatic :: Symbol -> Row Type -> Constraint
+class SkipStatic rest params | rest -> params
+
+instance SkipStatic "" ()
+else instance (Symbol.Cons head tail rest, SkipStaticChar head tail params) => SkipStatic rest params
+
+class SkipStaticChar :: Symbol -> Symbol -> Row Type -> Constraint
+class SkipStaticChar head tail params | head tail -> params
+
+instance ParsePath tail params => SkipStaticChar "/" tail params
+else instance SkipStatic tail params => SkipStaticChar head tail params
 
 class ParseName :: Symbol -> Symbol -> Type -> Row Type -> Constraint
 class ParseName rest acc value params | rest acc value -> params
 
-instance Row.Cons acc value () params => ParseName "" acc value params
+instance Fail (Text "Route parameter name cannot be empty") => ParseName "" "" value params
+else instance Row.Cons acc value () params => ParseName "" acc value params
 else instance (Symbol.Cons head tail rest, ParseNameChar head tail acc value params) => ParseName rest acc value params
 
 class ParseNameChar :: Symbol -> Symbol -> Symbol -> Type -> Row Type -> Constraint
 class ParseNameChar head tail acc value params | head tail acc value -> params
 
-instance (ParsePath tail rest, Row.Cons acc value rest params) => ParseNameChar "/" tail acc value params
-else instance (ParsePath tail rest, Row.Cons acc (Maybe value) rest params) => ParseNameChar "?" tail acc value params
+instance Fail (Text "Route parameter name cannot be empty") => ParseNameChar "/" tail "" value params
+else instance (ParsePath tail rest, Row.Lacks acc rest, Row.Cons acc value rest params) => ParseNameChar "/" tail acc value params
+else instance Fail (Text "Route parameter name cannot be empty") => ParseNameChar "?" tail "" value params
+else instance (AfterOptional tail rest, Row.Lacks acc rest, Row.Cons acc (Maybe value) rest params) => ParseNameChar "?" tail acc value params
+else instance Fail (Text "Route parameter name cannot be empty") => ParseNameChar "<" tail "" value params
 else instance ParseFilter tail "" acc params => ParseNameChar "<" tail acc value params
 else instance (Symbol.Append acc head acc', ParseName tail acc' value params) => ParseNameChar head tail acc value params
+
+class AfterOptional :: Symbol -> Row Type -> Constraint
+class AfterOptional rest params | rest -> params
+
+instance AfterOptional "" ()
+else instance (Symbol.Cons "/" tail rest, ParsePath tail params) => AfterOptional rest params
 
 class ParseFilter :: Symbol -> Symbol -> Symbol -> Row Type -> Constraint
 class ParseFilter rest filter name params | rest filter name -> params
@@ -86,7 +113,8 @@ foreign import data RoutePattern :: Type
 foreign import routePattern :: String -> RoutePattern
 
 -- | `Nothing` optional params are left out; values are URI-encoded.
-href :: forall @path params. IsSymbol path => PathParams path params => { | params } -> String
-href params = runFn3 hrefImpl toNullable (routePattern (reflectSymbol (Proxy :: Proxy path))) params
+-- | Returns a validated relative `SafeUrl` directly usable in `H.a { href }`.
+href :: forall @path params. IsSymbol path => PathParams path params => { | params } -> SafeUrl
+href params = urlOrHash (runFn3 hrefImpl toNullable (routePattern (reflectSymbol (Proxy :: Proxy path))) params)
 
 foreign import hrefImpl :: forall params. Fn3 (Maybe String -> Nullable String) RoutePattern { | params } String

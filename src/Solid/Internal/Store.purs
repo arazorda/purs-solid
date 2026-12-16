@@ -12,8 +12,10 @@ module Solid.Internal.Store
   ) where
 
 import Data.Symbol (class IsSymbol, reflectSymbol)
+import Data.Unit (Unit)
 import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
+import Solid.Internal.Id (Id)
 import Solid.Internal.Tracked (Accessor, Async)
 import Type.Proxy (Proxy(..))
 
@@ -48,6 +50,10 @@ else instance StoreValue String where
 else instance StoreValue Boolean where
   preparer = noPreparer
 else instance StoreValue Char where
+  preparer = noPreparer
+else instance StoreValue Unit where
+  preparer = noPreparer
+else instance StoreValue (Id entity) where
   preparer = noPreparer
 else instance (RowToList r rl, StoreFields rl) => StoreValue (Record r) where
   preparer = recordPreparer (storeFields :: Fields rl)

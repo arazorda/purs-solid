@@ -30,7 +30,6 @@ module Solid.Async
 
 import Prelude
 
-import Control.Promise (Promise, toAffE)
 import Data.Argonaut.Core (Json)
 import Data.Either (Either(..), either)
 import Data.Maybe (Maybe)
@@ -41,7 +40,7 @@ import Effect.Aff (Aff, Milliseconds, effectCanceler, makeAff)
 import Effect.Aff as Aff
 import Effect.Class (liftEffect)
 import Effect.Exception (Error)
-import Effect.Uncurried (EffectFn1, EffectFn4, mkEffectFn1, runEffectFn1, runEffectFn4)
+import Effect.Uncurried (EffectFn1, EffectFn3, EffectFn4, mkEffectFn1, runEffectFn1, runEffectFn3, runEffectFn4)
 import Prim.Row as Row
 import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
@@ -163,10 +162,13 @@ refresh target = write (runEffectFn1 refreshImpl target)
 foreign import refreshImpl :: forall a. EffectFn1 (Refresh a) Unit
 
 -- | Re-runs the async work and waits until the graph settles with the new value.
+-- | Killing the fiber stops waiting.
 refreshAff :: forall a. Refresh a -> Aff a
-refreshAff target = _.value <$> toAffE (runEffectFn1 refreshPromiseImpl target)
+refreshAff target = makeAff \done -> do
+  cancel <- runEffectFn3 refreshAffImpl target (mkEffectFn1 (done <<< Right)) (mkEffectFn1 (done <<< Left))
+  pure (effectCanceler cancel)
 
-foreign import refreshPromiseImpl :: forall a. EffectFn1 (Refresh a) (Promise { value :: a })
+foreign import refreshAffImpl :: forall a. EffectFn3 (Refresh a) (EffectFn1 a Unit) (EffectFn1 Error Unit) (Effect Unit)
 
 -- | `true` while a change to `accessor`'s value is in flight. Not `true` for
 -- | the first load (that's what loading boundaries are for), nor for a bare
@@ -182,11 +184,14 @@ latest = fromAccessor <<< latestImpl <<< toAccessor
 
 foreign import latestImpl :: forall a. Accessor a -> Accessor a
 
--- | Waits for `value` to settle and returns it.
+-- | Waits for `value` to settle and returns it. Killing the fiber disposes the
+-- | internal watcher cleanly.
 resolve :: forall f a. Tracked f => f a -> Aff a
-resolve value = _.value <$> toAffE (runEffectFn1 resolveImpl (toAccessor value))
+resolve value = makeAff \done -> do
+  cancel <- runEffectFn3 resolveImpl (toAccessor value) (mkEffectFn1 (done <<< Right)) (mkEffectFn1 (done <<< Left))
+  pure (effectCanceler cancel)
 
-foreign import resolveImpl :: forall a. EffectFn1 (Accessor a) (Promise { value :: a })
+foreign import resolveImpl :: forall a. EffectFn3 (Accessor a) (EffectFn1 a Unit) (EffectFn1 Error Unit) (Effect Unit)
 
 type UntilOptions =
   ( -- | Fail with a `TimeoutError` if the value doesn't arrive in time.

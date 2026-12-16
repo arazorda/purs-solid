@@ -15,7 +15,12 @@ export const createTaskImpl = (policy) => () => {
   const cancel = () => {
     const jobs = [...running];
     running.clear();
-    for (const job of jobs) job.cancel?.();
+    const errors = [];
+    for (const job of jobs) {
+      try { job.cancel?.(); } catch (error) { errors.push(error); }
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) throw new AggregateError(errors, "Event task cancellation failed");
   };
   onCleanup(() => {
     closed = true;
@@ -24,20 +29,29 @@ export const createTaskImpl = (policy) => () => {
   });
 
   const start = ({ launch, deliver }) => {
-    const job = {};
+    const job = { done: false };
     running.add(job);
     const finish = (result) => () => {
       if (!running.has(job)) return;
+      job.done = true;
+      running.delete(job);
       try {
         deliver(result)();
       } finally {
-        running.delete(job);
         if (pending.length) queueMicrotask(drain);
       }
     };
-    const stop = launch(finish)();
+    let stop;
+    try {
+      stop = launch(finish)();
+    } catch (error) {
+      job.done = true;
+      running.delete(job);
+      if (pending.length) queueMicrotask(drain);
+      throw error;
+    }
     if (running.has(job)) job.cancel = stop;
-    else stop();
+    else if (!job.done) stop();
   };
 
   const drain = () => {

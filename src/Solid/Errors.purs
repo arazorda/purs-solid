@@ -3,7 +3,9 @@
 -- | marked safe.
 module Solid.Errors
   ( configureClientErrors
+  , clearClientErrors
   , configureServerErrors
+  , clearServerErrors
   , resetErrorHalt
   , markSafeError
   , isSafeError
@@ -22,6 +24,7 @@ configureClientErrors :: (Error -> Sink Unit) -> Effect Unit
 configureClientErrors = runEffectFn1 configureClientErrorsImpl
 
 foreign import configureClientErrorsImpl :: EffectFn1 (Error -> Sink Unit) Unit
+foreign import clearClientErrors :: Effect Unit
 
 -- | The app-wide server hook: sees every error the server handles (fallbacks,
 -- | rejected boundaries, server-function throws). A render's `onError` comes first.
@@ -29,6 +32,7 @@ configureServerErrors :: (Error -> Sink Unit) -> Effect Unit
 configureServerErrors = runEffectFn1 configureServerErrorsImpl
 
 foreign import configureServerErrorsImpl :: EffectFn1 (Error -> Sink Unit) Unit
+foreign import clearServerErrors :: Effect Unit
 
 -- | Restarts the reactive system after an uncaught error halted it.
 foreign import resetErrorHalt :: Effect Unit

@@ -519,6 +519,28 @@ spec = describe "views" do
       html mounted >>= shouldEqual "<div><em>light</em><em>dark</em></div>"
       liftEffect mounted.dispose
 
+  describe "rendering edge cases" do
+    solidIt "renders table/tr/td without implicit tbody corruption" do
+      mounted <- mount $ H.table {} [ H.tr {} [ H.td { id: "cell" } "hello" ] ]
+      html mounted >>= shouldEqual """<table><tr><td id="cell">hello</td></tr></table>"""
+      liftEffect mounted.dispose
+
+    solidIt "errored reset can be called directly from Event.handler" do
+      shouldFail <- signal true
+      let
+        body = Component.component \_ -> pure $ JSX.reactive $ shouldFail.get <#> \bad ->
+          if bad then unsafeCrashWith "oops" else text "recovered"
+      mounted <- mount $ Control.errored
+        (\_ reset -> pure $ H.button { id: "retry", onClick: Event.handler \_ -> set shouldFail.set false *> reset } "Retry")
+        (Component.element body {})
+      html mounted >>= shouldEqual """<button id="retry">Retry</button>"""
+      btn <- query "#retry" mounted
+      liftEffect case btn of
+        Nothing -> pure unit
+        Just b -> click b
+      html mounted >>= shouldEqual "recovered"
+      liftEffect mounted.dispose
+
 foreign import inputValue :: Element -> Effect String
 foreign import tagName :: Element -> Effect String
 foreign import documentTitle :: Effect String

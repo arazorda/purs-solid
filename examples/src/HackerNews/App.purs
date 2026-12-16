@@ -85,11 +85,11 @@ storyRow :: Accessor Story -> JSX
 storyRow row = H.li { class: "news-item" }
   [ H.span { class: "score" } (show <<< _.points <$> row)
   , H.span { class: "title" }
-      [ H.a { href: row <#> \s -> fromMaybe (urlOrHash $ href @"/stories/:id<int>" { id: s.id }) (s.url) } (_.title <$> row) ]
+      [ H.a { href: row <#> \s -> fromMaybe (href @"/stories/:id<int>" { id: s.id }) (s.url) } (_.title <$> row) ]
   , H.br {}
   , H.span { class: "meta" }
       [ text (row <#> \s -> "by " <> fromMaybe "anonymous" (s.by) <> " | ")
-      , H.a { href: row <#> \s -> urlOrHash $ href @"/stories/:id<int>" { id: s.id } } (row <#> \s -> show s.comments <> " comments")
+      , H.a { href: row <#> \s -> href @"/stories/:id<int>" { id: s.id } } (row <#> \s -> show s.comments <> " comments")
       ]
   ]
 
@@ -119,7 +119,7 @@ commentView = Component.component \{ comment, tree } -> do
   open /\ setOpen <- createSignal true
   pure $ H.li { class: "comment" }
     [ H.div { class: "by" }
-        [ H.a { href: urlOrHash (href @"/users/:id" { id: fromMaybe "" (comment.by) }) } (fromMaybe "anonymous" (comment.by)) ]
+        [ H.a { href: href @"/users/:id" { id: fromMaybe "" (comment.by) } } (fromMaybe "anonymous" (comment.by)) ]
     , H.div { class: "text" } (html (sanitize comment.html))
     , if Map.member comment.id tree then
         H.div {}

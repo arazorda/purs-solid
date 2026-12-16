@@ -92,7 +92,8 @@ pure $ H.button
 - `Event.latest` abbreviates `Event.send <$> Event.createTask Event.Latest`. `Latest` cancels earlier work and ignores superseded results. Use a separate task for each independent input.
 - `Queue` starts each submission after its predecessor finishes. `Parallel` allows responses in completion order.
 - `Action.dispatch task steps input receive` uses the same policy. Use `Action.await` with a `Load` and call typed setters directly. Arbitrary `liftEffect` and `liftAff` are unavailable inside an action.
-- `Router.Action.useSubmit Event.Queue rename` allocates its own task. A redirect that disposes the page suppresses its callback. Cancellation stops delivery and requests cancellation of the running fiber. It cannot undo external work already accepted by a server or force an uncancellable promise to stop.
+- `Router.Action.useSubmit Event.Queue rename` allocates its own task. Register `Router.Action.onSubmit` and `onSettled` inside `RouteSetup` so hooks clean up when the route leaves. A redirect that disposes the page suppresses its callback. Cancellation stops delivery and requests cancellation of the running fiber. It cannot undo external work already accepted by a server or force an uncancellable promise to stop.
+- `Event.lift` lifts an unscoped `Event` into `EventFor s`, `Scope.liftSettled` lifts `Settled` into `SettledFor s`, and `Reactivity.liftTracked` lifts an outer `Accessor` or `Async` into a component region.
 - `Event.sendDetached` explicitly lets a load and its callback outlive the component. The result must be inspectable. Its `Detached` callback can use `Event.logDetached` and cannot run setters, DOM operations or tasks.
 
 ## Load before rendering
@@ -138,7 +139,7 @@ A plain `Component.component` cannot call these hooks, `useNavigate`, `useSearch
 
 Declare a `ServerQuery` with `serverQuery` or `serverQueryWithEvent`. Its `Read` body supports `Read.getText`, `Read.parallel`, `Read.delay`, `Read.fail` and `Read.local`. Move an existing database read into a reviewed adapter using `Unsafe.readAdapter`. Give that adapter read-only database credentials. Restrict outbound URLs to trusted destinations. The type system cannot verify the behavior of an HTTP service.
 
-Use `serverMutation` for a write that returns data. Use `serverReply` with `serverAction` for a redirect, reload or response with headers. Only a query can go through `load` or the query cache.
+Use `serverMutation` for a write that returns data. Use `Mutation.idempotentVersioned` to combine optimistic revision checks with idempotent retry deduplication. Use `serverReply` with `serverAction` for a redirect (`SafeUrl`), reload or response with headers. Only a query can go through `load` or the query cache.
 
 ### Edit the snapshot the user saw
 
@@ -228,7 +229,7 @@ userCodec = Codec.record
   }
 ```
 
-Every field is required on the wire. Extra fields are ignored. `maybe` uses a zero- or one-element array, preserving nested absences. `Codec.wrapped` lifts a codec through a `Newtype`. For `data Status = Online | Offline String`, derive `Generic Status _` and use `Codec.generic (Codec.sum Codec.nullary (Codec.constructor Codec.string))`. The wire representation uses constructor names and payloads. Reordering constructors preserves the format. Renaming one requires a migration. `Codec.versioned @"2" codec` rejects other versions. With `Codec.migrate @"1" @"2" old upgrade current`, reads accept either declared version and writes always use version 2. An invalid version 2 payload never retries the older decoder.
+Every field is required on the wire. Extra fields are ignored. `maybe` uses a zero- or one-element array, preserving nested absences. `Codec.wrapped` lifts a codec through a `Newtype`. For `data Status = Online | Offline String`, derive `Generic Status _` and use `Codec.derivedGeneric` (or `Codec.generic` with `sum`, `product`, `nullary` and `constructor`). The wire representation uses constructor names and payloads. Reordering constructors preserves the format. Renaming one requires a migration. `Codec.versioned @"2" codec` rejects other versions. With `Codec.migrate @"1" @"2" old upgrade current` (and `Codec.migrateFrom @"0" ...` for longer chains), reads accept declared versions and writes always use the current version. An invalid current payload never retries an older decoder.
 
 `Serializable` now supplies a codec for server function inputs and results, router queries, mutations and `Async.serialized`. An invalid payload fails before user code receives the typed value. Use `serverReply` for a server function returning `Reply`. The adapter preserves redirects, status and headers. `Async.onLoad` takes a `Sink Unit` for instrumentation that runs only when a load starts.
 
@@ -307,7 +308,7 @@ pure $ H.div {}
   ]
 ```
 
-- URL properties including `href`, `src`, `action` and `poster` require `SafeUrl` or a reactive equivalent. Handle the result of `Refined.safeUrl` for external values. `Refined.urlOrHash` is an explicit navigation fallback. `Router.Action.formAction` returns `Either String SafeUrl`. Apply your own origin policy for scripts, frames and form submissions.
+- URL properties including `href`, `src`, `action` and `poster` require `SafeUrl` or a reactive equivalent. `Router.href` returns `SafeUrl` directly and `Refined.mailtoUrl` constructs `mailto:` links from a validated `Email`. Handle the result of `Refined.safeUrl` for external values. `Refined.urlOrHash` is an explicit navigation fallback. `Router.Action.formAction` returns `Either String SafeUrl`. Apply your own origin policy for scripts, frames and form submissions.
 - `DOM.customElement` returns `Maybe JSX` and checks a conservative subset of hyphenated tag names. Use standard typed DOM events, `data-*` fields and `"on:pick": DOM.customEvent Codec.int receive` for a validated detail payload. `receive` gets an `Either String Int`. Use `Scope.setDataAttribute "state"` for imperative updates to `data-state`. Arbitrary tags and attribute setters moved to `Solid.Unsafe`.
 - `createBinding` pairs the read and write sides. `bindingSetter` supports programmatic updates. `Unsafe.customBinding` joins independent sources at an explicit interop boundary. A plain signal tuple cannot be passed to `bindValue` or `bindChecked`.
 - `bindValue` reserves `value`, `onInput` and `onValueInput`. `bindChecked` reserves `checked`, `onChange` and `onCheckedChange`. For manual control, use `onValueInput` or `onCheckedChange` to receive the captured value. Generic `targetValue` and `targetChecked` return `Maybe` because the current target can be missing or unsuitable.
@@ -316,7 +317,7 @@ pure $ H.div {}
 
 ## Share a rendering contract
 
-`JSX` is `View Universal`. `browserComponent` and `serverComponent` use `SetupFor Browser` and `SetupFor Server` respectively. Use `Setup.shared` to lift universal setup into either. Response headers and statuses require server setup. In universal components use `Setup.onServer (httpStatus 404)`, which skips that work in the browser and returns only `Unit`. Render those views through `Web.renderBrowser` and `SSR.renderServer` respectively. `Component.clientOnly` adapts a browser component to a universal one with a required fallback. Hydration requires a universal view.
+`JSX` is `View Universal`. `browserComponent` and `serverComponent` use `SetupFor Browser` and `SetupFor Server` respectively. Use `Setup.shared` to lift universal setup into either. Response headers and statuses require `ServerResponse` (`SetupFor Server` or `ServerDecl`). In universal components use `Setup.onServer (httpStatus 404)`, which accepts only non-allocating `ServerDecl` operations so server-only code cannot shift hydration IDs. Render those views through `Web.renderBrowser` and `SSR.renderServer` respectively. `Component.clientOnly` adapts a browser component to a universal one with a required fallback. Hydration requires a universal view.
 
 ### Declare the request inputs once
 
