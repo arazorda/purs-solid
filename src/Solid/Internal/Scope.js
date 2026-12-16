@@ -1,3 +1,5 @@
+export { onSettled as onSettledImpl } from "solid-js";
+
 // Each invocation owns one cleanup stack. Drain it even if acquisition
 // or an earlier cleanup throws. Solid may call the returned disposer twice.
 export const runManagedImpl = (run) => () => {

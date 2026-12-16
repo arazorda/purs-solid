@@ -87,6 +87,7 @@ data Opaque = Opaque String
 const accepted = [
   ['KeyedArray "id" Refined.UserId { id :: Refined.UserId, name :: String } -> Setup JSX', '\\initial -> do { users <- Store.collection @"id" initial; pure $ Control.forEachRow users \\user -> H.li {} (_.name <$> user) }'],
   ["Component.Component {}", 'Component.scoped \\_ -> do { n <- Owned.signal 0; double <- Reactivity.deriveMemo ((_ * 2) <$> n.value); pure $ H.button { onClick: Event.handler \\_ -> n.modify (_ + 1) } (show <$> double) }'],
+  ["Component.Component {}", 'Component.scoped \\_ -> do { n <- Owned.signal 0; Owned.onSettled (Scope.interval 1000 (n.modify (_ + 1))); pure $ H.p {} (show <$> n.value) }'],
   ["Component.Component {}", 'Component.scoped \\_ -> do { n <- Owned.signal 0; run <- Event.latest; pure $ H.button { onClick: Event.handler \\_ -> run (pure 1) (const (n.set 1)) } "Run" }'],
   ["Server.ServerQuery Int String -> Server.ServerMutation String String -> Component.Component { id :: Accessor Int }", " \\getUser saveUser -> Component.component \\props -> do { user <- Query.useQuery getUser props.id; save <- Mutation.useMutation saveUser; pure $ Control.await empty user.data \\current -> H.button { disabled: save.pending, onClick: Event.handle current save.run } current }"],
   ["Mutation.Retryable Int Int -> Setup JSX", "\\order -> do { save <- Mutation.useMutation order; pure $ H.button { onClick: Event.handler \\_ -> save.retry } \"Retry\" }"],
@@ -126,6 +127,8 @@ const rejected = [
   ["detached memo writer", "forall s. Reactivity.MemoWriter s Int -> Event.Event Unit", "\\writer -> Event.sendDetached (pure unit) (const (Reactivity.setMemo writer 0))", "Detached"],
   ["detached signal write", "Setter Int -> Event.Event Unit", "\\writer -> Event.sendDetached (pure unit) (const (set writer 0))", "CanWrite"],
   ["cross-owner dispatch", "forall s t. Event.EventFor s Unit -> Unit -> Event.DispatchFor t", "\\write -> Event.handler (const write)", "rigid"],
+  ["cross-owner subscription", "forall s t. Event.EventFor s Unit -> Component.Owned t Unit", "\\write -> Owned.onSettled (Scope.timeout 1 write)", "rigid"],
+  ["escape through settled", "forall s. Event.EventFor s Unit -> Setup Unit", "\\write -> Life.onSettled (Scope.timeout 1 write)", "Global"],
   ["cross-owner task", "forall s t. Event.TaskFor s -> Event.EventFor t Unit -> Event.EventFor s Unit", "\\task write -> Event.send task (pure unit) (const write)", "rigid"],
   ["coercing a task region", "forall s t. Event.TaskFor s -> Event.TaskFor t", "coerce", "Coercible"],
   ["writing from a query", "Effect Unit -> Server.ServerQuery Unit Unit", "\\write -> Server.serverQuery (const (liftEffect write))", "MonadEffect"],

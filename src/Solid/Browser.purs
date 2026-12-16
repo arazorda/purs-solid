@@ -6,7 +6,7 @@ import Effect (Effect)
 import Solid.Internal.Scope (EventFor(..), Sink(..))
 import Solid.Internal.Setup (SetupFor(..))
 import Solid.Internal.View (Browser)
-import Solid.Scope (Settled, listen, perform)
+import Solid.Scope (SettledFor, listen, perform)
 import Web.Event.Event (EventType(..))
 import Web.HTML (window)
 import Web.HTML.Window as Window
@@ -23,7 +23,7 @@ size = do
   height <- Window.innerHeight win
   pure { width, height }
 
-onResize :: forall s. (Size -> EventFor s Unit) -> Settled Unit
+onResize :: forall s. (Size -> EventFor s Unit) -> SettledFor s Unit
 onResize respond = do
   target <- perform (Sink (Window.toEventTarget <$> window))
   let sample = size >>= \value -> case respond value of Event run -> run

@@ -1,6 +1,6 @@
 -- | Owner-bound operations for Component.scoped. Handles retain their
 -- | region through mapping, scheduling, and DOM event dispatch.
-module Solid.Owned (signal, async, projection, asyncProjection, reaction, subscribe, elementRef) where
+module Solid.Owned (signal, async, projection, asyncProjection, reaction, onSettled, subscribe, elementRef) where
 
 import Prelude
 
@@ -10,10 +10,10 @@ import Data.Tuple.Nested ((/\))
 import Effect.Exception (Error)
 import Effect.Ref as Ref
 import Solid.Async as Async
-import Solid.Internal.Scope (EventFor(..), Load, Sink(..), Cleanup(..))
+import Solid.Internal.Scope (EventFor(..), Load, Sink(..), Cleanup(..), registerSettled)
 import Solid.Internal.Setup (Owned(..), SetupFor(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, Async, Memo(..))
-import Solid.Lifecycle (onCleanup, onSettled)
+import Solid.Lifecycle (onCleanup)
 import Solid.Reactivity as Reactive
 import Solid.Scope as Scope
 import Solid.Signal as Signal
@@ -46,8 +46,12 @@ reaction invalidate = Owned do
   handle <- Reactive.createReaction invalidate
   pure \(Memo value) -> Event (Reactive.track handle value)
 
+-- | Register event sources in the same component region as their callbacks.
+onSettled :: forall s. Scope.SettledFor s Unit -> Owned s Unit
+onSettled = Owned <<< registerSettled
+
 subscribe :: forall s a. Load a -> (Either Error a -> EventFor s Unit) -> Owned s Unit
-subscribe work respond = Owned (onSettled (Scope.subscribe work respond))
+subscribe work respond = onSettled (Scope.subscribe work respond)
 
 -- | No raw element read. The reference is cleared when its owner leaves.
 elementRef

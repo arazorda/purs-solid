@@ -8,7 +8,7 @@ import Prelude
 
 import Effect (Effect)
 import Effect.Uncurried (EffectFn1, runEffectFn1)
-import Solid.Internal.Scope (runManaged, Cleanup(..))
+import Solid.Internal.Scope (registerSettled, Cleanup(..))
 import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Scope (Settled)
 
@@ -24,9 +24,7 @@ foreign import onCleanupImpl :: EffectFn1 (Effect Unit) Unit
 -- | pending, in the browser only; the server registers it without running it.
 -- | Managed subscriptions belong to this mount.
 onSettled :: Settled Unit -> Setup Unit
-onSettled callback = Setup (runEffectFn1 onSettledImpl (runManaged callback))
+onSettled = registerSettled
 
 onSettled_ :: Settled Unit -> Setup Unit
 onSettled_ = onSettled
-
-foreign import onSettledImpl :: EffectFn1 (Effect (Cleanup Unit)) Unit

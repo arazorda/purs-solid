@@ -6,7 +6,8 @@ import Control.Monad.Reader.Trans (ReaderT(..), runReaderT)
 import Effect (Effect)
 import Effect.Aff (Aff)
 import Solid.Internal.Action (Action, liftActionEffect)
-import Solid.Internal.Setup (class MonadReactive)
+import Solid.Internal.Setup (class MonadReactive, Setup, SetupFor(..))
+import Effect.Uncurried (EffectFn1, runEffectFn1)
 
 -- Only these contexts can run signal writes. No general lift into a sink.
 class Monad m <= CanWrite m where
@@ -67,7 +68,9 @@ newtype DispatchFor (s :: Type) = Dispatch (Effect Unit)
 type role DispatchFor nominal
 
 data Applying
-data Mounted
+data Mounted (s :: Type)
+
+type role Mounted nominal
 
 type Register = Effect Unit -> Effect Unit
 newtype Managed (phase :: Type) a = Managed (ReaderT Register Effect a)
@@ -80,8 +83,13 @@ derive newtype instance Applicative (Managed phase)
 derive newtype instance Bind (Managed phase)
 derive newtype instance Monad (Managed phase)
 
-instance CanWrite (Managed Mounted) where
+instance CanWrite (Managed (Mounted s)) where
   write action = Managed (ReaderT (const action))
+
+registerSettled :: forall s. Managed (Mounted s) Unit -> Setup Unit
+registerSettled callback = Setup (runEffectFn1 onSettledImpl (runManaged callback))
+
+foreign import onSettledImpl :: EffectFn1 (Effect (Cleanup Unit)) Unit
 
 runManaged :: forall phase. Managed phase Unit -> Effect (Cleanup Unit)
 runManaged (Managed action) = runManagedImpl (runReaderT action)

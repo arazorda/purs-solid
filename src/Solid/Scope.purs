@@ -4,6 +4,7 @@ module Solid.Scope
   , log
   , Managed
   , Settled
+  , SettledFor
   , perform
   , release
   , onScroll
@@ -70,7 +71,8 @@ setTitle :: String -> Sink Unit
 setTitle title = Sink (HTML.window >>= Window.document >>= Document.setTitle title)
 
 type Managed = Internal.Managed Applying
-type Settled = Internal.Managed Mounted
+type Settled = SettledFor Internal.Global
+type SettledFor s = Internal.Managed (Mounted s)
 
 perform :: forall phase a. Sink a -> Internal.Managed phase a
 perform (Sink action) = Internal.Managed (ReaderT (const action))
@@ -81,26 +83,26 @@ release (Cleanup cleanup) = Internal.Managed (ReaderT \register -> register clea
 acquire :: forall phase. Effect (Effect Unit) -> Internal.Managed phase Unit
 acquire install = Internal.Managed (ReaderT \register -> install >>= register)
 
-listen :: forall s. EventTarget -> EventType -> (DOM.Event -> EventFor s Unit) -> Settled Unit
+listen :: forall s. EventTarget -> EventType -> (DOM.Event -> EventFor s Unit) -> SettledFor s Unit
 listen target name callback = acquire do
   listener <- eventListener (\event -> case callback event of Event run -> run)
   addEventListener name listener false target
   pure (removeEventListener name listener false target)
 
-interval :: forall s. Int -> EventFor s Unit -> Settled Unit
+interval :: forall s. Int -> EventFor s Unit -> SettledFor s Unit
 interval ms (Event tick) = acquire (timerImpl true ms tick)
 
-timeout :: forall s. Int -> EventFor s Unit -> Settled Unit
+timeout :: forall s. Int -> EventFor s Unit -> SettledFor s Unit
 timeout ms (Event tick) = acquire (timerImpl false ms tick)
 
-observeSize :: forall s. Element -> ({ width :: Number, height :: Number } -> EventFor s Unit) -> Settled Unit
+observeSize :: forall s. Element -> ({ width :: Number, height :: Number } -> EventFor s Unit) -> SettledFor s Unit
 observeSize element callback = acquire (observeImpl element callback)
 
 foreign import timerImpl :: Boolean -> Int -> Effect Unit -> Effect (Effect Unit)
 foreign import observeImpl :: forall s. Element -> ({ width :: Number, height :: Number } -> EventFor s Unit) -> Effect (Effect Unit)
 
 -- | Sample on mount and on subsequent scroll events.
-onScroll :: forall s. EventFor s Unit -> Settled Unit
+onScroll :: forall s. EventFor s Unit -> SettledFor s Unit
 onScroll action@(Event run) = do
   target <- perform (Sink (Window.toEventTarget <$> HTML.window))
   listen target (EventType "scroll") (const action)
@@ -114,7 +116,7 @@ abortSignal = Internal.Managed $ ReaderT \register -> do
 
 -- | Tie a cancellable load to this installation. A stale completion cannot
 -- | dispatch after release, even while its asynchronous canceler is running.
-subscribe :: forall s a. Internal.Load a -> (Either Error a -> EventFor s Unit) -> Settled Unit
+subscribe :: forall s a. Internal.Load a -> (Either Error a -> EventFor s Unit) -> SettledFor s Unit
 subscribe (Internal.Load work) respond = acquire do
   live <- Ref.new true
   fiber <- launchAff do
