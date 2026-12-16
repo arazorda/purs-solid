@@ -18,7 +18,7 @@ In Vite builds (unless `compileViews: false`), `vite/compile.mjs` rewrites eleme
 
 ## Rules
 
-1. **Derived values are pure.** Effects acquire resources in `Managed`. Sink operations and cleanup have no signal write capability. Event-producing resources require `Settled`. `Component.scoped` introduces a fresh region for memo readers and writers.
+1. **Derived values are pure.** Effects acquire resources in `Managed`. Sink operations and cleanup have no signal write capability. Event-producing resources require `Settled`. `Component.scoped` introduces a fresh region for memo readers and writers. `Owned.onSettled` preserves the same region through subscriptions. Detached completions have a separate capability with no reactive writes.
 2. **Setup and dispatch are separate.** `Event.handle` samples committed inputs once before the write phase. `Root.withRoot` keeps detached graph handles inside a fresh region. `Event.createTask` ties concurrent submissions to one owner. Transactions suspend only on `Load`.
 3. **Async readiness stays in the type.** `createAsync` takes an `Accessor (Load a)` and cancels superseded fibers. Use `await` or `awaitStore` to give views a fallback, or `resolve` in `Aff`. A `loadingValue` gives an `Accessor` immediately. Optimistic writes run inside an `Action` or a router action's `onSubmit` hook.
 4. **Passing a prop isn't reading it.** Props are plain records; reactive fields are `Accessor a`.
@@ -27,7 +27,9 @@ In Vite builds (unless `compileViews: false`), `vite/compile.mjs` rewrites eleme
 7. **Typed DOM.** Validate the whole props row for conflicting bindings before checking individual fields against `dom-indexed`. Text, JSX and `html` are alternative child forms. Only `TrustedHtml` can fill the HTML form. URL fields require `SafeUrl`. Custom events use a codec for their detail payload.
 8. **Data crossing a boundary has a codec.** `Serializable` supplies validation for server functions, queries, mutations and serialized async data. Typed request registries decode every read.
 9. **Row identities survive edits.** `KeyedArray` tracks its identity field at the type level. Insertion checks uniqueness, and patches cannot change the key. `KeyedSetter` retains the field during reconciliation. A store cursor carries the readiness of its reader in a nominal parameter.
-10. **Loading dependencies and ref writes must be inspectable.** The compiler checks primitives, containers, record fields and derived `Generic` representations recursively.
+10. **Reads and writes have different capabilities.** `Read` limits query implementations to read adapters. Only queries can enter the router cache. Retryable writes authenticate each attempt. The adapter owns durable deduplication and atomic revision checks.
+11. **Hydration uses a snapshot.** `Application` checks the name, schema version, build and request inputs. Both renders consume the same decoded JSON.
+12. **Loading dependencies and ref writes must be inspectable.** The compiler checks primitives, containers, record fields and derived `Generic` representations recursively.
 
 ## FFI rules
 

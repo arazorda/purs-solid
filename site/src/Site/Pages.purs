@@ -192,7 +192,7 @@ guide snippets = case _ of
         ]
     }
   Reactivity ->
-    { modules: [ "Solid.Signal", "Solid.Reactivity", "Solid.Setup", "Solid.Scope", "Solid.Lifecycle", "Solid.Context" ]
+    { modules: [ "Solid.Signal", "Solid.Reactivity", "Solid.Setup", "Solid.Owned", "Solid.Event", "Solid.Scope", "Solid.Lifecycle", "Solid.Context" ]
     , content:
         [ H.p {} [ text "Use ", c "Component.scoped", text " for memos and ", c "Component.setup", text " for shared setup inside it. Pass an ", c "Accessor", text " to keep values reactive. Use ", c "Event.handle", text " to capture committed inputs before writing." ]
         , sample snippets "signals"
@@ -209,7 +209,7 @@ guide snippets = case _ of
         ]
     }
   Stores ->
-    { modules: [ "Solid.Store" ]
+    { modules: [ "Solid.Store", "Solid.Collection", "Solid.KeyedArray" ]
     , content:
         [ H.p {} [ text "Stores hold nested state. Updates are pure ", c "Update", text " values on typed paths, applied to Solid's draft; reads go through cursors, so each row only tracks the fields it shows." ]
         , sample snippets "store"
@@ -232,7 +232,7 @@ guide snippets = case _ of
         ]
     }
   Ssr ->
-    { modules: [ "Solid.Web", "Solid.Web.SSR", "Solid.Meta", "Solid.Errors" ]
+    { modules: [ "Solid.Application", "Solid.Render", "Solid.Browser", "Solid.Codec", "Solid.Web", "Solid.Web.SSR", "Solid.Meta", "Solid.Errors" ]
     , content:
         [ H.p {} [ text "Render on the server with ", c "renderToString", text ", await server data with ", c "renderToStringAsync", text ", or stream with ", c "renderToReadableStream", text ". Hydrate the same view on the client." ]
         , sample snippets "ssr"
@@ -240,14 +240,14 @@ guide snippets = case _ of
         ]
     }
   StartMode ->
-    { modules: [ "Solid.Start.ServerFunction", "Solid.Start.UseServer", "Solid.Start.RequestEvent", "Solid.Start.Response", "Solid.Start.Middleware" ]
+    { modules: [ "Solid.Start.ServerFunction", "Solid.Start.Read", "Solid.Start.Mutation", "Solid.Start.UseServer", "Solid.Start.RequestEvent", "Solid.Start.Response", "Solid.Start.Middleware" ]
     , content:
         [ H.p {} [ text "Export an ", c "app", text " component from module ", c "App", text " and run ", c "spago build", text " before starting Vite. The wrapper accepts PureScript module names for ", c "start.app", text " and ", c "start.middleware", text ". A middleware module exports ", c "middleware :: MiddlewareFn", text "." ]
         , plain "import { defineConfig } from \"vite\";\nimport solid from \"purs-solid/vite\";\n\nexport default defineConfig({ plugins: [solid({ start: true, ssr: true })] });"
         , H.p {} [ text "The wrapper compiles eligible views to Solid templates. Set ", c "compileViews: false", text " to use the runtime renderer for every view. Set ", c "start.nodeServer", text " to ", c "true", text " to generate a Node server." ]
         , H.p {} [ text "Re-export ", c "Solid.Start.UseServer", text " from a server module and define its functions with ", c "serverQuery", text " or ", c "serverMutation", text ". Use ", c "Serializable", text " arguments and results." ]
         , sample snippets "server-function"
-        , H.p {} [ text "Invoke a server function in ", c "Aff", text " with ", c "call", text ". Use ", c "queryServer", text " with ", c "createQuery", text " for a cached read, ", c "load", text " for an uncached loader, or ", c "serverAction", text " to wrap a mutation that returns a ", c "Reply", text "." ]
+        , H.p {} [ text "Inside a route, use ", c "useQuery Api.greet name", text " for a cached read or ", c "load Api.greet", text " for an uncached loader. Use ", c "useMutation", text " for writes. For redirects or response headers, wrap ", c "serverReply", text " with ", c "serverAction", text "." ]
         ]
     }
   Testing ->

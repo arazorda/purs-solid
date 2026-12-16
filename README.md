@@ -2,7 +2,7 @@
 
 PureScript bindings for [Solid 2.0](https://github.com/solidjs/solid): fine-grained reactivity, rendering, SSR and hydration, the router, head tags and start mode.
 
-The bindings use Solid's public APIs. Components use `Setup` for shared operations and `Component.scoped` for owner-bound memos, and event handlers capture inputs before writing state in `Event`. The compiler checks props against each element and derives route parameter types from the path. See [design notes](docs/design.md).
+The bindings use Solid's public APIs. Components use `Setup` for shared operations and `Component.scoped` for owner-bound state, tasks and subscriptions, and event handlers capture inputs before writing state in `Event`. The compiler checks props against each element and derives route parameter types from the path. See [design notes](docs/design.md).
 
 [Guide](https://purs-solid.vercel.app/docs/) · [API reference on Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid/0.2.0)
 
@@ -41,20 +41,20 @@ main = mount (Component.element counter {})
 
 - **Reactivity:**
   - `Solid.Signal`, `Solid.Reactivity`;
-  - `Solid.Setup` for components, `Solid.Event` for input and writes, `Solid.Scope` for managed subscriptions.
+  - `Solid.Setup` for components, `Solid.Owned` for scoped resources, `Solid.Event` for input and writes, `Solid.Scope` for managed subscriptions.
   - `Solid.Root`, `Solid.Owner`, `Solid.Lifecycle`, `Solid.Context`, `Solid.Utility`.
 - **Async:**
   - `Solid.Async` for cancellable `Load` computations and `Solid.Control.await` for rendering an `Async` with a fallback.
   - `Solid.Codec`, `Solid.Boundary` and `Solid.Refined` for wire formats, storage and validated values.
   - `Solid.Action` (transactional mutations and optimistic values).
-- **Stores:** `Solid.Store` (typed paths, pure updates, projections, `createSelector`).
+- **Stores:** `Solid.Store` (typed paths, pure updates, projections, `createSelector`) and `Solid.Collection` for keyed edits and revision checks.
 - **Views:**
   - `Solid.JSX`, `Solid.Component`;
   - `Solid.Component.JS` (use JavaScript Solid components);
   - `Solid.KeyedArray` for validated row identities.
   - `Solid.Control` (conditionals, `caseOn` for data types, lists, `loading`, `errored`, portals);
   - `Solid.DOM` (props records: `ref`, `class` toggles, `style`, `bindValue`, typed `aria-*` and `role`, `data-*`, `on:` events), `Solid.DOM.HTML`, `Solid.DOM.SVG`, `Solid.DOM.Aria`. The HTML and SVG modules are generated from `dom-indexed` by `npm run gen:dom`.
-- **Rendering:** `Solid.Application` for shared SSR and hydration props, `Solid.Web` (`mount`, render, hydrate), `Solid.Web.SSR` (string, async and streamed server rendering), `Solid.Errors` (client and server error hooks, safe errors).
+- **Rendering:** `Solid.Application` for shared SSR and hydration props, `Solid.Render` for request inputs, `Solid.Browser` for browser-only work, `Solid.Web` (`mount`, render, hydrate), `Solid.Web.SSR` (string, async and streamed server rendering), `Solid.Errors` (client and server error hooks, safe errors).
 - **Routing and head tags:**
   - `Solid.Router` (`route @"/users/:id"` gives the component `params :: Accessor { id :: String }`, and `:id<int>` makes `id` an `Int`);
   - `Solid.Router.Path` (`href`);
@@ -63,7 +63,7 @@ main = mount (Component.element counter {})
   - `Solid.Router.Action` (mutations the router tracks: forms, submissions, revalidation);
   - `Solid.Meta`.
 - **Testing:** `Solid.Testing` (mount into a DOM, settle, query, click, type, collect Solid's diagnostics).
-- **Start mode:** `Solid.Start.ServerFunction`, `Solid.Start.UseServer`, `Solid.Start.RequestEvent`, `Solid.Start.Response` (status, headers, and the `Reply` of an action: redirect, reload, respond), `Solid.Start.Middleware`.
+- **Start mode:** `Solid.Start.ServerFunction`, `Solid.Start.Read`, `Solid.Start.Mutation`, `Solid.Start.UseServer`, `Solid.Start.RequestEvent`, `Solid.Start.Response` (status, headers, and the `Reply` of an action: redirect, reload, respond), `Solid.Start.Middleware`.
 
 ## Installing
 
@@ -106,20 +106,31 @@ import solid from "purs-solid/vite";
 export default defineConfig({ plugins: [solid({ start: true, ssr: true })] });
 ```
 
-Write server functions in a module that re-exports `Solid.Start.UseServer`. The Vite wrapper keeps the implementation on the server. Export functions defined with `serverFunction` and use `Serializable` arguments and results.
+Write server functions in a module that re-exports `Solid.Start.UseServer`. The Vite wrapper keeps the implementation on the server. Define reads with `serverQuery` and writes with `serverMutation`. Both validate `Serializable` arguments and results.
 
 ```purescript
 module App.Api (module Solid.Start.UseServer, greet) where
 
 import Prelude
-import Solid.Start.ServerFunction (ServerFunction, serverFunction)
+import Solid.Start.ServerFunction (ServerQuery, serverQuery)
 import Solid.Start.UseServer (useServer)
 
-greet :: ServerFunction String String
-greet = serverFunction \name -> pure ("Hello, " <> name)
+greet :: ServerQuery String String
+greet = serverQuery \name -> pure ("Hello, " <> name)
 ```
 
-Use `call` to invoke a server function in `Aff`, `load` for a `Load`, `queryServer` with `createQuery` for a cached read, and `serverAction` to wrap a `serverMutation` that returns a `Reply`.
+Inside a route, `useQuery` caches a read and shares its result with hydration. `useMutation` keeps pending state and the outcome of a write. Here `name` is an `Accessor String` and `saveName` accepts a `String`.
+
+```purescript
+greeting <- useQuery Api.greet name
+save <- useMutation Api.saveName
+pure $ H.section {}
+  [ Control.await (H.p {} "Loading…") greeting.data (H.p {})
+  , H.button { disabled: save.pending, onClick: Event.handle name save.run } "Save"
+  ]
+```
+
+Use `load` for an uncached read. Use `serverReply` with `serverAction` for redirects and response headers. The [migration guide](docs/type-safety.md) covers retryable writes, revision conflicts and the strict dependency checker.
 
 The example hosts enable `start.nodeServer` to generate a Node server. See [StartMode](examples/src/StartMode/Host) and [HackerNews](examples/src/HackerNews/Host).
 
