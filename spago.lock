@@ -171,6 +171,7 @@
         "core": {
           "dependencies": [
             "aff",
+            "argonaut-core",
             "arrays",
             "dom-indexed",
             "effect",
@@ -184,7 +185,6 @@
             "strings",
             "tuples",
             "web-dom",
-            "web-html",
             "web-uievents"
           ]
         },

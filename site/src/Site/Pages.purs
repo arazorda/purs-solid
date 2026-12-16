@@ -1,5 +1,7 @@
 module Site.Pages
   ( Snippets
+  , header
+  , footer
   , landing
   , docs
   ) where
@@ -8,10 +10,13 @@ import Prelude
 import Solid.Refined (urlOrHash)
 
 import Data.Array (concatMap)
-import Site.Toc (Section(..), sectionId, sectionTitle, sections)
-import Solid.DOM (Html)
+import Site.Demo (counter)
+import Site.Toc (Section(..), sectionId, sectionTitle, sections, toc)
+import Solid.Component as Component
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, fragment, text)
+import Solid.Meta as Meta
+import Solid.Router.Path (href)
 
 -- | A sample's region name to its highlighted tokens (see `site/build.mjs`).
 type Snippets = String -> Array { kind :: String, value :: String }
@@ -40,29 +45,30 @@ table headers rows = H.div { class: "table-wrap" }
       ]
   )
 
-header :: String -> JSX
-header root = H.header { class: "top" }
-  [ H.a { class: "brand", href: urlOrHash (root <> "./") } [ H.span { class: "mark" } "λ", text "purs-solid" ]
+header :: JSX
+header = H.header { class: "top" }
+  [ H.a { class: "brand", href: href @"/" {} } [ H.span { class: "mark" } "λ", text "purs-solid" ]
   , H.nav {}
-      [ H.a { href: urlOrHash (root <> "docs/") } "Docs"
-      , H.a { href: urlOrHash (root <> "api/") } "API"
+      [ H.a { href: href @"/docs" {} } "Docs"
+      , H.a { href: urlOrHash "/api/", rel: "external" } "API"
       , H.a { href: urlOrHash repo } "GitHub"
       ]
   ]
 
-footer :: String -> JSX
-footer root = H.footer { class: "bottom" }
+footer :: JSX
+footer = H.footer { class: "bottom" }
   [ H.p {}
       [ text "purs-solid · ISC license · "
       , H.a { href: urlOrHash repo } "GitHub"
       , text " · "
-      , H.a { href: urlOrHash (root <> "api/") } "API reference"
+      , H.a { href: urlOrHash "/api/", rel: "external" } "API reference"
       ]
   ]
 
-landing :: Snippets -> Html -> JSX
-landing snippets demo = H.div { class: "page" }
-  [ header ""
+landing :: Snippets -> JSX
+landing snippets = fragment
+  [ Meta.title "purs-solid: Solid 2 for PureScript"
+  , Meta.meta { name: "description", content: "PureScript bindings for Solid 2, with types that reject incorrect code." }
   , H.main {}
       [ H.section { class: "hero" }
           [ H.p { class: "eyebrow" } "PureScript bindings for Solid 2"
@@ -70,9 +76,9 @@ landing snippets demo = H.div { class: "page" }
           , H.p { class: "lead" }
               "Signals, stores, async data, server rendering and hydration, a typed router and start mode, through Solid's public API. Compile-time phases, scoped regions, validated boundaries and a static import checker reject bugs that plain JS only warns about at runtime."
           , H.div { class: "actions" }
-              [ H.a { class: "button primary", href: urlOrHash "docs/" } "Read the docs"
-              , H.a { class: "button", href: urlOrHash "docs/#type-safety" } "Type safety model"
-              , H.a { class: "button", href: urlOrHash "docs/#solid-differences" } "Differences from Solid 2"
+              [ H.a { class: "button primary", href: href @"/docs" {} } "Read the docs"
+              , H.a { class: "button", href: urlOrHash "/docs#type-safety" } "Type safety model"
+              , H.a { class: "button", href: urlOrHash "/docs#solid-differences" } "Differences from Solid 2"
               , H.a { class: "button", href: urlOrHash repo } "View on GitHub"
               ]
           ]
@@ -80,7 +86,7 @@ landing snippets demo = H.div { class: "page" }
           [ H.div { class: "demo-code" } (sample snippets "counter")
           , H.div { class: "demo-live" }
               [ H.p { class: "caption" } "Rendered at build time, hydrated in your browser:"
-              , H.div { id: "demo" } demo
+              , H.div { id: "demo" } (Component.element counter {})
               ]
           ]
       , H.section { class: "features" }
@@ -98,12 +104,11 @@ landing snippets demo = H.div { class: "page" }
               , H.li {} [ H.strong {} "Isolated escape hatches: ", text "untracked reads, raw roots, raw HTML and custom FFI live in optional ", c "purs-solid-unsafe", text ", enforced by ", c "purs-solid check --strict", text "." ]
               ]
           , H.div { class: "actions" }
-              [ H.a { class: "button primary", href: urlOrHash "docs/" } "Get started"
-              , H.a { class: "button", href: urlOrHash "docs/#solid-differences" } "Compare with Solid 2"
+              [ H.a { class: "button primary", href: href @"/docs" {} } "Get started"
+              , H.a { class: "button", href: urlOrHash "/docs#solid-differences" } "Compare with Solid 2"
               ]
           ]
       ]
-  , footer ""
   ]
 
 type Feature = { title :: String, body :: String, snippet :: String }
@@ -166,14 +171,14 @@ feature snippets { title, body, snippet } = H.article { class: "feature" }
 
 type Guide = { modules :: Array String, content :: Array JSX }
 
-docs :: Snippets -> Html -> JSX
-docs snippets contents = H.div { class: "page" }
-  [ header "../"
+docs :: Snippets -> JSX
+docs snippets = fragment
+  [ Meta.title "Docs · purs-solid"
+  , Meta.meta { name: "description", content: "A guide to purs-solid: type safety, components, reactivity, stores, async, routing, SSR, start mode and differences from Solid 2." }
   , H.div { class: "docs" }
-      [ H.nav { id: "toc", class: "toc", "aria-label": "Contents" } contents
+      [ H.nav { id: "toc", class: "toc", "aria-label": "Contents" } (Component.element toc {})
       , H.main {} (concatMap section sections)
       ]
-  , footer "../"
   ]
   where
   section current =
@@ -188,7 +193,7 @@ docs snippets contents = H.div { class: "page" }
   api [] = []
   api modules =
     [ H.p { class: "api" } $ [ text "API: " ] <> concatMap
-        (\name -> [ H.a { href: urlOrHash ("../api/" <> name <> ".html") } (c name), text " " ])
+        (\name -> [ H.a { href: urlOrHash ("/api/" <> name <> ".html"), rel: "external" } (c name), text " " ])
         modules
     ]
 

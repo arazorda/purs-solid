@@ -367,7 +367,7 @@ view = Component.element settings { user, fallback: text "Loading settings…" }
 
 ## Limits and verification
 
-The core package does not include `Solid.Unsafe`. Add the optional `purs-solid-unsafe` workspace package only to integrations that need it. `Unsafe.load` adapts an existing `Aff`, `Unsafe.trustHtml` bypasses sanitization, and `Unsafe.codec` accepts a handwritten encoder and decoder. Test custom round trips and malformed inputs. The documentation site renders highlighted tokens as text and embeds independently rendered roots with `SSR.renderChild`.
+The core package does not include `Solid.Unsafe`. Add the optional `purs-solid-unsafe` workspace package only to integrations that need it. `Unsafe.load` adapts an existing `Aff`, `Unsafe.trustHtml` bypasses sanitization, and `Unsafe.codec` accepts a handwritten encoder and decoder. Test custom round trips and malformed inputs. The documentation site renders highlighted tokens as text, validates its snippet payload with `Solid.Codec` and `Solid.Boundary`, and hydrates its `Solid.Router` views with `purs-solid/vite` compiled templates.
 
 ### Check application imports and interop
 
