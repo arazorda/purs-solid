@@ -4,13 +4,16 @@ module Test.Core.Async
 
 import Prelude
 
-import Data.Either (isLeft)
+import Data.Argonaut.Core as Json
+import Data.Either (Either(..), isLeft)
 import Data.Maybe (Maybe(..))
 import Data.Tuple.Nested ((/\))
 import Effect.Aff (Aff, Milliseconds(..), delay, error, forkAff, joinFiber, killFiber, throwError, try)
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
 import Solid.Async (createAsync, createAsyncFrom, createAsyncWith, isPending, refreshAff, resolve, until, untilWith)
+import Solid.Codec as Codec
+import Solid.KeyedArray as Keyed
 import Solid.Root (createRoot, createRootWith)
 import Solid.Signal (Accessor, createSignal, get, set)
 import Test.Solid (settle, solidIt)
@@ -25,6 +28,31 @@ fetchUser finished id = do
 
 spec :: Spec Unit
 spec = describe "Solid.Async" do
+  solidIt "record and array codecs validate each field and report the failing path" do
+    let
+      row = Codec.record { id: Codec.int, active: Codec.boolean }
+      rows = Codec.array row
+      values = [ { id: 1, active: true }, { id: 2, active: false } ]
+      checked = Codec.decodeKeyedArray _.id row
+      malformed = Codec.array (Codec.record { id: Codec.int, active: Codec.string })
+    shouldEqual (Codec.decode rows (Codec.encode rows values)) (Right values)
+    shouldEqual (Keyed.keys <$> checked (Codec.encode rows values)) (Right [ 1, 2 ])
+    shouldEqual (Keyed.keys <$> checked (Codec.encode rows (values <> values))) (Left "duplicate key")
+    shouldEqual (Codec.decode rows (Codec.encode malformed [ { id: 1, active: "yes" } ])) (Left "[0] active: expected boolean")
+    shouldEqual (Codec.decode row (Codec.encode (Codec.record { active: Codec.boolean }) { active: true })) (Left "missing field id")
+    shouldEqual (Codec.decode Codec.int (Json.fromNumber 3.5)) (Left "expected 32-bit integer")
+    shouldEqual (Codec.decode Codec.int (Json.fromNumber 2147483648.0)) (Left "expected 32-bit integer")
+
+  solidIt "sum codecs preserve both branches and distinguish each level of absence" do
+    let result = Codec.either Codec.string Codec.int
+    shouldEqual (Codec.decode result (Codec.encode result (Left "error"))) (Right (Left "error"))
+    shouldEqual (Codec.decode result (Codec.encode result (Right 42))) (Right (Right 42))
+    shouldEqual (isLeft (Codec.decode result (Json.fromArray [ Json.jsonNull, Json.fromString "bad tag" ]))) true
+    let nested = Codec.array (Codec.maybe (Codec.maybe Codec.string))
+    let values = [ Nothing, Just Nothing, Just (Just "present") ]
+    shouldEqual (Codec.decode nested (Codec.encode nested values)) (Right values)
+    shouldEqual (isLeft (Codec.decode (Codec.maybe Codec.int) (Codec.encode (Codec.array Codec.int) [ 1, 2 ]))) true
+
   solidIt "createAsync runs the Aff and resolves with its value" do
     finished <- liftEffect (Ref.new [])
     user <- liftEffect $ createRoot \_ -> do
