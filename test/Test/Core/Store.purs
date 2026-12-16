@@ -24,6 +24,7 @@ import Solid.Signal as Signal
 import Solid.Store (createStore, focus, key, value)
 import Solid.Store as Store
 import Solid.Collection as Collection
+import Solid.Internal.Revision (Revision(..))
 import Solid.KeyedArray as Keyed
 import Solid.Unsafe (createRoot, liftSetup, sample)
 import Solid.Unsafe as Unsafe
@@ -57,8 +58,8 @@ spec = describe "Solid.Store" do
       local <- Store.collection @"id" initial
       Store.patch local 1 { title: "changed" }
       Store.patch local 1 { done: true }
-      remote <- Store.versionedCollection (Collection.snapshot 1 initial)
-      let replace base next xs = Store.applyChanges remote (Store.changes base (Collection.snapshot next xs))
+      remote <- Store.versionedCollection (Collection.snapshot (Revision 1) initial)
+      let replace base next xs = Store.applyChanges remote (Store.changes (Revision base) (Collection.snapshot (Revision next) xs))
       outcomes <- sequence
         [ replace 1 2 (Keyed.remove 1 initial)
         , replace 1 3 initial
@@ -71,7 +72,7 @@ spec = describe "Solid.Store" do
       pure { outcomes, version, edited }
     shouldEqual result
       { outcomes: [ Store.Applied, Store.Stale, Store.Conflict, Store.Conflict ]
-      , version: 2
+      , version: Revision 2
       , edited: [ { id: 1, title: "changed", done: true }, todo 2 "second" ]
       }
 

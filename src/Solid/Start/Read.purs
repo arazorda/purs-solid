@@ -1,8 +1,11 @@
 -- | Read-only query capabilities. Keep database-specific adapters in an audited module.
-module Solid.Start.Read (module Exports, getText, parallel, fail, delay, local) where
+module Solid.Start.Read (module Exports, getText, parallel, fail, delay, local, snapshot) where
 
 import Prelude
 import Control.Parallel (parTraverse)
+import Data.Either (either)
+import Solid.Internal.Id (Id)
+import Solid.Internal.Revision (Snapshot(..), validate)
 import Data.Maybe (Maybe)
 import Data.Symbol (class IsSymbol)
 import Effect.Aff (Milliseconds, error, throwError)
@@ -14,6 +17,12 @@ import Solid.Codec (Codec)
 import Solid.Internal.ServerFunction (Read(..), runRead)
 import Solid.Internal.ServerFunction (Read) as Exports
 import Solid.Start.RequestEvent (RequestEvent, Registry, readLocal)
+
+-- | Import an entity and its persisted version together in a read adapter.
+snapshot :: forall entity a. Id entity -> Int -> a -> Read (Snapshot entity a)
+snapshot id version value = do
+  revision <- either fail pure (validate version)
+  pure (Snapshot { id, revision, value })
 
 getText :: String -> Read String
 getText url = Read do

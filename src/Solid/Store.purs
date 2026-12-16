@@ -53,7 +53,7 @@ import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, EffectFn4, runEffectFn
 import Prim.Row as Row
 import Prim.TypeError (class Fail, Text)
 import Solid.Async (Refresh)
-import Solid.Collection (Collection, Local, Versioned, collection, rows, patch, Snapshot, Patch, changes, versionedCollection, revision, applyChanges, Result(..)) as Collections
+import Solid.Collection (Collection, Local, Versioned, collection, rows, patch, Snapshot, CollectionRevision, Patch, changes, versionedCollection, revision, applyChanges, Result(..)) as Collections
 import Solid.Internal.Aff (AffPromise, affPromise)
 import Solid.Internal.Identity (KeyedArray(..), Entry)
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)

@@ -1,5 +1,5 @@
 -- | One in-flight submission per hook. Retries reuse the original input and key.
-module Solid.Start.Mutation (class Mutation, useMutation, idempotent, Change, Conflict, versioned, module Exports, Controls) where
+module Solid.Start.Mutation (class Mutation, useMutation, idempotent, module Edits, Conflict, versioned, module Exports, Controls) where
 
 import Prelude
 
@@ -13,6 +13,9 @@ import Effect.Aff (Aff)
 import Effect.Exception (Error)
 import Effect.Ref as Ref
 import Solid.Event as Event
+import Solid.Internal.Id (Id)
+import Solid.Internal.Revision (Change(..), Revision)
+import Solid.Internal.Revision (Change, edit) as Edits
 import Solid.Internal.Scope (Event, EventFor(..), Load(..))
 import Solid.Internal.Serializable (class Serializable, decodeAff, wire)
 import Solid.Internal.ServerFunction (Attempt(..), Endpoint, Retryable, RetryMode, WriteMode)
@@ -22,18 +25,17 @@ import Solid.Setup (shared)
 import Solid.Signal (Accessor, createSignal, set)
 import Solid.Start.ServerFunction (ServerMutation, call, serverMutation)
 
-type Change a = { expectedRevision :: Int, change :: a }
-type Conflict = { currentRevision :: Int }
+type Conflict entity = { currentRevision :: Revision entity }
 
 -- | The adapter must compare and write atomically in the same transaction.
 -- | A stale revision is a domain outcome, separate from a transport failure.
 versioned
-  :: forall a b
+  :: forall entity a b
    . Serializable a
   => Serializable b
-  => (Int -> a -> Aff (Either Conflict b))
-  -> ServerMutation (Change a) (Either Conflict b)
-versioned commit = serverMutation \{ expectedRevision, change } -> commit expectedRevision change
+  => (Id entity -> Revision entity -> a -> Aff (Either (Conflict entity) b))
+  -> ServerMutation (Change entity a) (Either (Conflict entity) b)
+versioned commit = serverMutation \(Change { id, expectedRevision, change }) -> commit id expectedRevision change
 
 -- | Authenticate every attempt, including cache hits. Persist the key with
 -- | the write to cover restarts, other workers and ambiguous failures.

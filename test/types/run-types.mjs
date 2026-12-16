@@ -23,6 +23,7 @@ import Solid.Codec as Codec
 import Solid.Start.RequestEvent as Request
 import Solid.Start.ServerFunction as Server
 import Solid.Start.Mutation as Mutation
+import Solid.Revision as Revision
 import Solid.Application as App
 import Solid.Render as Render
 import Solid.Router as Router
@@ -88,6 +89,7 @@ data Opaque = Opaque String
 `;
 
 const accepted = [
+  ["Revision.Snapshot Refined.UserEntity { name :: String, active :: Boolean } -> Mutation.Change Refined.UserEntity { name :: String }", '\\original -> Mutation.edit original { name: "Ada" }'],
   ['App.Component (premium :: Boolean) {}', 'App.component \\_ -> do\n  locale <- Render.locale\n  premium <- Render.flag @"premium"\n  pure (H.h1 {} (if premium then locale else "free"))'],
   ['KeyedArray "id" Refined.UserId { id :: Refined.UserId, name :: String } -> Setup JSX', '\\initial -> do\n  users <- Store.collection @"id" initial\n  pure $ Control.forEachRow users \\user -> H.li {} (_.name <$> user)'],
   ["Component.Component {}", 'Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  double <- Reactivity.deriveMemo ((_ * 2) <$> n.value)\n  pure $ H.button { onClick: Event.handler \\_ -> n.modify (_ + 1) } (show <$> double)'],
@@ -149,7 +151,13 @@ const rejected = [
   ["caching a mutation", "Server.ServerMutation Int Int -> Query.Query Int Int", "Query.queryServer", "QueryMode"],
   ["loading a mutation", "Server.ServerMutation Int Int -> Int -> Async.Load Int", "Server.load", "QueryMode"],
   ["coercing a mutation", "Server.ServerMutation Int Int -> Server.ServerQuery Int Int", "coerce", "Coercible"],
-  ["missing revision", "Server.ServerMutation (Mutation.Change String) (Either Mutation.Conflict Int) -> Setup (Event.Event Unit)", "\\save -> do\n  controls <- Mutation.useMutation save\n  pure (controls.submit { change: \"edit\" })", "expectedRevision"],
+  ["forging an edit", "Mutation.Change Filter { name :: String }", '{ id: 7, expectedRevision: 1, change: { name: "Ada" } }', "Change"],
+  ["changing an entity domain", "Revision.Snapshot Filter { name :: String } -> Mutation.Change Refined.UserEntity { name :: String }", '\\row -> Mutation.edit row { name: "Ada" }', "UserEntity"],
+  ["editing identity", "Revision.Snapshot Filter { id :: Int } -> Mutation.Change Filter { id :: Int }", "\\row -> Mutation.edit row { id: 2 }", "Lacks"],
+  ["editing an absent field", "Revision.Snapshot Filter { name :: String } -> Mutation.Change Filter { admin :: Boolean }", "\\row -> Mutation.edit row { admin: true }", "admin"],
+  ["inventing a revision", "Revision.Revision Filter", "42", "Revision"],
+  ["coercing a revision", "Revision.Revision Filter -> Revision.Revision Refined.UserEntity", "coerce", "Coercible"],
+  ["using a row revision as a collection revision", 'Revision.Revision Filter -> Store.Snapshot "id" Int {} -> Store.Patch "id" Int {}', "Store.changes", "KeyedArray"],
   ["retrying a plain write", "Server.ServerMutation Int Int -> Setup (Event.Event Unit)", "\\save -> _.retry <$> Mutation.useMutation save", "retry"],
   ["forged URL binding dictionary", "Unit", "unit\nnewtype FakeUrl = FakeUrl String\ninstance DOM.ToBinding FakeUrl Refined.SafeUrl", "Overlapping type class instances"],
   ["forged identity dictionary", "Unit", "unit\ndata FakeKey = FakeKey Int\ninstance Keyed.StableIdentity FakeKey", "Overlapping type class instances"],

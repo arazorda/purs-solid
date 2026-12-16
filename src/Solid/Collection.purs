@@ -7,6 +7,7 @@ module Solid.Collection
   , rows
   , patch
   , Snapshot
+  , CollectionRevision
   , Patch
   , snapshot
   , changes
@@ -19,6 +20,7 @@ module Solid.Collection
 import Prelude
 import Data.Tuple.Nested ((/\))
 import Prim.Row as Row
+import Solid.Internal.Revision (Revision(..))
 import Solid.Internal.Scope (class CanWrite)
 import Solid.Internal.Setup (class MonadReactive)
 import Solid.KeyedArray (KeyedArray)
@@ -35,13 +37,15 @@ instance Show Result where
   show Stale = "Stale"
   show Conflict = "Conflict"
 
-type State field k a = { rows :: KeyedArray field k a, revision :: Int, retired :: Array k, result :: Result }
+type CollectionRevision field k a = Revision (KeyedArray field k a)
+
+type State field k a = { rows :: KeyedArray field k a, revision :: CollectionRevision field k a, retired :: Array k, result :: Result }
 newtype Collection (mode :: Type) field k a = Collection (Signal (State field k a))
 
 type role Collection nominal nominal nominal nominal
 
 collection :: forall @field k a m. MonadReactive m => KeyedArray field k a -> m (Collection Local field k a)
-collection initial = Collection <$> createSignal { rows: initial, retired: [], revision: 0, result: Applied }
+collection initial = Collection <$> createSignal { rows: initial, retired: [], revision: Revision 0, result: Applied }
 
 rows :: forall mode field k a. Collection mode field k a -> Accessor (KeyedArray field k a)
 rows (Collection (read /\ _)) = _.rows <$> read
@@ -59,19 +63,19 @@ patch
 patch (Collection (_ /\ write)) key fields = modify_ write \state ->
   state { rows = Keyed.update key fields state.rows }
 
-data Snapshot field k a = Snapshot Int (KeyedArray field k a)
-data Patch field k a = Patch Int (Snapshot field k a)
+data Snapshot field k a = Snapshot (CollectionRevision field k a) (KeyedArray field k a)
+data Patch field k a = Patch (CollectionRevision field k a) (Snapshot field k a)
 
-snapshot :: forall field k a. Int -> KeyedArray field k a -> Snapshot field k a
+snapshot :: forall field k a. CollectionRevision field k a -> KeyedArray field k a -> Snapshot field k a
 snapshot = Snapshot
 
-changes :: forall field k a. Int -> Snapshot field k a -> Patch field k a
+changes :: forall field k a. CollectionRevision field k a -> Snapshot field k a -> Patch field k a
 changes = Patch
 
 versionedCollection :: forall m field k a. MonadReactive m => Snapshot field k a -> m (Collection Versioned field k a)
 versionedCollection (Snapshot version initial) = Collection <$> createSignal { rows: initial, retired: [], revision: version, result: Applied }
 
-revision :: forall field k a. Collection Versioned field k a -> Accessor Int
+revision :: forall field k a. Collection Versioned field k a -> Accessor (CollectionRevision field k a)
 revision (Collection (read /\ _)) = _.revision <$> read
 
 -- | A patch carries the base revision and a checked replacement snapshot.

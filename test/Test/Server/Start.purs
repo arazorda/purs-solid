@@ -19,6 +19,8 @@ import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
 import Solid.Start.Mutation as Mutation
+import Solid.Start.Read as Read
+import Solid.Revision as Revision
 import Control.Parallel (parSequence)
 import Effect.Exception (throw)
 import Effect.Exception as Exception
@@ -111,21 +113,43 @@ spec = describe "Solid.Start" do
     zero <- Aff.try (toAffE (rawCall checked (Codec.encode Codec.int 0)))
     shouldEqual (isLeft zero) true
 
-  solidIt "requires the revision on the wire and separates a conflict from transport failure" do
-    value <- liftEffect (Ref.new { revision: 4, name: "Ada" })
+  solidIt "binds the ID and revision to the read and reports a stale write as a conflict" do
     let
-      rename = Mutation.versioned \expected name -> liftEffect $ Ref.modify'
-        ( \current ->
-            if current.revision == expected then
-              { state: { revision: expected + 1, name }, value: Right (expected + 1) }
-            else { state: current, value: Left { currentRevision: current.revision } }
+      loadUser :: ServerQuery Refined.UserId (Revision.Snapshot Refined.UserEntity { name :: String })
+      loadUser = serverQuery \id -> Read.snapshot id 4 { name: "Ada" }
+    userId <- case Refined.userId 7 of
+      Left msg -> Aff.throwError (Aff.error msg)
+      Right key -> pure key
+    original <- call loadUser userId
+    shouldEqual (Revision.value original) { name: "Ada" }
+    let
+      next = serverQuery \id -> Read.snapshot id 5 { name: "Grace" }
+    latest <- call next (Revision.identityOf original)
+    state <- liftEffect (Ref.new original)
+    let
+      rename = Mutation.versioned \target expected (change :: { name :: String }) ->
+        liftEffect $ Ref.modify'
+          ( \current ->
+              if target == Revision.identityOf current && expected == Revision.revision current then
+                { state: latest, value: Right change.name }
+              else { state: current, value: Left { currentRevision: Revision.revision current } }
+          )
+          state
+    for_ [ { id: 7, expectedRevision: -1 }, { id: 0, expectedRevision: 4 } ] \bad -> do
+      rejected <- Aff.try
+        ( toAffE
+            ( rawCall rename
+                ( Codec.encode Codec.derived
+                    { id: bad.id, expectedRevision: bad.expectedRevision, change: { name: "bad" } }
+                )
+            )
         )
-        value
-    missing <- Aff.try (toAffE (rawCall rename (Codec.encode Codec.derived { change: "missing" })))
+      shouldEqual (isLeft rejected) true
+    missing <- Aff.try (toAffE (rawCall rename (Codec.encode Codec.derived { id: 7, change: { name: "missing" } })))
     shouldEqual (isLeft missing) true
-    call rename { expectedRevision: 4, change: "Grace" } >>= flip shouldEqual (Right 5)
-    call rename { expectedRevision: 4, change: "stale" } >>= flip shouldEqual (Left { currentRevision: 5 })
-    liftEffect (Ref.read value) >>= flip shouldEqual { revision: 5, name: "Grace" }
+    call rename (Mutation.edit original { name: "Grace" }) >>= flip shouldEqual (Right "Grace")
+    call rename (Mutation.edit original { name: "stale" }) >>= flip shouldEqual (Left { currentRevision: Revision.revision latest })
+    liftEffect (Revision.value <$> Ref.read state) >>= flip shouldEqual { name: "Grace" }
 
   solidIt "deduplicates concurrent writes per principal and rejects changed retry input" do
     count <- liftEffect (Ref.new 0)
