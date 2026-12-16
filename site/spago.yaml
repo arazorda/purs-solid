@@ -5,7 +5,6 @@ package:
   dependencies:
     - aff
     - arrays
-    - console
     - dom-indexed
     - effect
     - either

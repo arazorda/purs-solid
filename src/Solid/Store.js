@@ -34,9 +34,16 @@ export const focusImpl = (keys) => (cursor) => {
   };
 };
 
+// Solid 2.0.5's deep() tracks plain records through a separate node that
+// affects() doesn't mark. A presence read subscribes to the record's mark
+// without enumerating its keys or colliding with a user field.
+const pendingKey = Symbol("purs-solid.pending");
+
 export const valueImpl = (cursor) => () => {
   const node = cursor();
-  return isProxy(node) ? solidDeep(node) : node;
+  if (!isProxy(node)) return node;
+  Reflect.has(node, pendingKey);
+  return solidDeep(node);
 };
 
 const itemCursors = new WeakMap();
@@ -224,5 +231,5 @@ export const createProjectionAsyncImpl = (affPromise, prepare, compute, seed) =>
       }),
     seed
   );
-  return { store: () => store, refresh: store };
+  return { store: () => store, refresh: { target: store, read: plain } };
 };

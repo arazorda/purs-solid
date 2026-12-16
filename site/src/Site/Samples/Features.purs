@@ -3,8 +3,7 @@ module Site.Samples.Features where
 import Prelude
 
 import Data.Tuple.Nested ((/\))
-import Effect.Aff (Aff)
-import Solid.Async (createAsync)
+import Solid.Async (Load, createAsync)
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.Aria as Aria
@@ -39,7 +38,7 @@ counter = Component.component \_ -> do
 
 -- endregion
 
-fetchUser :: Int -> Aff { name :: String }
+fetchUser :: Int -> Load { name :: String }
 fetchUser id = pure { name: show id }
 
 -- region feature-async
@@ -47,9 +46,9 @@ user :: Component.Component { id :: Accessor Int }
 user = Component.component \{ id } -> do
   found /\ _ <- createAsync (fetchUser <$> id)
   -- no: it may not have loaded
-  --   name <- get found
-  pure $ Control.loading (H.p {} "Loading…")
-    (H.h1 {} (_.name <$> found))
+  --   name <- getCommitted found
+  pure $ Control.await (H.p {} "Loading…") found \userData ->
+    (H.h1 {} (_.name <$> userData))
 
 -- endregion
 

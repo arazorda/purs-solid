@@ -3,15 +3,15 @@ module Site.Samples.Elements where
 import Prelude
 
 import DOM.HTML.Indexed.InputType (InputType(..))
-import Data.Tuple (fst)
 import Effect (Effect)
-import Solid.DOM (element)
+import Solid.DOM (element, html)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
 import Solid.JSX (JSX, text)
-import Solid.Signal (Accessor, Signal, get)
-import Web.HTML.HTMLInputElement as Input
+import Solid.Sanitize (sanitize)
+import Solid.Scope as Scope
+import Solid.Signal (Accessor, Binding, bindingValue, getCommitted)
 import Web.UIEvent.KeyboardEvent as KeyboardEvent
 
 -- region elements
@@ -26,19 +26,19 @@ card title selected =
 -- endregion
 
 -- region fields
-search :: Signal String -> (String -> Effect Unit) -> JSX
+search :: Binding String -> (String -> Effect Unit) -> JSX
 search query submit =
   H.div { role: "search" }
     [ H.input
         { type: InputSearch
         , "aria-label": "Search the docs"
         , bindValue: query
-        , ref: Input.select
+        , ref: Scope.select
         , onKeyDown: \event ->
-            when (KeyboardEvent.key event == "Enter") (get (fst query) >>= submit)
+            when (KeyboardEvent.key event == "Enter") (getCommitted (bindingValue query) >>= submit)
         }
     , H.p { style: { color: "gray", "font-size": "0.9em" } } "Press Enter"
-    , H.div { "aria-live": Aria.Polite, innerHTML: "<b>trusted HTML only</b>" } []
+    , H.div { "aria-live": Aria.Polite } (html (sanitize "<b>formatted text</b>"))
     ]
 
 -- endregion

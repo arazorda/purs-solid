@@ -1,15 +1,11 @@
--- | Cached loaders keyed by name and argument. Define them at the top level
--- | with unique names; `runQuery` must be the first step of an `Aff` read by
--- | `createAsync`, so the cache sees who is reading it:
--- |
--- | ```purescript
--- | items /\ _ <- createAsync (runQuery stories <$> args)
--- | ```
+-- | Start a cached query while Solid is tracking the arguments. Use
+-- | queryServer for a stable identity across SSR and hydration.
 module Solid.Router.Query
   ( Query
   , query
   , queryServer
-  , runQuery
+  , createQuery
+  , createQueryWith
   , prefetch
   , QueryKey
   , queryKey
@@ -25,25 +21,41 @@ import Prelude
 
 import Control.Promise (Promise, fromAff, toAffE)
 import Data.Function.Uncurried (Fn2, runFn2)
+import Data.Tuple.Nested (type (/\))
 import Effect (Effect)
-import Effect.Aff (Aff)
 import Effect.Uncurried (EffectFn2, runEffectFn2)
+import Prim.Row as Row
+import Solid.Async (AsyncOptions, class AsyncResult, Refresh, createAsyncWith)
+import Solid.Internal.Scope (Load(..))
 import Solid.Internal.Serializable (class Serializable)
 import Solid.Internal.Serializable (class Serializable) as Exports
 import Solid.Internal.ServerFunction (ServerFunction, checked)
+import Solid.Setup (Setup)
+import Solid.Signal (Accessor, Async)
 
 foreign import data Query :: Type -> Type -> Type
 
-query :: forall a b. Serializable a => Serializable b => String -> (a -> Aff b) -> Query a b
-query name load = runFn2 queryImpl name (fromAff <<< load)
+-- | A client-local cache. Each allocation has its own namespace.
+query :: forall a b. Serializable a => Serializable b => String -> (a -> Load b) -> Effect (Query a b)
+query name load = runEffectFn2 queryImpl name (\a -> case load a of Load run -> fromAff run)
 
 -- | Named by the server function; the client calls it with a `GET`.
 queryServer :: forall a b. Serializable a => Serializable b => ServerFunction a b -> Query a b
 queryServer fn = queryServerImpl (checked fn)
 
--- | From the cache when it's fresh, loading it otherwise.
-runQuery :: forall a b. Query a b -> a -> Aff b
-runQuery q argument = toAffE (runEffectFn2 runQueryImpl q argument)
+createQuery :: forall a b. Query a b -> Accessor a -> Setup (Async b /\ Refresh b)
+createQuery = createQueryWith {}
+
+createQueryWith
+  :: forall a b given missing f
+   . Row.Union given missing (AsyncOptions b)
+  => AsyncResult given f
+  => { | given }
+  -> Query a b
+  -> Accessor a
+  -> Setup (f b /\ Refresh b)
+createQueryWith options q args =
+  createAsyncWith options (args <#> \arg -> Load (toAffE (runEffectFn2 runQueryImpl q arg)))
 
 -- | Starts loading a value into the cache, e.g. from a route's `preload`.
 prefetch :: forall a b. Query a b -> a -> Effect Unit
@@ -73,7 +85,7 @@ foreign import revalidateKeys :: Array QueryKey -> Effect Unit
 -- | Marks every cached query value stale, and reloads the ones on screen.
 foreign import revalidateAll :: Effect Unit
 
-foreign import queryImpl :: forall a b. Fn2 String (a -> Effect (Promise b)) (Query a b)
+foreign import queryImpl :: forall a b. EffectFn2 String (a -> Effect (Promise b)) (Query a b)
 foreign import queryServerImpl :: forall a b. ServerFunction a b -> Query a b
 foreign import runQueryImpl :: forall a b. EffectFn2 (Query a b) a (Promise b)
 foreign import prefetchImpl :: forall a b. EffectFn2 (Query a b) a Unit

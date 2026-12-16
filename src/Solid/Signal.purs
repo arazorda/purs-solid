@@ -11,9 +11,13 @@ module Solid.Signal
   , SignalOptions
   , createSignal
   , createSignalWith
-  , get
-  , sample
-  , untrack
+  , createSignalFrom
+  , getCommitted
+  , Binding
+  , createBinding
+  , bindingValue
+  , bindingSetter
+  , customBinding
   , set
   , modify
   , modify_
@@ -27,8 +31,10 @@ import Effect.Uncurried (EffectFn2, runEffectFn2)
 import Prim.Row as Row
 import Solid.Internal.Equality (Equality)
 import Solid.Internal.Equality (Equality, alwaysNotify, customEquals, eqEquality) as Exports
+import Solid.Internal.Scope (class CanWrite, Sink, write)
+import Solid.Internal.Scope (class CanWrite) as Exports
 import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive)
-import Solid.Internal.Tracked (class Tracked, Accessor, Async, fromAccessor, toAccessor)
+import Solid.Internal.Tracked (Accessor, Async, fromAccessor, initialImpl)
 import Solid.Internal.Tracked (class Tracked, Accessor, Async) as Exports
 
 foreign import data Setter :: Type -> Type
@@ -43,10 +49,7 @@ toAsync = fromAccessor
 type SignalOptions a =
   ( name :: String
   , equals :: Equality a
-  -- | Allow writes from owned scopes (only reachable through `liftSetup`).
-  , ownedWrite :: Boolean
-  -- | Runs when the last reader stops observing.
-  , unobserved :: Effect Unit
+  , unobserved :: Sink Unit
   )
 
 -- | Works in `Effect` or `Setup`; signals need no disposal.
@@ -69,33 +72,44 @@ foreign import createSignalImpl
   :: forall options a
    . EffectFn2 { | options } a { get :: Accessor a, set :: Setter a }
 
--- | Reads the current value without subscribing. An `Async` value can't be
--- | read this way; `Solid.Async.resolve` waits for it.
-foreign import get :: forall a. Accessor a -> Effect a
+-- | The last committed snapshot. Pending writes are visible after a flush.
+-- | Use modify to compute and return the newest value in a batch.
+foreign import getCommitted :: forall a. Accessor a -> Effect a
 
--- | Reads the current value during setup without tracking. For initial values;
--- | pass the `Accessor` on for anything that should stay reactive.
-sample :: forall a. Accessor a -> Setup a
-sample accessor = Setup (get (untrack accessor))
+-- | The read and write sides of one input. Only customBinding mixes sources.
+newtype Binding a = Binding (Signal a)
 
--- | Reads `value` without subscribing the computation reading it.
-untrack :: forall f a. Tracked f => f a -> f a
-untrack = fromAccessor <<< untrackImpl <<< toAccessor
+type role Binding nominal
 
-foreign import untrackImpl :: forall a. Accessor a -> Accessor a
+createBinding :: forall m a. MonadReactive m => a -> m (Binding a)
+createBinding = map Binding <<< createSignal
+
+customBinding :: forall a. Accessor a -> Setter a -> Binding a
+customBinding read setter = Binding (read /\ setter)
+
+bindingValue :: forall a. Binding a -> Accessor a
+bindingValue (Binding (read /\ _)) = read
+
+bindingSetter :: forall a. Binding a -> Setter a
+bindingSetter (Binding (_ /\ setter)) = setter
 
 -- | Writes a value. Visible to reads after the next flush.
-set :: forall a. Setter a -> a -> Effect Unit
-set setter value = runEffectFn2 setImpl setter value
+set :: forall m a. CanWrite m => Setter a -> a -> m Unit
+set setter value = write (runEffectFn2 setImpl setter value)
 
 foreign import setImpl :: forall a. EffectFn2 (Setter a) a Unit
 
 -- | Updates the value from its latest (possibly not yet flushed) value and
 -- | returns the value written.
-modify :: forall a. Setter a -> (a -> a) -> Effect a
-modify setter update = runEffectFn2 modifyImpl setter update
+modify :: forall m a. CanWrite m => Setter a -> (a -> a) -> m a
+modify setter update = write (runEffectFn2 modifyImpl setter update)
 
-modify_ :: forall a. Setter a -> (a -> a) -> Effect Unit
+modify_ :: forall m a. CanWrite m => Setter a -> (a -> a) -> m Unit
 modify_ setter update = void (modify setter update)
 
 foreign import modifyImpl :: forall a. EffectFn2 (Setter a) (a -> a) a
+
+-- | Seed independent writable state once. For a value that follows changes,
+-- | use createWritableMemo instead.
+createSignalFrom :: forall a. Accessor a -> Setup (Signal a)
+createSignalFrom source = Setup (initialImpl source) >>= createSignal

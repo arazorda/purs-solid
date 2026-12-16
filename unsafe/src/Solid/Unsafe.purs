@@ -13,13 +13,13 @@ import Solid.Internal.Html (TrustedHtml(..))
 import Solid.Internal.Scope (Sink(..), Cleanup(..), Load(..))
 import Solid.Internal.Setup (Setup(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
-import Solid.Signal (get)
+import Solid.Signal (getCommitted)
 
 liftSetup :: forall a. Effect a -> Setup a
 liftSetup = Setup
 
 sample :: forall a. Accessor a -> Setup a
-sample = Setup <<< get <<< untrack
+sample = Setup <<< getCommitted <<< untrack
 
 untrack :: forall f a. Tracked f => f a -> f a
 untrack = fromAccessor <<< untrackImpl <<< toAccessor

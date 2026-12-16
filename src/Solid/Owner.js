@@ -1,6 +1,7 @@
-import { getOwner } from "solid-js";
+import { getOwner, isDisposed, runWithOwner } from "solid-js";
 
-export { runWithOwner as runWithOwnerImpl } from "solid-js";
+export const runWithOwnerImpl = (owner, setup) =>
+  isDisposed(owner) ? null : runWithOwner(owner, () => ({ value: setup() }));
 
 export const getOwnerImpl = () => {
   const owner = getOwner();

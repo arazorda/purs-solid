@@ -14,20 +14,21 @@ import Prelude
 import Effect (Effect)
 import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1, runEffectFn1)
+import Solid.Scope (Sink)
 
 -- | The app-wide client hook: sees every error an `errored` boundary renders
 -- | a fallback for, once per error. `Solid.Web.renderWith`'s `onError` comes first.
-configureClientErrors :: (Error -> Effect Unit) -> Effect Unit
+configureClientErrors :: (Error -> Sink Unit) -> Effect Unit
 configureClientErrors = runEffectFn1 configureClientErrorsImpl
 
-foreign import configureClientErrorsImpl :: EffectFn1 (Error -> Effect Unit) Unit
+foreign import configureClientErrorsImpl :: EffectFn1 (Error -> Sink Unit) Unit
 
 -- | The app-wide server hook: sees every error the server handles (fallbacks,
 -- | rejected boundaries, server-function throws). A render's `onError` comes first.
-configureServerErrors :: (Error -> Effect Unit) -> Effect Unit
+configureServerErrors :: (Error -> Sink Unit) -> Effect Unit
 configureServerErrors = runEffectFn1 configureServerErrorsImpl
 
-foreign import configureServerErrorsImpl :: EffectFn1 (Error -> Effect Unit) Unit
+foreign import configureServerErrorsImpl :: EffectFn1 (Error -> Sink Unit) Unit
 
 -- | Restarts the reactive system after an uncaught error halted it.
 foreign import resetErrorHalt :: Effect Unit

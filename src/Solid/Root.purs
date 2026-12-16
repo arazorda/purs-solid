@@ -1,5 +1,6 @@
 module Solid.Root
-  ( createRoot
+  ( withRoot
+  , createRoot
   , RootOptions
   , createRootWith
   ) where
@@ -7,6 +8,8 @@ module Solid.Root
 import Prelude
 
 import Effect (Effect)
+import Effect.Aff (Aff, bracket)
+import Effect.Class (liftEffect)
 import Effect.Uncurried (EffectFn1, EffectFn2, mkEffectFn1, runEffectFn2)
 import Prim.Row as Row
 import Solid.Internal.Setup (class MonadReactive, Setup, liftReactive, runSetup)
@@ -36,3 +39,10 @@ createRootWith options body =
   liftReactive (runEffectFn2 createRootImpl (mkEffectFn1 (runSetup <<< body)) options)
 
 foreign import createRootImpl :: forall a options. EffectFn2 (EffectFn1 (Effect Unit) a) { | options } a
+
+-- | Dispose the root on success, failure or cancellation.
+withRoot :: forall a b. Setup a -> (a -> Aff b) -> Aff b
+withRoot setup use = bracket
+  (liftEffect (createRoot \dispose -> setup <#> \value -> { value, dispose }))
+  (liftEffect <<< _.dispose)
+  (use <<< _.value)

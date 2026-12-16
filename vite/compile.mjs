@@ -172,8 +172,6 @@ export const compileViews = ({ attributeName, eventName }) => {
         case "entryBindValue":
         case "entryBindChecked":
           return { kind: "bind", entry: member(dict, "entry") };
-        case "entryInnerHTML":
-        case "entryTextContent":
         case "entryRole":
           return attribute(label, null);
         case "entryClass":

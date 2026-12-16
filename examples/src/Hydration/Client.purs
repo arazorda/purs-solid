@@ -7,6 +7,7 @@ import Prelude
 import Data.Foldable (for_)
 import Effect (Effect)
 import Examples.Hydration.App (app)
+import Solid.Scope as Scope
 import Solid.Web (hydrateAt, requireElementById)
 import Web.DOM.Element (setAttribute)
 
@@ -14,7 +15,6 @@ import Web.DOM.Element (setAttribute)
 -- | the greeting itself, `data-hydrated` once hydrated.
 main :: Effect Unit
 main = do
-  hydrateAt "app" (app { onFetch: mark "data-fetched" })
-  mark "data-hydrated"
-  where
-  mark name = requireElementById "app" >>= flip for_ (setAttribute name "")
+  root <- requireElementById "app"
+  hydrateAt "app" (app { onFetch: for_ root (Scope.setAttribute "data-fetched" "") })
+  for_ root (setAttribute "data-hydrated" "")

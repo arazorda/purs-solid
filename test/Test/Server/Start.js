@@ -46,3 +46,5 @@ export const withRequestEventImpl = (request) => (action) => () => {
     trace: event.response.headers.get("x-trace") ?? "",
   };
 };
+
+export const queryName = (key) => key;

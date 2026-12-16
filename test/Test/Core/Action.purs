@@ -11,10 +11,11 @@ import Effect.Class (liftEffect)
 import Effect.Exception (error)
 import Solid.Action (action, createOptimistic, createOptimisticFrom, liftAff, setOptimistic)
 import Solid.Action as Action
+import Solid.Async as Async
 import Solid.Async (createAsync, isPending, resolve)
 import Solid.Reactivity (createEffect_, createMemo, flush)
 import Solid.Root (createRoot)
-import Solid.Signal (createSignal, get)
+import Solid.Signal (createSignal, getCommitted)
 import Solid.Signal as Signal
 import Solid.Store (createOptimisticStore, createStore, focus, key, value)
 import Solid.Store as Store
@@ -29,11 +30,11 @@ spec = describe "Solid.Action" do
     let
       addLater = action \n -> do
         x <- liftAff (delay (Milliseconds 5.0) $> n)
-        Action.liftEffect (Signal.set setTotal x)
+        Signal.set setTotal x
         pure (x * 2)
     result <- addLater 21
     liftEffect flush
-    committed <- liftEffect (get total)
+    committed <- liftEffect (getCommitted total)
     { result, committed } `shouldEqual` { result: 42, committed: 21 }
 
   solidIt "optimistic values show during the action; real writes commit at the end" do
@@ -50,10 +51,10 @@ spec = describe "Solid.Action" do
     running <- forkAff (save "new")
     delay (Milliseconds 5.0)
     liftEffect flush
-    during <- liftEffect ({ saving: _, saved: _ } <$> get parts.saving <*> get parts.saved)
+    during <- liftEffect ({ saving: _, saved: _ } <$> getCommitted parts.saving <*> getCommitted parts.saved)
     joinFiber running
     liftEffect flush
-    after <- liftEffect ({ saving: _, saved: _ } <$> get parts.saving <*> get parts.saved)
+    after <- liftEffect ({ saving: _, saved: _ } <$> getCommitted parts.saving <*> getCommitted parts.saved)
     during `shouldEqual` { saving: true, saved: "old" }
     after `shouldEqual` { saving: false, saved: "new" }
 
@@ -69,7 +70,7 @@ spec = describe "Solid.Action" do
         liftAff (throwError (error "offline")) :: _ Unit
     result <- try (save unit)
     liftEffect flush
-    after <- liftEffect (get parts.saving)
+    after <- liftEffect (getCommitted parts.saving)
     { failed: isLeft result, after } `shouldEqual` { failed: true, after: false }
 
   solidIt "createOptimisticFrom follows its source once the action settles" do
@@ -86,10 +87,10 @@ spec = describe "Solid.Action" do
     running <- forkAff (increment unit)
     delay (Milliseconds 3.0)
     liftEffect flush
-    during <- liftEffect (get parts.shown)
+    during <- liftEffect (getCommitted parts.shown)
     joinFiber running
     liftEffect flush
-    after <- liftEffect (get parts.shown)
+    after <- liftEffect (getCommitted parts.shown)
     { during, after } `shouldEqual` { during: 2, after: 2 }
 
   solidIt "optimistic store updates show during the action only" do
@@ -106,16 +107,16 @@ spec = describe "Solid.Action" do
     running <- forkAff (add "b")
     delay (Milliseconds 3.0)
     liftEffect flush
-    during <- liftEffect (get (value (focus (key @"items") parts.pending)))
+    during <- liftEffect (getCommitted (value (focus (key @"items") parts.pending)))
     joinFiber running
     liftEffect flush
-    afterPending <- liftEffect (get (value (focus (key @"items") parts.pending)))
-    afterSaved <- liftEffect (get (value (focus (key @"items") parts.saved)))
+    afterPending <- liftEffect (getCommitted (value (focus (key @"items") parts.pending)))
+    afterSaved <- liftEffect (getCommitted (value (focus (key @"items") parts.saved)))
     { during, afterPending, afterSaved } `shouldEqual` { during: [ "b" ], afterPending: [], afterSaved: [ "a", "b" ] }
 
   solidIt "affects marks an async value pending while the action runs" do
     parts <- liftEffect $ createRoot \_ -> do
-      user /\ refreshUser <- createAsync (pure (delay (Milliseconds 5.0) $> "ada"))
+      user /\ refreshUser <- createAsync (pure (Async.delay (Milliseconds 5.0) $> "ada"))
       pending <- createMemo (isPending user)
       createEffect_ pending \_ -> pure unit
       pure { user, refreshUser, pending }
@@ -127,10 +128,10 @@ spec = describe "Solid.Action" do
     running <- forkAff (reload unit)
     delay (Milliseconds 5.0)
     liftEffect flush
-    during <- liftEffect (get parts.pending)
+    during <- liftEffect (getCommitted parts.pending)
     joinFiber running
     liftEffect flush
-    after <- liftEffect (get parts.pending)
+    after <- liftEffect (getCommitted parts.pending)
     { during, after } `shouldEqual` { during: true, after: false }
 
   solidIt "Store.affects marks part of a store pending while the action runs" do
@@ -147,10 +148,10 @@ spec = describe "Solid.Action" do
     running <- forkAff (save unit)
     delay (Milliseconds 5.0)
     liftEffect flush
-    during <- liftEffect (get parts.pending)
+    during <- liftEffect (getCommitted parts.pending)
     joinFiber running
     liftEffect flush
-    after <- liftEffect (get parts.pending)
+    after <- liftEffect (getCommitted parts.pending)
     { during, after } `shouldEqual` { during: true, after: false }
 
 data Tuple' a b = Tuple' a b

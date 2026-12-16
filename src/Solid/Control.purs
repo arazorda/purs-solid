@@ -1,10 +1,7 @@
 -- | Control flow. A branch is only created while it's shown; render callbacks
 -- | run in `Setup`, so each item or branch owns its state until it leaves.
 -- |
--- | Conditions and lists are an `Accessor` or an `Async` (`Tracked f`). A bare
--- | `pure x` could be either, so `when (pure b)` doesn't compile ("the instance
--- | head contains unknown type variables"): a fixed condition is a plain
--- | `if b then … else empty`, or annotate it (`pure b :: Accessor Boolean`).
+-- | Use await to supply a loading fallback for async inputs.
 module Solid.Control
   ( when
   , whenElse
@@ -39,6 +36,12 @@ module Solid.Control
   , constructorNameOf
   , loading
   , loadingOn
+  , class Dependency
+  , class Dependencies
+  , class DependencyRep
+  , await
+  , awaitOn
+  , awaitStore
   , errored
   , RevealOrder
   , sequential
@@ -56,88 +59,94 @@ module Solid.Control
 
 import Prelude hiding (when)
 
+import Data.Either (Either)
 import Data.Function.Uncurried (runFn2, runFn3, runFn4)
-import Data.Generic.Rep (class Generic, Constructor, Sum(..), from)
-import Data.Symbol (class IsSymbol, reflectSymbol)
+import Data.Generic.Rep (class Generic, Argument, Constructor, NoArguments, Product, Sum(..), from)
 import Data.Maybe (Maybe(..), maybe)
 import Data.Nullable (Nullable, notNull, null, toNullable)
+import Data.Symbol (class IsSymbol, reflectSymbol)
+import Data.Tuple (Tuple)
 import Effect (Effect)
 import Effect.Exception (Error)
+import Prim.Row as Row
+import Prim.RowList as RL
+import Prim.TypeError (class Fail, Text)
 import Solid.Component (Component)
 import Solid.Component as Component
 import Solid.Internal.Equality (eqEquality)
-import Solid.Reactivity (createMemoWith)
 import Solid.Internal.Identity (class StableIdentity, KeyedArray, entries)
 import Solid.Internal.Identity (class StableIdentity) as Exports
-import Solid.Internal.Setup (Setup, runSetup)
-import Prim.Row as Row
+import Solid.Internal.Store (Store, AsyncStore)
+import Solid.Internal.Tracked (Accessor, Async, toAccessor, initialImpl)
 import Solid.Internal.View (JSX, WhenValue, empty, erroredImpl, forImpl, forWithIndexImpl, hydrationImpl, keyedBy, keyedByIdentity, keyedByPosition, loadingImpl, matchImpl, matchMaybeImpl, noHydrationImpl, portalImpl, repeatImpl, revealImpl, showImpl, showMaybeImpl, switchImpl, whenValue)
 import Solid.Internal.View as View
-import Solid.Internal.Tracked (class Tracked, Accessor, toAccessor)
-import Solid.Signal (sample)
+import Solid.Reactivity (createMemoWith)
+import Solid.Store as Store
+import Solid.Internal.Setup (Setup(..), runSetup)
 import Type.Proxy (Proxy(..))
+import Unsafe.Coerce (unsafeCoerce)
 import Web.DOM.Element (Element)
 
-when :: forall f. Tracked f => f Boolean -> JSX -> JSX
-when condition content = runFn3 showImpl (toAccessor condition) empty content
+when :: Accessor Boolean -> JSX -> JSX
+when condition content = runFn3 showImpl condition empty content
 
-whenElse :: forall f. Tracked f => f Boolean -> JSX -> JSX -> JSX
-whenElse condition content fallback = runFn3 showImpl (toAccessor condition) fallback content
+whenElse :: Accessor Boolean -> JSX -> JSX -> JSX
+whenElse condition content fallback = runFn3 showImpl condition fallback content
 
-toWhen :: forall f a. Tracked f => f (Maybe a) -> Accessor (Nullable (WhenValue a))
-toWhen = map (maybe null (notNull <<< whenValue)) <<< toAccessor
+toWhen :: forall a. Accessor (Maybe a) -> Accessor (Nullable (WhenValue a))
+toWhen = map (maybe null (notNull <<< whenValue))
 
 -- | The branch is created once and reads the current value through the accessor.
-showMaybe :: forall f a. Tracked f => f (Maybe a) -> (Accessor a -> Setup JSX) -> JSX
+showMaybe :: forall a. Accessor (Maybe a) -> (Accessor a -> Setup JSX) -> JSX
 showMaybe value render = showMaybeElse value render empty
 
-showMaybeElse :: forall f a. Tracked f => f (Maybe a) -> (Accessor a -> Setup JSX) -> JSX -> JSX
+showMaybeElse :: forall a. Accessor (Maybe a) -> (Accessor a -> Setup JSX) -> JSX -> JSX
 showMaybeElse value render fallback = runFn4 showMaybeImpl false (toWhen value) fallback (runSetup <<< render)
 
 -- | Re-creates the branch whenever the value changes (by identity).
-showMaybeKeyed :: forall f a. Tracked f => f (Maybe a) -> (a -> Setup JSX) -> JSX
+showMaybeKeyed :: forall a. Accessor (Maybe a) -> (a -> Setup JSX) -> JSX
 showMaybeKeyed value render = showMaybeKeyedElse value render empty
 
-showMaybeKeyedElse :: forall f a. Tracked f => f (Maybe a) -> (a -> Setup JSX) -> JSX -> JSX
+showMaybeKeyedElse :: forall a. Accessor (Maybe a) -> (a -> Setup JSX) -> JSX -> JSX
 showMaybeKeyedElse value render fallback = runFn4 showMaybeImpl true (toWhen value) fallback (runSetup <<< render)
 
 -- | Keyed by the items themselves: an item's view is created once and moved
 -- | with the item. For primitives and store cursors (`Store.items`).
 -- | The `WithIndex` variants also pass each row's current index, which costs
 -- | a signal per row and Solid's fast path for small moves.
-forEach :: forall f a. Tracked f => StableIdentity a => f (Array a) -> (a -> Setup JSX) -> JSX
+forEach :: forall a. StableIdentity a => Accessor (Array a) -> (a -> Setup JSX) -> JSX
 forEach = forEachByReference
 
-forEachElse :: forall f a. Tracked f => StableIdentity a => f (Array a) -> (a -> Setup JSX) -> JSX -> JSX
+forEachElse :: forall a. StableIdentity a => Accessor (Array a) -> (a -> Setup JSX) -> JSX -> JSX
 forEachElse = forEachByReferenceElse
 
-forEachWithIndex :: forall f a. Tracked f => StableIdentity a => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX
+forEachWithIndex :: forall a. StableIdentity a => Accessor (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX
 forEachWithIndex = forEachByReferenceWithIndex
 
-forEachWithIndexElse :: forall f a. Tracked f => StableIdentity a => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX -> JSX
+forEachWithIndexElse :: forall a. StableIdentity a => Accessor (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX -> JSX
 forEachWithIndexElse = forEachByReferenceWithIndexElse
 
 -- | `forEach` for any values, keyed by reference (`===`). Rows survive only
 -- | while the list keeps the same values (moving or filtering them, not
 -- | rebuilding them).
-forEachByReference :: forall f a. Tracked f => f (Array a) -> (a -> Setup JSX) -> JSX
+forEachByReference :: forall a. Accessor (Array a) -> (a -> Setup JSX) -> JSX
 forEachByReference items render = forEachByReferenceElse items render empty
 
-forEachByReferenceElse :: forall f a. Tracked f => f (Array a) -> (a -> Setup JSX) -> JSX -> JSX
-forEachByReferenceElse items render fallback = runFn4 forImpl keyedByIdentity (toAccessor items) fallback (runSetup <<< render)
+forEachByReferenceElse :: forall a. Accessor (Array a) -> (a -> Setup JSX) -> JSX -> JSX
+forEachByReferenceElse items render fallback = runFn4 forImpl keyedByIdentity items fallback (runSetup <<< render)
 
-forEachByReferenceWithIndex :: forall f a. Tracked f => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX
+forEachByReferenceWithIndex :: forall a. Accessor (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX
 forEachByReferenceWithIndex items render = forEachByReferenceWithIndexElse items render empty
 
-forEachByReferenceWithIndexElse :: forall f a. Tracked f => f (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX -> JSX
-forEachByReferenceWithIndexElse items render fallback = runFn4 forWithIndexImpl keyedByIdentity (toAccessor items) fallback (\item index -> runSetup (render item index))
+forEachByReferenceWithIndexElse :: forall a. Accessor (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX -> JSX
+forEachByReferenceWithIndexElse items render fallback = runFn4 forWithIndexImpl keyedByIdentity items fallback (\item index -> runSetup (render item index))
 
 -- | Keyed by position: the view at each index stays and its item accessor updates.
-forEachUnkeyed :: forall f a. Tracked f => f (Array a) -> (Accessor a -> Int -> Setup JSX) -> JSX
+forEachUnkeyed :: forall a. Accessor (Array a) -> (Accessor a -> Int -> Setup JSX) -> JSX
 forEachUnkeyed items render = forEachUnkeyedElse items render empty
 
-forEachUnkeyedElse :: forall f a. Tracked f => f (Array a) -> (Accessor a -> Int -> Setup JSX) -> JSX -> JSX
-forEachUnkeyedElse items render fallback = runFn4 forWithIndexImpl keyedByPosition (toAccessor items) fallback (\item index -> runSetup (render item index))
+forEachUnkeyedElse :: forall a. Accessor (Array a) -> (Accessor a -> Int -> Setup JSX) -> JSX -> JSX
+forEachUnkeyedElse items render fallback = runFn4 forWithIndexImpl keyedByPosition items fallback (\item index -> runSetup (render item index))
 
 -- | Keyed by the validated keys from Solid.KeyedArray; the item accessor updates to the newest value.
 forEachBy :: forall a k. Accessor (KeyedArray k a) -> (Accessor a -> Setup JSX) -> JSX
@@ -153,18 +162,18 @@ forEachByWithIndexElse :: forall a k. Accessor (KeyedArray k a) -> (Accessor a -
 forEachByWithIndexElse items render fallback = runFn4 forWithIndexImpl (keyedBy _.key) (entries <$> items) fallback (\item index -> runSetup (render (_.value <$> item) index))
 
 -- | Renders the indices `0 .. count - 1`.
-repeat :: forall f. Tracked f => f Int -> (Int -> Setup JSX) -> JSX
+repeat :: Accessor Int -> (Int -> Setup JSX) -> JSX
 repeat count render = repeatElse count render empty
 
-repeatElse :: forall f. Tracked f => f Int -> (Int -> Setup JSX) -> JSX -> JSX
-repeatElse count render fallback = runFn3 repeatImpl (toAccessor count) fallback (runSetup <<< render)
+repeatElse :: Accessor Int -> (Int -> Setup JSX) -> JSX -> JSX
+repeatElse count render fallback = runFn3 repeatImpl count fallback (runSetup <<< render)
 
 newtype Case = Case JSX
 
-match :: forall f. Tracked f => f Boolean -> JSX -> Case
-match condition content = Case (runFn2 matchImpl (toAccessor condition) content)
+match :: Accessor Boolean -> JSX -> Case
+match condition content = Case (runFn2 matchImpl condition content)
 
-matchMaybe :: forall f a. Tracked f => f (Maybe a) -> (a -> Setup JSX) -> Case
+matchMaybe :: forall a. Accessor (Maybe a) -> (a -> Setup JSX) -> Case
 matchMaybe value render = Case (runFn2 matchMaybeImpl (toWhen value) (runSetup <<< render))
 
 -- | The first case whose condition holds, else `fallback`.
@@ -185,13 +194,12 @@ switch_ cases = switch cases empty
 -- |   Home -> homeView
 -- |   Profile _ -> profileView latest
 -- | ```
-caseOn :: forall f a k. Tracked f => Eq k => (a -> k) -> f a -> (a -> Accessor a -> Setup JSX) -> JSX
+caseOn :: forall a k. Eq k => (a -> k) -> Accessor a -> (a -> Accessor a -> Setup JSX) -> JSX
 caseOn toKey value render = Component.element branches {}
   where
   branches = Component.component \_ -> do
     key <- createMemoWith { equals: eqEquality } (toKey <$> value)
-    let current = toAccessor value
-    pure $ showMaybeKeyed (Just <$> key) \_ -> sample current >>= \initial -> render initial current
+    pure $ showMaybeKeyed (Just <$> key) \_ -> Setup (initialImpl value) >>= \initial -> render initial value
 
 -- | The name of a value's constructor, e.g. to key `caseOn` by constructor.
 constructorName :: forall a rep. Generic a rep => ConstructorName rep => a -> String
@@ -212,10 +220,65 @@ instance IsSymbol name => ConstructorName (Constructor name arguments) where
 loading :: JSX -> JSX -> JSX
 loading fallback content = runFn3 loadingImpl null fallback content
 
--- | Like `loading`, but shows `fallback` again whenever `key` changes, e.g.
--- | the route's params, instead of keeping the previous content.
-loadingOn :: forall f a. Tracked f => f a -> JSX -> JSX -> JSX
-loadingOn key fallback content = runFn3 loadingImpl (notNull (toAccessor key)) fallback content
+-- | Only evaluated dependencies, including aggregates of several reads.
+class Dependency :: Type -> Constraint
+class Dependency a
+
+instance Fail (Text "Read the nested Accessor before passing it to loadingOn") => Dependency (Accessor a)
+else instance Fail (Text "Await the nested Async before passing it to loadingOn") => Dependency (Async a)
+else instance Fail (Text "Pass a computed dependency, not a function") => Dependency (a -> b)
+else instance Dependency a => Dependency (Array a)
+else instance Dependency a => Dependency (Maybe a)
+else instance Dependency a => Dependency (Nullable a)
+else instance (Dependency a, Dependency b) => Dependency (Tuple a b)
+else instance (Dependency a, Dependency b) => Dependency (Either a b)
+else instance (RL.RowToList row fields, Dependencies fields) => Dependency (Record row)
+else instance Dependency String
+else instance Dependency Boolean
+else instance Dependency Char
+else instance Dependency Int
+else instance Dependency Number
+else instance Dependency Unit
+else instance (Generic a rep, DependencyRep rep) => Dependency a
+
+-- Derive Generic on domain types. Inspect every constructor, including
+-- alternatives absent from the current value, without traversing at runtime.
+class DependencyRep :: Type -> Constraint
+class DependencyRep rep
+
+instance DependencyRep NoArguments
+instance Dependency a => DependencyRep (Argument a)
+instance DependencyRep fields => DependencyRep (Constructor name fields)
+instance (DependencyRep a, DependencyRep b) => DependencyRep (Sum a b)
+instance (DependencyRep a, DependencyRep b) => DependencyRep (Product a b)
+
+class Dependencies :: RL.RowList Type -> Constraint
+class Dependencies fields
+
+instance Dependencies RL.Nil
+instance (Dependency a, Dependencies rest) => Dependencies (RL.Cons label a rest)
+
+-- | The reads in the dependency expression trigger this boundary. Solid
+-- | ignores its return value.
+loadingOn :: forall a. Dependency a => Accessor a -> JSX -> JSX -> JSX
+loadingOn key fallback content = runFn3 loadingImpl (notNull key) fallback content
+
+-- | Expose the source to a view under a loading boundary. The view stays
+-- | reactive across refreshes and can contain several reads of the source.
+await :: forall a. JSX -> Async a -> (Accessor a -> JSX) -> JSX
+await fallback source render = loading fallback (readyView source render)
+
+awaitOn :: forall key a. Dependency key => Accessor key -> JSX -> Async a -> (Accessor a -> JSX) -> JSX
+awaitOn key fallback source render = loadingOn key fallback (readyView source render)
+
+-- Force the first read even when the view only reads in a later handler.
+-- Non-keyed Show retains the branch across subsequent values.
+readyView :: forall a. Async a -> (Accessor a -> JSX) -> JSX
+readyView source render = showMaybe (Just <$> toAccessor source) (pure <<< render)
+
+-- | Store cursors use the same representation before and after loading.
+awaitStore :: forall s. JSX -> AsyncStore s -> (Store s -> JSX) -> JSX
+awaitStore fallback source render = loading fallback (readyView (Store.value source) (const (render (unsafeCoerce source))))
 
 -- | The fallback receives the error and a `reset` effect (call it from an
 -- | event handler) that retries.
@@ -258,8 +321,8 @@ portal = runFn2 portalImpl null
 portalAt :: Element -> JSX -> JSX
 portalAt mount = runFn2 portalImpl (toNullable (Just mount))
 
-dynamic :: forall f props. Tracked f => f (Component { | props }) -> { | props } -> JSX
-dynamic source props = runFn2 View.dynamicImpl (toAccessor source) props
+dynamic :: forall props. Accessor (Component { | props }) -> { | props } -> JSX
+dynamic source props = runFn2 View.dynamicImpl source props
 
 -- | Server-rendered content that isn't hydrated.
 noHydration :: JSX -> JSX

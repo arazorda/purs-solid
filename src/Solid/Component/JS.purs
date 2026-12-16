@@ -20,11 +20,12 @@
 -- | - `Accessor a`, `JSX`, `Array JSX`: getters, read reactively
 -- | - `a -> Effect b`: one-argument callback; `a -> JSX`: render callback
 -- | - `Maybe a`: value or `undefined` (the component's default applies)
--- | Any prop can be left out, as if it were `Nothing`.
+-- | Only a Maybe prop can be left out, as if it were `Nothing`.
 -- | - anything else as is (use `EffectFn2`.. for more arguments, `Nullable` for `null`)
 module Solid.Component.JS
   ( JsComponent
   , jsElement
+  , class OptionalFields
   , JsValue
   , class ToJsValue
   , toJsValue
@@ -46,22 +47,30 @@ import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
 import Prim.TypeError (class Fail, Text)
 import Record.Unsafe (unsafeGet)
+import Solid.Internal.Tracked (Accessor, Async)
 import Solid.Internal.View (JSX, JsPropEntry, fragment, jsPropsComponentElement, realize)
-import Solid.Internal.Tracked (Accessor, Async, toAccessor)
 import Type.Proxy (Proxy(..))
 import Unsafe.Coerce (unsafeCoerce)
 
 foreign import data JsComponent :: Row Type -> Type
 
 jsElement
-  :: forall props given missing rl
+  :: forall props given missing rl absent
    . Row.Union given missing props
+  => RowToList missing absent
+  => OptionalFields absent
   => RowToList given rl
   => ToJsProps rl given
   => JsComponent props
   -> { | given }
   -> JSX
 jsElement component props = runFn2 jsPropsComponentElement component (jsPropEntries (Proxy :: Proxy rl) props)
+
+class OptionalFields :: RowList Type -> Constraint
+class OptionalFields fields
+
+instance OptionalFields RL.Nil
+instance OptionalFields rest => OptionalFields (RL.Cons label (Maybe a) rest)
 
 foreign import data JsValue :: Type
 
@@ -92,8 +101,8 @@ else instance ToJsProp (Accessor JSX) where
   toJsProp key content = getter key (realize <$> content)
 else instance ToJsValue a => ToJsProp (Accessor a) where
   toJsProp key read = getter key (toJsValue <$> read)
-else instance ToJsValue a => ToJsProp (Async a) where
-  toJsProp key read = getter key (toJsValue <$> toAccessor read)
+else instance Fail (Text "Render Async props inside Control.await") => ToJsProp (Async a) where
+  toJsProp _ = unsafeCoerce
 else instance ToJsValue a => ToJsProp a where
   toJsProp key value = unsafeCoerce { key, value: toJsValue value }
 

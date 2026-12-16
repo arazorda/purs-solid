@@ -5,8 +5,8 @@ module Bench.Rows
 
 import Prelude
 
-import DOM.HTML.Indexed.ButtonType (ButtonType(..))
 import Control.Monad.ST.Class (liftST)
+import DOM.HTML.Indexed.ButtonType (ButtonType(..))
 import Data.Array as Array
 import Data.Array.ST as STArray
 import Data.Foldable (for_)
@@ -18,8 +18,8 @@ import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX)
-import Solid.Setup (Setup, liftSetup)
-import Solid.Signal (Accessor, Setter, createSignal, get, modify_, set)
+import Solid.Setup (Setup, newRef)
+import Solid.Signal (Accessor, Setter, createSignal, getCommitted, modify_, set)
 import Solid.Store (createSelector)
 import Solid.Web (mountAt)
 
@@ -109,8 +109,8 @@ swapAt i j rows = fromMaybe rows do
 
 app :: Component.Component {}
 app = Component.component \_ -> do
-  seed <- liftSetup (Ref.new 42)
-  nextId <- liftSetup (Ref.new 0)
+  seed <- newRef 42
+  nextId <- newRef 0
   rows /\ setRows <- createSignal ([] :: Array RowItem)
   selected /\ setSelected <- createSignal 0
   isSelected <- createSelector identity selected
@@ -123,7 +123,7 @@ app = Component.component \_ -> do
       modify_ setRows (_ <> fresh)
 
     updateEveryTenth = do
-      current <- get rows
+      current <- getCommitted rows
       forE 0 ((Array.length current + 9) / 10) \i ->
         for_ (Array.index current (i * 10)) \row ->
           modify_ row.setLabel (_ <> " !!!")
@@ -135,8 +135,8 @@ app = Component.component \_ -> do
 
     renderRow :: RowItem -> Setup JSX
     renderRow row = pure $ H.tr { class: { danger: isSelected row.id } }
-      [ H.td { class: "col-md-1", textContent: show row.id } []
-      , H.td { class: "col-md-4" } [ H.a { onClick: \_ -> set setSelected row.id, textContent: row.label } [] ]
+      [ H.td { class: "col-md-1" } (show row.id)
+      , H.td { class: "col-md-4" } [ H.a { onClick: \_ -> set setSelected row.id } row.label ]
       , H.td { class: "col-md-1" }
           [ H.a { onClick: \_ -> removeRow row.id }
               [ H.span { class: "glyphicon glyphicon-remove", "aria-hidden": true } [] ]

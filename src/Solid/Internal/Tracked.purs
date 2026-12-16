@@ -3,6 +3,7 @@ module Solid.Internal.Tracked
   ( Accessor
   , Async
   , class Tracked
+  , initialImpl
   , toAccessor
   , fromAccessor
   ) where
@@ -10,6 +11,7 @@ module Solid.Internal.Tracked
 import Prelude
 
 import Data.HeytingAlgebra (ff, implies, tt)
+import Effect (Effect)
 import Unsafe.Coerce (unsafeCoerce)
 
 -- | A reactive value: read inside a tracked computation, it subscribes it.
@@ -18,14 +20,13 @@ foreign import data Accessor :: Type -> Type
 type role Accessor representational
 
 -- | A reactive value that may not have loaded yet. It can't be read directly
--- | (`get`, `sample`): render it, derive from it, or wait for it with
+-- | with `getCommitted`. Render it with `Solid.Control.await` or wait with
 -- | `Solid.Async.resolve`.
 foreign import data Async :: Type -> Type
 
 type role Async representational
 
--- | `Accessor` and `Async`: what tracked computations, bindings and control
--- | flow read.
+-- | Tracked computations preserve the distinction between `Accessor` and `Async`.
 class Tracked :: (Type -> Type) -> Constraint
 class Monad f <= Tracked f where
   toAccessor :: forall a. f a -> Accessor a
@@ -103,3 +104,5 @@ instance HeytingAlgebra a => HeytingAlgebra (Async a) where
   not = map not
 
 instance BooleanAlgebra a => BooleanAlgebra (Async a)
+
+foreign import initialImpl :: forall a. Accessor a -> Effect a

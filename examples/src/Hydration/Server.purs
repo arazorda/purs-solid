@@ -12,6 +12,7 @@ import Effect.Class (liftEffect)
 import Effect.Exception (Error)
 import Effect.Ref as Ref
 import Examples.Hydration.App (app)
+import Solid.Scope as Scope
 import Solid.Web.SSR as SSR
 
 -- | The page and how often it fetched the greeting. The client script isn't
@@ -19,7 +20,7 @@ import Solid.Web.SSR as SSR
 renderPage :: Effect (Promise { html :: String, fetches :: Int })
 renderPage = fromAff do
   fetches <- liftEffect (Ref.new 0)
-  body <- SSR.renderToStringAsync (app { onFetch: Ref.modify_ (_ + 1) fetches }) >>= orFail
+  body <- SSR.renderToStringAsync (app { onFetch: Scope.modifyRef (_ + 1) fetches }) >>= orFail
   script <- liftEffect SSR.hydrationScript >>= orFail
   count <- liftEffect (Ref.read fetches)
   pure $ { fetches: count, html: _ } $ "<!doctype html><html><head><meta charset=\"utf-8\"><title>hydration</title>" <> script

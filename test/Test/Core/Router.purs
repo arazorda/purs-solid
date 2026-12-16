@@ -4,14 +4,16 @@ module Test.Core.Router
 
 import Prelude
 
+import Data.Argonaut.Core (fromString, toString)
 import Data.Array as Array
 import Data.Foldable (traverse_)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple.Nested ((/\))
 import Effect.Aff (Aff, Milliseconds(..), delay, launchAff_, throwError)
 import Effect.Class (liftEffect)
+import Effect.Exception (error)
 import Effect.Ref as Ref
-import Solid.Async (createAsync)
+import Solid.Action (createOptimistic, setOptimistic)
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
@@ -19,20 +21,19 @@ import Solid.JSX (JSX, text)
 import Solid.Reactivity (createEffect_)
 import Solid.Router (href)
 import Solid.Router as Router
-import Data.Argonaut.Core (fromString, toString)
-import Solid.Action (createOptimistic, setOptimistic)
 import Solid.Router.Action (onSettled, onSubmit, routerAction, useAction, useSubmissions)
-import Solid.Signal (get)
-import Solid.Router.Query (Query, revalidate, runQuery)
-import Solid.Router.Search (searchParams, setSearch, useSearch)
-import Solid.Start.Response (redirect, reply)
+import Solid.Router.Query (Query, revalidate, createQuery)
 import Solid.Router.Query as Query
-import Solid.Setup (liftSetup)
+import Solid.Router.Search (searchParams, setSearch, useSearch)
+import Solid.Scope as Scope
+import Solid.Signal (getCommitted)
+import Solid.Start.Response (redirect, reply)
+import Solid.Unsafe as Unsafe
+import Solid.Unsafe (liftSetup)
 import Test.Core.Router.Admin as Admin
 import Test.Solid (Mounted, click, html, mount, query, settle, solidIt, waitForHtml)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
-import Effect.Exception (error)
 import Web.DOM.Element (getAttribute, toNode)
 import Web.DOM.Node (textContent)
 
@@ -76,14 +77,15 @@ countingQuery name = do
       liftEffect (Ref.modify_ (_ + 1) loads)
       delay (Milliseconds 2.0)
       pure ("item " <> id)
-  pure { query: Query.query name load, loads }
+  cached <- liftEffect (Query.query name (Unsafe.load <<< load))
+  pure { query: cached, loads }
 
 itemRoutes :: Query String String -> Array Router.Route
 itemRoutes q =
   [ Router.route @"/" \_ -> pure (text "home")
   , Router.route @"/items/:id" \props -> do
-      item /\ _ <- createAsync (runQuery q <<< _.id <$> props.params)
-      pure (Control.loading (text "loading") (H.p {} item))
+      item /\ _ <- createQuery q (_.id <$> props.params)
+      pure (Control.await (text "loading") item (H.p {}))
   ]
 
 waitLoad :: Aff Unit
@@ -269,7 +271,7 @@ spec = describe "Solid.Router" do
       r <- withRouter "/list?tag=a+b&tag=%2B"
         [ Router.route @"/list" \_ -> do
             search <- useSearch @(tag :: Array String)
-            createEffect_ (searchParams search) \params -> Ref.modify_ (_ <> [ params.tag ]) seen
+            createEffect_ (searchParams search) \params -> Scope.modifyRef (_ <> [ params.tag ]) seen
             pure (text "list")
         ]
       go r.navigate "/list?tag=a%20b&tag=%2B&other=1"
@@ -338,11 +340,10 @@ spec = describe "Solid.Router" do
     r <- withRouter "/" [ Router.route @"/" \_ -> pure (Component.element page {}) ]
     query "#save" r.mounted >>= traverse_ (liftEffect <<< click)
     settle
-    during <- liftEffect (get saving)
+    during <- liftEffect (getCommitted saving)
     delay (Milliseconds 30.0)
     waitLoad
-    after <- liftEffect (get saving)
+    after <- liftEffect (getCommitted saving)
     { during, after } `shouldEqual` { during: true, after: false }
     liftEffect (Ref.read settled) >>= shouldEqual [ Just 42 ]
     liftEffect r.mounted.dispose
-

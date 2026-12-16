@@ -16,8 +16,8 @@ import Effect.Exception as Exception
 import Solid.Codec as Codec
 import Solid.Component as Component
 import Solid.JSX (text)
-import Solid.Start.Middleware (MiddlewareFn, middleware)
 import Solid.Router.Query as Query
+import Solid.Start.Middleware (MiddlewareFn, middleware)
 import Solid.Start.RequestEvent as Request
 import Solid.Start.Response (Reply, httpHeader, httpStatus, redirectWith, reloadWith, reply, respondWith)
 import Solid.Start.ServerFunction (class Serializable, ServerFunction, call, serverFunction, serverFunctionWithEvent)
@@ -44,6 +44,7 @@ echoId = serverFunction pure
 session :: ServerFunction String (Nullable String)
 session = serverFunctionWithEvent \event name -> pure (toNullable (Request.cookie name event))
 
+foreign import queryName :: Query.QueryKey -> String
 foreign import newRequest :: String -> String -> Effect Request
 foreign import textResponse :: String -> Effect Response
 foreign import responseHeader :: String -> Response -> Effect String
@@ -107,12 +108,20 @@ spec = describe "Solid.Start" do
     scoped.trace `shouldEqual` "a, b"
     scoped.headers `shouldEqual` [ "session=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT" ]
 
+  solidIt "unbundled server functions have independent query identities" do
+    let key = Query.queryKey (Query.queryServer echo)
+    shouldEqual (key == Query.queryKey (Query.queryServer echo)) true
+    shouldEqual (key == Query.queryKey (Query.queryServer session)) false
+
   solidIt "replies carry redirects, reloads and values" do
     replyInfo (redirectWith { status: 303 } "/done" :: Reply Int) `shouldEqual` { status: 303, location: "/done", revalidate: "", value: null }
-    let todos = Query.query "todos" (\(_ :: Unit) -> pure [ "a" ])
-    replyInfo (reloadWith { revalidate: [ Query.queryKey todos ] } :: Reply Int) `shouldEqual` { status: 200, location: "", revalidate: "todos[", value: null }
+    todos <- liftEffect (Query.query "todos" (\(_ :: Unit) -> pure [ "a" ]))
+    other <- liftEffect (Query.query "todos" (\(_ :: Unit) -> pure 7))
+    let key = Query.queryKey todos
+    shouldEqual (key == Query.queryKey other) false
+    replyInfo (reloadWith { revalidate: [ Query.queryKey todos ] } :: Reply Int) `shouldEqual` { status: 200, location: "", revalidate: (queryName key), value: null }
     replyInfo (respondWith { status: 201, revalidate: [ Query.queryKey todos ] } 7) `shouldEqual`
-      { status: 201, location: "", revalidate: "todos[", value: notNull 7 }
+      { status: 201, location: "", revalidate: (queryName key), value: notNull 7 }
     replyInfo (reply 7) `shouldEqual` { status: 0, location: "", revalidate: "", value: notNull 7 }
 
   solidIt "the request event exposes cookies, locals and sets cookies" do

@@ -4,6 +4,7 @@ module Solid.Start.ServerFunction
   ( serverFunction
   , serverFunctionWithEvent
   , call
+  , load
   , CallOptions
   , callWith
   , module Exports
@@ -19,6 +20,7 @@ import Effect.Aff (Aff, effectCanceler, makeAff)
 import Effect.Exception (Error, throw)
 import Effect.Uncurried (EffectFn1, EffectFn5, mkEffectFn1, runEffectFn5)
 import Prim.Row as Row
+import Solid.Internal.Scope (Load(..))
 import Solid.Internal.Serializable (class Serializable)
 import Solid.Internal.Serializable (class Serializable) as Exports
 import Solid.Internal.ServerFunction (ServerFunction, checked)
@@ -40,6 +42,10 @@ serverFunctionWithEvent run = serverFunctionImpl \argument ->
 -- | Killing the fiber aborts the request.
 call :: forall a b. Serializable a => Serializable b => ServerFunction a b -> a -> Aff b
 call = callWith {}
+
+-- | Cancellable server work for createAsync.
+load :: forall a b. Serializable a => Serializable b => ServerFunction a b -> a -> Load b
+load fn = Load <<< call fn
 
 type CallOptions =
   ( -- | Let the request outlive the page (e.g. during `pagehide`).

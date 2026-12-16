@@ -1,5 +1,5 @@
 -- | Async values in the reactive graph. In `createAsync`, read dependencies in
--- | the tracked `Accessor` layer; the `Aff` is untracked and is killed when a
+-- | the tracked `Accessor` layer. The `Load` is cancelled when a
 -- | dependency changes. Values load on the client unless `ssr` is `serialized`
 -- | or `withCodec`.
 module Solid.Async
@@ -9,6 +9,8 @@ module Solid.Async
   , serialized
   , withCodec
   , module Exports
+  , delay
+  , onLoad
   , createAsync
   , createAsyncWith
   , createAsyncFrom
@@ -36,17 +38,30 @@ import Data.Nullable (Nullable, notNull, null, toNullable)
 import Data.Tuple.Nested ((/\), type (/\))
 import Effect (Effect)
 import Effect.Aff (Aff, Milliseconds, effectCanceler, makeAff)
+import Effect.Aff as Aff
+import Effect.Class (liftEffect)
 import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1, EffectFn4, mkEffectFn1, runEffectFn1, runEffectFn4)
 import Prim.Row as Row
 import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
+import Solid.Codec as Codec
 import Solid.Internal.Aff (AffPromise, affPromise)
 import Solid.Internal.Equality (Equality)
+import Solid.Internal.Scope (Load) as Exports
+import Solid.Internal.Scope (Sink(..), Load(..))
 import Solid.Internal.Serializable (class Serializable)
 import Solid.Internal.Serializable (class Serializable) as Exports
 import Solid.Internal.Setup (Setup(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, Async, fromAccessor, toAccessor)
+
+-- | A cancellable delay, with no access to reactive state.
+delay :: Milliseconds -> Load Unit
+delay = Load <<< Aff.delay
+
+-- | Observe each actual load. Hydrating a serialized value skips this hook.
+onLoad :: forall a. Sink Unit -> Load a -> Load a
+onLoad (Sink observe) (Load work) = Load (liftEffect observe *> work)
 
 type AsyncOptions a =
   ( name :: String
@@ -59,7 +74,7 @@ type AsyncOptions a =
   -- | fallback. It's also what the server renders for an `onClient` value.
   , loadingValue :: a
   , lazy :: Boolean
-  , unobserved :: Effect Unit
+  , unobserved :: Sink Unit
   )
 
 -- | Where an async value loads when the page is server-rendered.
@@ -68,6 +83,8 @@ newtype AsyncSsr a = AsyncSsr
   , encode :: Nullable (a -> Json)
   , decode :: Nullable (Json -> Either String a)
   }
+
+type role AsyncSsr nominal
 
 -- | Load on the client; the server renders the loading fallback.
 onClient :: forall a. AsyncSsr a
@@ -78,15 +95,15 @@ serialized :: forall a. Serializable a => AsyncSsr a
 serialized = AsyncSsr { source: "server", encode: null, decode: null }
 
 -- | Load on the server and send the value encoded as JSON.
-withCodec :: forall a. (a -> Json) -> (Json -> Either String a) -> AsyncSsr a
-withCodec encode decode = AsyncSsr { source: "server", encode: notNull encode, decode: notNull decode }
+withCodec :: forall a. Codec.Codec a -> AsyncSsr a
+withCodec codec = AsyncSsr { source: "server", encode: notNull (Codec.encode codec), decode: notNull (Codec.decode codec) }
 
 -- | Re-runs one async value's work even though its inputs haven't changed.
 foreign import data Refresh :: Type -> Type
 
--- | The value is `Async`: it can't be read before it has loaded, only rendered
--- | (under a `loading` boundary), derived from, or waited for with `resolve`.
-createAsync :: forall a. Accessor (Aff a) -> Setup (Async a /\ Refresh a)
+-- | Use `Control.await` to render the result with a fallback, derive another
+-- | `Async`, or wait for it in `Aff` with `resolve`.
+createAsync :: forall a. Accessor (Load a) -> Setup (Async a /\ Refresh a)
 createAsync = createAsyncWith {}
 
 -- | Takes any subset of `AsyncOptions`. With a `loadingValue` there is always
@@ -96,12 +113,12 @@ createAsyncWith
    . Row.Union given missing (AsyncOptions a)
   => AsyncResult given f
   => { | given }
-  -> Accessor (Aff a)
+  -> Accessor (Load a)
   -> Setup (f a /\ Refresh a)
 createAsyncWith options compute = createAsyncFromWith options (fromAccessor compute)
 
 -- | `createAsync` whose work depends on other async values; it waits for them.
-createAsyncFrom :: forall a. Async (Aff a) -> Setup (Async a /\ Refresh a)
+createAsyncFrom :: forall a. Async (Load a) -> Setup (Async a /\ Refresh a)
 createAsyncFrom = createAsyncFromWith {}
 
 -- | Takes any subset of `AsyncOptions`, like `createAsyncWith`.
@@ -110,7 +127,7 @@ createAsyncFromWith
    . Row.Union given missing (AsyncOptions a)
   => AsyncResult given f
   => { | given }
-  -> Async (Aff a)
+  -> Async (Load a)
   -> Setup (f a /\ Refresh a)
 createAsyncFromWith options compute = Setup do
   parts <- runEffectFn4 createAsyncImpl affPromise either options (toAccessor compute)
@@ -135,7 +152,7 @@ foreign import createAsyncImpl
        AffPromise
        (forall r. (String -> r) -> (a -> r) -> Either String a -> r)
        { | options }
-       (Accessor (Aff a))
+       (Accessor (Load a))
        { value :: Accessor a, refresh :: Refresh a }
 
 -- | Re-runs the async work in the background.
@@ -146,9 +163,9 @@ foreign import refreshImpl :: forall a. EffectFn1 (Refresh a) Unit
 
 -- | Re-runs the async work and waits until the graph settles with the new value.
 refreshAff :: forall a. Refresh a -> Aff a
-refreshAff target = toAffE (runEffectFn1 refreshPromiseImpl target)
+refreshAff target = _.value <$> toAffE (runEffectFn1 refreshPromiseImpl target)
 
-foreign import refreshPromiseImpl :: forall a. EffectFn1 (Refresh a) (Promise a)
+foreign import refreshPromiseImpl :: forall a. EffectFn1 (Refresh a) (Promise { value :: a })
 
 -- | `true` while a change to `accessor`'s value is in flight. Not `true` for
 -- | the first load (that's what loading boundaries are for), nor for a bare
@@ -166,9 +183,9 @@ foreign import latestImpl :: forall a. Accessor a -> Accessor a
 
 -- | Waits for `value` to settle and returns it.
 resolve :: forall f a. Tracked f => f a -> Aff a
-resolve value = toAffE (runEffectFn1 resolveImpl (toAccessor value))
+resolve value = _.value <$> toAffE (runEffectFn1 resolveImpl (toAccessor value))
 
-foreign import resolveImpl :: forall a. EffectFn1 (Accessor a) (Promise a)
+foreign import resolveImpl :: forall a. EffectFn1 (Accessor a) (Promise { value :: a })
 
 type UntilOptions =
   ( -- | Fail with a `TimeoutError` if the value doesn't arrive in time.

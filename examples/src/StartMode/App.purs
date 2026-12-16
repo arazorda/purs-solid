@@ -16,18 +16,18 @@ import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, empty)
 import Solid.Signal (createSignal, set)
-import Solid.Start.ServerFunction (call)
+import Solid.Start.ServerFunction (call, load)
 
 greet :: String -> Aff String
 greet = call Api.greet
 
 app :: Component.Component {}
 app = Component.component \_ -> do
-  greeting /\ _ <- createAsyncWith { ssr: serialized } (pure (greet "page"))
+  greeting /\ _ <- createAsyncWith { ssr: serialized } (pure (load Api.greet "page"))
   reply /\ setReply <- createSignal "not asked"
   pure $ H.main {}
     [ H.h1 {} "start mode"
-    , Control.loading (H.p {} "loading") (H.p { id: "greeting" } greeting)
+    , Control.await (H.p {} "loading") greeting (H.p { id: "greeting" })
     , H.button
         { id: "ask"
         , type: ButtonButton

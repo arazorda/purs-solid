@@ -1,4 +1,4 @@
-import { createSignal as solidCreateSignal, untrack as solidUntrack } from "solid-js";
+import { createSignal as solidCreateSignal } from "solid-js";
 
 // Solid treats function values as compute functions / updaters, so box them
 // and compare the boxed values, never the boxes (every write makes a new box).
@@ -32,6 +32,4 @@ export const modifyImpl = (setter, update) => {
 };
 
 // `Accessor` is a zero-argument function, like `Effect`: reading is calling.
-export const get = (accessor) => accessor;
-
-export const untrackImpl = (accessor) => () => solidUntrack(accessor);
+export const getCommitted = (accessor) => accessor;

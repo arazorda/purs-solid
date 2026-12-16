@@ -5,6 +5,10 @@ module Solid.Owner
   , runWithOwner
   ) where
 
+import Prelude
+
+import Data.Maybe (Maybe)
+import Data.Nullable (Nullable, toMaybe)
 import Effect (Effect)
 import Effect.Uncurried (EffectFn2, runEffectFn2)
 import Solid.Internal.Setup (Setup(..), runSetup)
@@ -18,8 +22,8 @@ getOwner = Setup getOwnerImpl
 foreign import getOwnerImpl :: Effect Owner
 
 -- | Runs `Setup` code under a captured owner, e.g. from an async callback.
--- | Anything it creates is disposed with that owner.
-runWithOwner :: forall a. Owner -> Setup a -> Effect a
-runWithOwner owner setup = runEffectFn2 runWithOwnerImpl owner (runSetup setup)
+-- | A disposed owner returns Nothing without running the callback.
+runWithOwner :: forall a. Owner -> Setup a -> Effect (Maybe a)
+runWithOwner owner setup = map _.value <<< toMaybe <$> runEffectFn2 runWithOwnerImpl owner (runSetup setup)
 
-foreign import runWithOwnerImpl :: forall a. EffectFn2 Owner (Effect a) a
+foreign import runWithOwnerImpl :: forall a. EffectFn2 Owner (Effect a) (Nullable { value :: a })

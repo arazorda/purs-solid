@@ -8,11 +8,12 @@ import Prelude
 
 import Data.Array (concatMap)
 import Site.Toc (Section(..), sectionId, sectionTitle, sections)
+import Solid.DOM (Html)
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, text)
 
--- | A sample's region name to its highlighted HTML (see `site/build.mjs`).
-type Snippets = String -> String
+-- | A sample's region name to its highlighted tokens (see `site/build.mjs`).
+type Snippets = String -> Array { kind :: String, value :: String }
 
 repo :: String
 repo = "https://github.com/arazorda/purs-solid"
@@ -21,7 +22,11 @@ pursuit :: String
 pursuit = "https://pursuit.purescript.org/packages/purescript-purs-solid/0.2.0"
 
 sample :: Snippets -> String -> JSX
-sample snippets name = H.pre { class: "code" } (H.code { innerHTML: snippets name } [])
+sample snippets name = H.pre { class: "code" } (H.code {} (map render (snippets name)))
+  where
+  render token
+    | token.kind == "" = text token.value
+    | otherwise = H.span { class: token.kind } token.value
 
 plain :: String -> JSX
 plain source = H.pre { class: "code" } (H.code {} source)
@@ -49,7 +54,7 @@ footer = H.footer { class: "bottom" }
       ]
   ]
 
-landing :: Snippets -> String -> JSX
+landing :: Snippets -> Html -> JSX
 landing snippets demo = H.div { class: "page" }
   [ header ""
   , H.main {}
@@ -67,7 +72,7 @@ landing snippets demo = H.div { class: "page" }
           [ H.div { class: "demo-code" } (sample snippets "counter")
           , H.div { class: "demo-live" }
               [ H.p { class: "caption" } "Rendered at build time, hydrated in your browser:"
-              , H.div { id: "demo", innerHTML: demo } []
+              , H.div { id: "demo" } demo
               ]
           ]
       , H.section { class: "features" }
@@ -97,7 +102,7 @@ features =
     , snippet: "feature-setup"
     }
   , { title: "Async can't be read early"
-    , body: "createAsync gives an Async with no get: render it, derive from it or await it, and loading shows a fallback."
+    , body: "createAsync returns an Async. Use await to show a fallback until the value is ready."
     , snippet: "feature-async"
     }
   , { title: "Routes typed by their path"
@@ -120,11 +125,11 @@ feature snippets { title, body, snippet } = H.article { class: "feature" }
 
 type Guide = { modules :: Array String, content :: Array JSX }
 
-docs :: Snippets -> String -> JSX
+docs :: Snippets -> Html -> JSX
 docs snippets contents = H.div { class: "page" }
   [ header "../"
   , H.div { class: "docs" }
-      [ H.nav { id: "toc", class: "toc", "aria-label": "Contents", innerHTML: contents } []
+      [ H.nav { id: "toc", class: "toc", "aria-label": "Contents" } contents
       , H.main {} (concatMap section sections)
       ]
   , footer
@@ -153,7 +158,7 @@ guide snippets = case _ of
     , content:
         [ plain "spago install purs-solid"
         , H.p {} [ text "For a package set that predates the release, add ", c "purs-solid: 0.2.0", text " under ", c "workspace.extraPackages", text " in ", c "spago.yaml", text ", then run the same command." ]
-        , H.p {} "Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer, 2.0.4 or later."
+        , H.p {} "Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer, 2.0.5 or later."
         , plain "npm install solid-js@2 @solidjs/web@2"
         , H.p {} [ text "Install Router and Meta when using ", c "Solid.Router", text " and ", c "Solid.Meta", text "." ]
         , plain "npm install @solidjs/router@2 @solidjs/meta@2"
@@ -175,9 +180,9 @@ guide snippets = case _ of
             [ H.li {} [ c "ref", text ": gets the element once it's created, typed by the element." ]
             , H.li {} [ c "class", text ": a string, or a record of class toggles." ]
             , H.li {} [ c "style", text ": CSS text, or a record of properties." ]
-            , H.li {} [ c "bindValue", text " / ", c "bindChecked", text ": bind a field's value or a checkbox to a signal both ways." ]
+            , H.li {} [ c "bindValue", text " / ", c "bindChecked", text " work with a two-way binding made by ", c "createBinding", text "." ]
             , H.li {} [ c "role", text " and the ", c "aria-*", text " attributes, typed by WAI-ARIA 1.2 (", c "Solid.DOM.Aria", text ")." ]
-            , H.li {} [ c "data-*", text " attributes, case-sensitive ", c "on:name", text " listeners, and ", c "innerHTML", text " or ", c "textContent", text "." ]
+            , H.li {} [ c "data-*", text " attributes, case-sensitive ", c "on:name", text " listeners, and rich content via ", c "html (sanitize source)", text " as the entire child. Install sanitize-html to use Solid.Sanitize." ]
             ]
         , sample snippets "fields"
         , H.p {} [ text "SVG elements live in ", c "Solid.DOM.SVG", text ". Use ", c "element", text " for a custom tag. Name handlers like ", c "onClick", text " or ", c "on:customEvent", text ". Attribute names are passed through as written." ]
@@ -186,17 +191,17 @@ guide snippets = case _ of
         ]
     }
   Reactivity ->
-    { modules: [ "Solid.Signal", "Solid.Reactivity", "Solid.Setup", "Solid.Lifecycle", "Solid.Context" ]
+    { modules: [ "Solid.Signal", "Solid.Reactivity", "Solid.Setup", "Solid.Scope", "Solid.Lifecycle", "Solid.Context" ]
     , content:
-        [ H.p {} [ text "Component bodies create signals, memos and effects in ", c "Setup", text ". Use ", c "sample", text " for a one-time read in setup and pass an ", c "Accessor", text " for values that should stay reactive. ", c "get", text ", ", c "set", text " and ", c "modify", text " run in ", c "Effect", text ", for example in a handler." ]
+        [ H.p {} [ text "Component bodies create signals, memos and effects in ", c "Setup", text ". Pass an ", c "Accessor", text " to keep values reactive. Use ", c "createSignalFrom", text " to seed independent state once. In an event handler, ", c "getCommitted", text " reads the last committed value and ", c "modify", text " returns the latest update." ]
         , sample snippets "signals"
-        , H.p {} [ text "An effect splits into a tracked computation and an untracked apply step that can return a cleanup. Use ", c "liftSetup", text " for setup effects such as creating a ref." ]
+        , H.p {} [ text "An effect splits into a tracked computation and an untracked ", c "Sink", text " that can return a ", c "Cleanup", text ". Use ", c "Setup.newRef", text " to create a ref and ", c "Scope.writeRef", text " to update it." ]
         ]
     }
   ControlFlow ->
     { modules: [ "Solid.Control" ]
     , content:
-        [ H.p {} [ text "Control flow creates a view when its branch is shown. Use ", c "forEachBy", text " with a stable key such as a record's ID to reuse rows when the array changes." ]
+        [ H.p {} [ text "Control flow creates a view when its branch is shown. Validate IDs with ", c "Keyed.keyedBy _.id", text " and handle duplicate keys before passing the result to ", c "forEachBy", text ". Rows keep their views when they move." ]
         , sample snippets "control"
         , H.p {} [ c "caseOn", text " switches on a data type and rebuilds a branch only when the key changes, here the constructor." ]
         , sample snippets "case"
@@ -212,7 +217,7 @@ guide snippets = case _ of
   Async ->
     { modules: [ "Solid.Async", "Solid.Action" ]
     , content:
-        [ H.p {} [ c "createAsync", text " runs an ", c "Aff", text " for each value of its input and kills superseded ones. The result is an ", c "Async", text ", which may not have loaded, so it has no ", c "get", text ": render it, derive from it, or await it with ", c "resolve", text ". ", c "loading", text " shows a fallback until it's ready, and ", c "errored", text " catches failures." ]
+        [ H.p {} [ c "createAsync", text " tracks its inputs and cancels superseded work. The ", c "Load", text " runs after the inputs are read. Render an ", c "Async", text " with ", c "Control.await", text " and a fallback, or use ", c "resolve", text " in Aff. Use ", c "errored", text " to catch failures." ]
         , sample snippets "async"
         , H.p {} [ text "Use ", c "Solid.Action", text " for transactional mutations. Make optimistic writes inside an ", c "Action", text " or a router action's ", c "onSubmit", text " hook." ]
         ]
@@ -230,7 +235,7 @@ guide snippets = case _ of
     , content:
         [ H.p {} [ text "Render on the server with ", c "renderToString", text ", await server data with ", c "renderToStringAsync", text ", or stream with ", c "renderToReadableStream", text ". Hydrate the same view on the client." ]
         , sample snippets "ssr"
-        , H.p {} [ c "createAsync", text " loads in the browser by default. Supply ", c "ssr: serialized", text " or ", c "ssr: withCodec encode decode", text " to ", c "createAsyncWith", text " to send the server-loaded value to hydration. Use ", c "renderToStringWithHead", text " to collect ", c "Solid.Meta", text " tags when assembling the document yourself." ]
+        , H.p {} [ c "createAsync", text " loads in the browser by default. Supply ", c "ssr: serialized", text " or ", c "ssr: withCodec codec", text " to ", c "createAsyncWith", text " to send the server-loaded value to hydration. Use ", c "renderToStringWithHead", text " to collect ", c "Solid.Meta", text " tags when assembling the document yourself." ]
         ]
     }
   StartMode ->
@@ -241,7 +246,7 @@ guide snippets = case _ of
         , H.p {} [ text "The wrapper compiles eligible views to Solid templates. Set ", c "compileViews: false", text " to use the runtime renderer for every view. Set ", c "start.nodeServer", text " to ", c "true", text " to generate a Node server." ]
         , H.p {} [ text "Re-export ", c "Solid.Start.UseServer", text " from a server module and define its functions with ", c "serverFunction", text ". Use ", c "Serializable", text " arguments and results." ]
         , sample snippets "server-function"
-        , H.p {} [ text "Invoke a server function in ", c "Aff", text " with ", c "call", text ". Use ", c "queryServer", text " for a cached read or ", c "serverAction", text " to wrap a mutation that returns a ", c "Reply", text "." ]
+        , H.p {} [ text "Invoke a server function in ", c "Aff", text " with ", c "call", text ". Use ", c "queryServer", text " with ", c "createQuery", text " for a cached read, ", c "load", text " for an uncached loader, or ", c "serverAction", text " to wrap a mutation that returns a ", c "Reply", text "." ]
         ]
     }
   Testing ->

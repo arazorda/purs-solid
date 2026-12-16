@@ -38,21 +38,20 @@ const dedent = (lines) => {
   return lines.map((line) => line.slice(indent)).join("\n").trim();
 };
 
-const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
 const token = /("""[\s\S]*?"""|"(?:\\.|[^"\\\n])*")|(--.*)|\b(module|import|where|do|let|in|case|of|if|then|else|forall|type|data|newtype|instance|class|derive|as)\b|\b([A-Z][\w']*)\b|\b(\d+(?:\.\d+)?)\b/g;
 const kinds = ["str", "com", "kw", "ty", "num"];
 
 const highlight = (source) => {
-  let html = "";
+  const tokens = [];
   let last = 0;
   for (const match of source.matchAll(token)) {
-    html += escape(source.slice(last, match.index));
+    if (match.index > last) tokens.push({ kind: "", value: source.slice(last, match.index) });
     const kind = kinds[match.slice(1).findIndex((group) => group !== undefined)];
-    html += `<span class="${kind}">${escape(match[0])}</span>`;
+    tokens.push({ kind, value: match[0] });
     last = match.index + match[0].length;
   }
-  return html + escape(source.slice(last));
+  if (last < source.length) tokens.push({ kind: "", value: source.slice(last) });
+  return tokens;
 };
 
 const snippets = (name) => {

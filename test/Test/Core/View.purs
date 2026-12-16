@@ -5,40 +5,48 @@ module Test.Core.View
 import Prelude
 
 import DOM.HTML.Indexed.InputType (InputType(..))
-
 import Data.Generic.Rep (class Generic)
 import Data.Maybe (Maybe(..))
+import Data.Traversable (traverse)
 import Data.Tuple.Nested ((/\))
-import Effect.Aff (Aff, Milliseconds(..), delay, throwError)
+import Effect (Effect)
+import Effect.Aff (Aff, Milliseconds(..), throwError)
 import Effect.Class (liftEffect)
 import Effect.Exception (error, message)
 import Effect.Ref as Ref
 import Partial.Unsafe (unsafeCrashWith)
+import Solid.Async as Async
 import Solid.Async (createAsync)
 import Solid.Component as Component
 import Solid.Context (createContext, provide, useContext)
 import Solid.Control as Control
-import Solid.DOM (element, targetChecked, targetValue)
+import Solid.DOM as DOM
+import Solid.DOM (element)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
+import Solid.Errors (isSafeError, markSafeError)
 import Solid.JSX (text)
-import Solid.Meta as Meta
 import Solid.JSX as JSX
-import Solid.Setup (liftSetup)
+import Solid.Meta as Meta
+import Solid.Reactivity (createEffect)
+import Solid.Root (createRoot)
+import Solid.Sanitize (sanitize)
+import Solid.Scope as Scope
 import Solid.Signal (Accessor, Setter, createSignal, set)
 import Solid.Signal as Signal
-import Solid.Errors (isSafeError, markSafeError)
+import Solid.Unsafe as Unsafe
+import Solid.Unsafe (liftSetup)
 import Solid.Web as Web
 import Test.Solid (keyed, Mounted, click, html, inputText, mount, mountUsing, query, settle, solidIt, waitForHtml)
-import Unsafe.Reference (unsafeRefEq)
-import Web.DOM.Element (Element, getAttribute, namespaceURI)
-import Web.HTML.HTMLInputElement as HTMLInputElement
-import Web.HTML.HTMLElement as HTMLElement
-import Data.Traversable (traverse)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
-import Effect (Effect)
+import Unsafe.Reference (unsafeRefEq)
+import Web.DOM.Element as Element
+import Web.DOM.Element (Element, getAttribute, namespaceURI)
+import Web.Event.Event (EventType(..))
+import Web.HTML.HTMLElement as HTMLElement
+import Web.HTML.HTMLInputElement as HTMLInputElement
 
 data Page = Home | Profile Int
 
@@ -60,6 +68,24 @@ expectElement selector mounted = query selector mounted >>= case _ of
 spec :: Spec Unit
 spec = describe "views" do
   describe "elements and props" do
+    solidIt "an effect listener may write on dispatch and is removed on disposal" do
+      count /\ setter <- liftEffect (createSignal 0)
+      mounted <- mount $ H.button {} "increment"
+      button <- expectElement "button" mounted
+      dispose <- liftEffect $ createRoot \dispose -> do
+        createEffect (pure unit :: Accessor Unit) \_ ->
+          Scope.listen (Element.toEventTarget button) (EventType "click") \_ ->
+            Signal.modify_ setter (_ + 1)
+        pure dispose
+      settle
+      liftEffect (click button)
+      settle
+      liftEffect (Signal.getCommitted count) >>= shouldEqual 1
+      liftEffect (dispose *> click button)
+      settle
+      liftEffect (Signal.getCommitted count) >>= shouldEqual 1
+      liftEffect mounted.dispose
+
     solidIt "renders static elements, attributes and text" do
       mounted <- mount $ H.div { id: "greeting", class: "box" } [ H.span {} "hello", text " world" ]
       html mounted >>= shouldEqual """<div id="greeting" class="box"><span>hello</span> world</div>"""
@@ -105,10 +131,24 @@ spec = describe "views" do
       html mounted >>= shouldEqual "<button>2</button>"
       liftEffect mounted.dispose
 
+    solidIt "sanitized content preserves formatting and strips scripts and event attributes" do
+      mounted <- mount $ H.div {} (DOM.html (sanitize "<b onclick='alert(1)'>ok</b><script>bad()</script>"))
+      html mounted >>= shouldEqual "<div><b>ok</b></div>"
+      liftEffect mounted.dispose
+
+    solidIt "a generic event read returns Nothing on an unrelated currentTarget" do
+      checked <- liftEffect (Ref.new (Just true))
+      mounted <- mount $ H.div { onInput: \event -> DOM.targetChecked event >>= flip Ref.write checked }
+        (H.input {})
+      input <- expectElement "input" mounted
+      liftEffect (inputText "a" input)
+      liftEffect (Ref.read checked) >>= shouldEqual Nothing
+      liftEffect mounted.dispose
+
     solidIt "input events deliver the new value" do
       typed <- signal ""
       mounted <- mount $ H.div {}
-        [ H.input { onInput: \event -> targetValue event >>= set typed.set }
+        [ H.input { onValueInput: set typed.set }
         , text typed.get
         ]
       input <- expectElement "input" mounted
@@ -116,10 +156,10 @@ spec = describe "views" do
       html mounted >>= shouldEqual "<div><input>hi</div>"
       liftEffect mounted.dispose
 
-    solidIt "targetChecked reads the checkbox the handler is on" do
+    solidIt "onCheckedChange reads the checkbox the handler is on" do
       checked <- signal false
       mounted <- mount $ H.div {}
-        [ H.input { type: InputCheckbox, onChange: \event -> targetChecked event >>= set checked.set }
+        [ H.input { type: InputCheckbox, onCheckedChange: set checked.set }
         , text (show <$> checked.get)
         ]
       input <- expectElement "input" mounted
@@ -131,8 +171,8 @@ spec = describe "views" do
       name <- signal "ada"
       done <- signal false
       mounted <- mount $ H.div {}
-        [ H.input { id: "name", bindValue: name.get /\ name.set }
-        , H.input { id: "done", type: InputCheckbox, bindChecked: done.get /\ done.set }
+        [ H.input { id: "name", bindValue: Signal.customBinding name.get name.set }
+        , H.input { id: "done", type: InputCheckbox, bindChecked: Signal.customBinding done.get done.set }
         , text name.get
         , text (show <$> done.get)
         ]
@@ -157,8 +197,8 @@ spec = describe "views" do
       mounted <- mount $ H.div {}
         [ H.p { style: { color: colour.get, margin: "0" } } "a"
         , H.p { style: "padding: 1px" } "b"
-        , H.p { textContent: "replaced" } []
-        , H.p { innerHTML: "<b>bold</b>" } []
+        , H.p {} "replaced"
+        , H.p {} (DOM.html (Unsafe.trustHtml "<b>bold</b>"))
         ]
       html mounted >>= shouldEqual """<div><p style="color: red; margin: 0px;">a</p><p style="padding: 1px;">b</p><p>replaced</p><p><b>bold</b></p></div>"""
       write colour "green"
@@ -199,7 +239,7 @@ spec = describe "views" do
 
     solidIt "refs receive the element" do
       seen <- liftEffect (Ref.new "")
-      mounted <- mount $ H.section { id: "target", ref: \section -> tagName (HTMLElement.toElement section) >>= flip Ref.write seen } []
+      mounted <- mount $ H.section { id: "target", ref: \section -> Unsafe.sink (tagName (HTMLElement.toElement section) >>= flip Ref.write seen) } []
       liftEffect (Ref.read seen) >>= shouldEqual "SECTION"
       liftEffect mounted.dispose
 
@@ -360,7 +400,7 @@ spec = describe "views" do
     solidIt "renderWith's onError sees what an errored boundary catches" do
       seen <- liftEffect (Ref.new [])
       let broken = Component.component \_ -> unsafeCrashWith "boom"
-      mounted <- mountUsing (Web.renderWith { onError: \e -> Ref.modify_ (_ <> [ message e ]) seen })
+      mounted <- mountUsing (Web.renderWith { onError: \e -> Scope.modifyRef (_ <> [ message e ]) seen })
         (Control.errored (\_ _ -> pure (text "fallback")) (Component.element broken {}))
       html mounted >>= shouldEqual "fallback"
       liftEffect (Ref.read seen) >>= shouldEqual [ "boom" ]
@@ -375,8 +415,8 @@ spec = describe "views" do
       id <- signal 1
       mounted <- mount $ Component.element
         ( Component.component \_ -> do
-            item /\ _ <- createAsync (id.get <#> \n -> delay (Milliseconds 20.0) $> ("item " <> show n))
-            pure (Control.loadingOn id.get (text "loading") (text item))
+            item /\ _ <- createAsync (id.get <#> \n -> Async.delay (Milliseconds 20.0) $> ("item " <> show n))
+            pure (Control.awaitOn id.get (text "loading") item text)
         )
         {}
       waitForHtml "item 1" mounted
@@ -388,8 +428,8 @@ spec = describe "views" do
     solidIt "loading shows the fallback until async content is ready" do
       let
         slow = Component.component \_ -> do
-          greeting /\ _ <- createAsync (pure (delay (Milliseconds 20.0) $> "ready"))
-          pure (text greeting)
+          greeting /\ _ <- createAsync (pure (Async.delay (Milliseconds 20.0) $> "ready"))
+          pure (Control.await (text "loading") greeting text)
       mounted <- mount (Control.loading (text "loading") (Component.element slow {}))
       html mounted >>= shouldEqual "loading"
       waitForHtml "ready" mounted

@@ -14,17 +14,20 @@ import Data.Tuple.Nested ((/\))
 import Effect.Exception (message)
 import Examples.HackerNews.Api (Comment, Feed(..), Story, feedLabel, feedPath, parseFeed)
 import Examples.HackerNews.Api as Api
-import Solid.Async (class Serializable, AsyncSsr, createAsyncWith, serialized)
+import Solid.Async (class Serializable, AsyncSsr, serialized)
 import Solid.Component as Component
 import Solid.Control as Control
+import Solid.DOM (html)
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, text)
-import Solid.KeyedArray as Keyed
 import Solid.JSX as JSX
+import Solid.KeyedArray as Keyed
 import Solid.Meta as Meta
 import Solid.Router (href)
 import Solid.Router as Router
+import Solid.Router.Query (createQueryWith)
 import Solid.Router.Search (searchParams, useSearch)
+import Solid.Sanitize (sanitize)
 import Solid.Setup (Setup)
 import Solid.Signal (Accessor, createSignal, modify_)
 import Solid.Start.Response (httpStatus)
@@ -66,7 +69,7 @@ feedPage :: Feed -> Setup JSX
 feedPage feed = do
   search <- useSearch @(page :: Maybe Int)
   let page = fromMaybe 1 <<< _.page <$> searchParams search
-  items /\ _ <- createAsyncWith serverData (Api.stories feed <$> page)
+  items /\ _ <- createQueryWith serverData Api.storiesQuery (page <#> \n -> { feed: Api.apiFeed feed, page: n })
   pure $ H.div { class: "news-view" }
     [ Meta.title ("Hacker News | " <> feedLabel feed)
     , H.div { class: "news-list-nav" }
@@ -77,7 +80,8 @@ feedPage feed = do
         , H.a { href: (\p -> feedPath feed <> "?page=" <> show (p + 1)) <$> page } "more >"
         ]
     , H.ul { class: "news-list" }
-        [ Control.showMaybeElse ((hush <<< Keyed.keyedBy _.id) <$> items)
+        [ Control.await (H.li {} "Loading…") items \rows ->
+            Control.showMaybeElse ((hush <<< Keyed.keyedBy _.id) <$> rows)
               (\valid -> pure (Control.forEachBy valid (pure <<< storyRow)))
               (H.li { role: "alert" } "Duplicate story IDs")
         ]
@@ -97,8 +101,8 @@ storyRow row = H.li { class: "news-item" }
 
 storyPage :: Accessor { id :: Int } -> Setup JSX
 storyPage params = do
-  page /\ _ <- createAsyncWith serverData (Api.story <<< _.id <$> params)
-  pure $ Control.showMaybeElse (toMaybe <$> page)
+  page /\ _ <- createQueryWith serverData Api.storyQuery (_.id <$> params)
+  pure $ Control.await (H.p {} "Loading…") page \ready -> Control.showMaybeElse (toMaybe <$> ready)
     ( \found -> pure $ H.div { class: "item-view" }
         [ Meta.title (("Hacker News | " <> _) <<< _.story.title <$> found)
         , H.h1 {} (_.story.title <$> found)
@@ -122,7 +126,7 @@ commentView = Component.component \{ comment, tree } -> do
   pure $ H.li { class: "comment" }
     [ H.div { class: "by" }
         [ H.a { href: href @"/users/:id" { id: fromMaybe "" (toMaybe comment.by) } } (fromMaybe "anonymous" (toMaybe comment.by)) ]
-    , H.div { class: "text", innerHTML: comment.html } []
+    , H.div { class: "text" } (html (sanitize comment.html))
     , if Map.member comment.id tree then
         H.div {}
           [ H.button { type: ButtonButton, class: "toggle", onClick: \_ -> modify_ setOpen not }
@@ -134,13 +138,13 @@ commentView = Component.component \{ comment, tree } -> do
 
 userPage :: Accessor { id :: String } -> Setup JSX
 userPage params = do
-  found /\ _ <- createAsyncWith serverData (Api.user <<< _.id <$> params)
-  pure $ Control.showMaybeElse (toMaybe <$> found)
+  found /\ _ <- createQueryWith serverData Api.userQuery (_.id <$> params)
+  pure $ Control.await (H.p {} "Loading…") found \ready -> Control.showMaybeElse (toMaybe <$> ready)
     ( \u -> pure $ H.section { class: "user-view" }
         [ Meta.title (("Hacker News | " <> _) <<< _.id <$> u)
         , H.h1 {} (("User: " <> _) <<< _.id <$> u)
         , H.p {} (u <#> \x -> "Karma: " <> show x.karma)
-        , H.div { innerHTML: fromMaybe "" <<< toMaybe <<< _.about <$> u } []
+        , H.div {} (html (sanitize <<< fromMaybe "" <<< toMaybe <<< _.about <$> u))
         ]
     )
     (Component.element notFound {})

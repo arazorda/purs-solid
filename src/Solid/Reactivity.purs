@@ -1,5 +1,5 @@
 -- | Memos, effects and scheduling. Effects have a tracked, pure compute phase
--- | (an `Accessor`) and an untracked apply phase (`a -> Effect ...`) whose
+-- | (`Accessor` or `Async`) and an untracked apply phase in `Sink` whose
 -- | cleanup runs before the next apply and on disposal.
 module Solid.Reactivity
   ( MemoOptions
@@ -28,6 +28,7 @@ import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, mkEffectFn1, runEffectFn1, runEffectFn2, runEffectFn3)
 import Prim.Row as Row
 import Solid.Internal.Equality (Equality)
+import Solid.Internal.Scope (Sink(..), Cleanup)
 import Solid.Internal.Setup (Setup(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
 import Solid.Signal (Setter, Signal)
@@ -38,7 +39,7 @@ type MemoOptions a =
   -- | Defer the first computation until read; dispose when nothing observes it.
   , lazy :: Boolean
   -- | Runs when the last reader stops observing.
-  , unobserved :: Effect Unit
+  , unobserved :: Sink Unit
   -- | A stable hydration id instead of one from its position.
   , id :: String
   -- | Don't count as an owner level for hydration ids.
@@ -82,23 +83,26 @@ foreign import createWritableMemoImpl
   :: forall options a
    . EffectFn2 { | options } (Accessor a) { get :: Accessor a, set :: Setter a }
 
+runSink :: forall a. Sink a -> Effect a
+runSink (Sink action) = action
+
 type EffectOptions =
   ( name :: String
   -- | Skip the apply phase for the initial value; run it on changes only.
   , defer :: Boolean
   -- | Handles compute-phase errors; without it Solid logs them and skips the run.
-  , onError :: Error -> Effect Unit
+  , onError :: Error -> Sink Unit
   -- | Queue the first apply like later ones instead of running it during setup.
   , schedule :: Boolean
   , transparent :: Boolean
   )
 
 -- | Runs `apply` with the value of `compute` now (after the current flush) and
--- | whenever it changes. The `Effect Unit` that `apply` returns is its cleanup.
-createEffect :: forall f a. Tracked f => f a -> (a -> Effect (Effect Unit)) -> Setup Unit
+-- | whenever it changes. The `Cleanup Unit` that `apply` returns runs on rerun or disposal.
+createEffect :: forall f a. Tracked f => f a -> (a -> Sink (Cleanup Unit)) -> Setup Unit
 createEffect = createEffectWith {}
 
-createEffect_ :: forall f a. Tracked f => f a -> (a -> Effect Unit) -> Setup Unit
+createEffect_ :: forall f a. Tracked f => f a -> (a -> Sink Unit) -> Setup Unit
 createEffect_ compute apply = createEffect compute \value -> apply value $> pure unit
 
 -- | Takes any subset of `EffectOptions`.
@@ -108,34 +112,34 @@ createEffectWith
   => Row.Union given missing EffectOptions
   => { | given }
   -> f a
-  -> (a -> Effect (Effect Unit))
+  -> (a -> Sink (Cleanup Unit))
   -> Setup Unit
 createEffectWith options compute apply =
-  Setup (runEffectFn3 createEffectImpl options (toAccessor compute) (mkEffectFn1 apply))
+  Setup (runEffectFn3 createEffectImpl options (toAccessor compute) (mkEffectFn1 (runSink <<< apply)))
 
 foreign import createEffectImpl
   :: forall options a
-   . EffectFn3 { | options } (Accessor a) (EffectFn1 a (Effect Unit)) Unit
+   . EffectFn3 { | options } (Accessor a) (EffectFn1 a (Cleanup Unit)) Unit
 
 -- | Like `createEffect`, but the apply phase runs synchronously during
 -- | rendering, before the DOM is committed.
-createRenderEffect :: forall f a. Tracked f => f a -> (a -> Effect (Effect Unit)) -> Setup Unit
+createRenderEffect :: forall f a. Tracked f => f a -> (a -> Sink (Cleanup Unit)) -> Setup Unit
 createRenderEffect compute apply =
-  Setup (runEffectFn2 createRenderEffectImpl (toAccessor compute) (mkEffectFn1 apply))
+  Setup (runEffectFn2 createRenderEffectImpl (toAccessor compute) (mkEffectFn1 (runSink <<< apply)))
 
-createRenderEffect_ :: forall f a. Tracked f => f a -> (a -> Effect Unit) -> Setup Unit
+createRenderEffect_ :: forall f a. Tracked f => f a -> (a -> Sink Unit) -> Setup Unit
 createRenderEffect_ compute apply = createRenderEffect compute \value -> apply value $> pure unit
 
 foreign import createRenderEffectImpl
   :: forall a
-   . EffectFn2 (Accessor a) (EffectFn1 a (Effect Unit)) Unit
+   . EffectFn2 (Accessor a) (EffectFn1 a (Cleanup Unit)) Unit
 
 -- | A reaction runs its handler once, the next time anything read by the
 -- | last `track` changes.
 foreign import data Reaction :: Type
 
-createReaction :: Effect Unit -> Setup Reaction
-createReaction onInvalidate = Setup (runEffectFn1 createReactionImpl onInvalidate)
+createReaction :: Sink Unit -> Setup Reaction
+createReaction (Sink onInvalidate) = Setup (runEffectFn1 createReactionImpl onInvalidate)
 
 foreign import createReactionImpl :: EffectFn1 (Effect Unit) Reaction
 

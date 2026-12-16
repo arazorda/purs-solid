@@ -12,8 +12,8 @@ import Effect.Ref as Ref
 import Solid.KeyedArray as Keyed
 import Solid.Reactivity (withFlush)
 import Solid.Root (createRoot)
-import Solid.Signal (createSignal, get, set)
-import Solid.Setup (liftSetup)
+import Solid.Signal (createSignal, getCommitted, set)
+import Solid.Unsafe (liftSetup)
 import Solid.Utility (mapArray, mapArrayBy, mapArrayUnkeyed, repeat, repeatFrom)
 import Test.Solid (keyed, solidIt)
 import Test.Spec (Spec, describe)
@@ -30,9 +30,9 @@ spec = describe "Solid.Utility" do
           liftSetup (Ref.modify_ (_ + 1) calls)
           pure ("<" <> item <> ">")
         pure { mapped, setItems }
-      _ <- get parts.mapped
+      _ <- getCommitted parts.mapped
       withFlush (set parts.setItems [ "b", "a", "c" ])
-      get parts.mapped
+      getCommitted parts.mapped
     result `shouldEqual` [ "<b>", "<a>", "<c>" ]
     liftEffect (Ref.read calls) >>= shouldEqual 3
 
@@ -45,9 +45,9 @@ spec = describe "Solid.Utility" do
           liftSetup (Ref.modify_ (_ + 1) calls)
           pure index
         pure { mapped, setItems }
-      _ <- get parts.mapped
+      _ <- getCommitted parts.mapped
       withFlush (set parts.setItems [ 10, 20 ])
-      void (get parts.mapped)
+      void (getCommitted parts.mapped)
     liftEffect (Ref.read calls) >>= shouldEqual 2
 
   solidIt "mapArrayBy reuses results for items with the same key" do
@@ -59,9 +59,9 @@ spec = describe "Solid.Utility" do
           liftSetup (Ref.modify_ (_ + 1) calls)
           pure (_.label <$> item)
         pure { mapped, setItems }
-      _ <- get parts.mapped
+      _ <- getCommitted parts.mapped
       withFlush (set parts.setItems [ { id: 1, label: "uno" } ])
-      rows <- get parts.mapped
+      rows <- getCommitted parts.mapped
       traverseGet rows
     labels `shouldEqual` [ "uno" ]
     liftEffect (Ref.read calls) >>= shouldEqual 1
@@ -71,7 +71,7 @@ spec = describe "Solid.Utility" do
       mapped <- createRoot \_ -> do
         count /\ _ <- createSignal 3
         repeat count (pure <<< (_ * 2))
-      get mapped
+      getCommitted mapped
     result `shouldEqual` [ 0, 2, 4 ]
 
   solidIt "repeatFrom maps a moving window of indices" do
@@ -81,9 +81,9 @@ spec = describe "Solid.Utility" do
         count /\ _ <- createSignal 3
         mapped <- repeatFrom from count (pure <<< show)
         pure { mapped, setFrom }
-      before <- get parts.mapped
+      before <- getCommitted parts.mapped
       withFlush (set parts.setFrom 20)
-      after <- get parts.mapped
+      after <- getCommitted parts.mapped
       pure { before, after }
     result `shouldEqual` { before: [ "10", "11", "12" ], after: [ "20", "21", "22" ] }
 
@@ -94,4 +94,4 @@ spec = describe "Solid.Utility" do
     Keyed.toArray rows `shouldEqual` [ 2, 3 ]
 
   where
-  traverseGet = traverse get
+  traverseGet = traverse getCommitted

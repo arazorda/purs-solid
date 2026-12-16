@@ -17,9 +17,9 @@
 -- | - `class`: a string, or a record of class toggles (`{ done: isDone }`).
 -- | - `style`: CSS text, or a record of properties (`{ color: colour }`).
 -- | - `bindValue` / `bindChecked`: bind a field's value or a checkbox's
--- |   checked state to a `Signal` both ways.
--- | - `innerHTML` (**not** escaped: pass only trusted or sanitized HTML) and
--- |   `textContent`: replace the children.
+-- |   checked state to an opaque Binding created by createBinding.
+-- | - onValueInput and onCheckedChange deliver the value synchronously.
+-- | - Pass html (sanitize input) as the entire child for rich content.
 -- | - `role`, and the `"aria-*"` attributes in `Solid.DOM.Aria`, typed by the
 -- |   spec (`"aria-expanded": isOpen`, `"aria-checked": Aria.Mixed`).
 -- | - `"data-*"`: any such attribute, as a string.
@@ -33,8 +33,9 @@ module Solid.DOM
   , element
   ) where
 
+import Solid.Internal.Html (TrustedHtml) as Exports
 import Solid.Internal.Props (class Children, class UntypedProps, untypedElement)
-import Solid.Internal.Props (class Children, class Props, class UntypedProps, targetChecked, targetValue) as Exports
+import Solid.Internal.Props (class Children, class Props, class UntypedProps, Html, html, targetChecked, targetValue) as Exports
 import Solid.Internal.View (JSX, htmlNamespace)
 import Solid.Internal.View (class ToBinding, JSX) as Exports
 

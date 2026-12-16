@@ -7,15 +7,20 @@ import {
   flush as solidFlush,
 } from "solid-js";
 
-export const createMemoImpl = (options, compute) => solidCreateMemo(() => compute(), options);
+// Synchronous memos can carry promises or async iterables as ordinary data.
+// Box them so Solid never assimilates the result. Compare original values.
+const boxedOptions = ({ equals, ...options }) => ({
+  ...options,
+  equals: equals === false ? false : (a, b) => equals === undefined ? a.value === b.value : equals(a.value, b.value),
+});
 
-// Boxed so Solid doesn't misread a function result as an updater.
+export const createMemoImpl = (options, compute) => {
+  const memo = solidCreateMemo(() => ({ value: compute() }), boxedOptions(options));
+  return () => memo().value;
+};
+
 export const createWritableMemoImpl = (options, compute) => {
-  const { equals } = options;
-  const [getBox, setBox] = solidCreateSignal(() => ({ value: compute() }), {
-    ...options,
-    equals: equals === false ? false : equals === undefined ? (a, b) => a.value === b.value : (a, b) => equals(a.value, b.value),
-  });
+  const [getBox, setBox] = solidCreateSignal(() => ({ value: compute() }), boxedOptions(options));
 
   return {
     get: () => getBox().value,

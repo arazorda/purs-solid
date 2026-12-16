@@ -13,29 +13,30 @@ import Prelude
 
 import DOM.HTML.Indexed.ButtonType (ButtonType(..))
 import DOM.HTML.Indexed.InputType (InputType(..))
+import Data.Either (Either, either)
 import Data.Tuple.Nested ((/\))
+import Effect (Effect)
+import Effect.Exception (Error, throwException)
 import Solid.Component as Component
 import Solid.Control as Control
-import Solid.DOM (element)
+import Solid.DOM (element, html)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
 import Solid.JSX (JSX, text)
-import Solid.Signal (Accessor, createSignal, modify_)
-import Data.Either (Either, either)
-import Effect (Effect)
-import Effect.Exception (Error, throwException)
+import Solid.Sanitize (sanitize)
+import Solid.Scope (setAttribute)
+import Solid.Signal (Accessor, createBinding, createSignal, modify_)
 import Solid.Web (hydrateAt, mountAt)
 import Solid.Web.SSR as SSR
-import Web.DOM.Element (setAttribute)
 import Web.HTML.HTMLDivElement as HTMLDivElement
 import Web.HTML.HTMLElement as HTMLElement
 
 fixture :: Component.Component {}
 fixture = Component.component \_ -> do
   count /\ setCount <- createSignal 0
-  name /\ setName <- createSignal "ada"
-  done /\ setDone <- createSignal false
+  nameBinding <- createBinding "ada"
+  doneBinding <- createBinding false
   items /\ _ <- createSignal [ "a", "b" ]
   let
     label = (\n -> "count " <> show n) <$> count
@@ -49,10 +50,10 @@ fixture = Component.component \_ -> do
     , H.p { style: "padding: 1px" } "style text"
     , H.p { style: { color: (\o -> if o then "red" else "blue") <$> odd, margin: "0" } } "style record"
     , H.section { ref: \section -> setAttribute "data-ref" "yes" (HTMLElement.toElement section) } []
-    , H.input { id: "name", type: InputText, bindValue: name /\ setName, placeholder: "name" }
-    , H.input { id: "done", type: InputCheckbox, bindChecked: done /\ setDone }
-    , H.div { innerHTML: "<b>bold</b>" } []
-    , H.p { textContent: label } []
+    , H.input { id: "name", type: InputText, bindValue: nameBinding, placeholder: "name" }
+    , H.input { id: "done", type: InputCheckbox, bindChecked: doneBinding }
+    , H.div {} (html (sanitize "<b onclick='bad()'>bold</b>"))
+    , H.p {} label
     , H.div
         { role: "status"
         , "aria-live": Aria.Polite

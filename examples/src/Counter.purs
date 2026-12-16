@@ -11,7 +11,7 @@ import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.JSX (text)
 import Solid.Reactivity (createMemo)
-import Solid.Signal (createSignal, get, modify_, set)
+import Solid.Signal (createSignal, getCommitted, modify_, set)
 import Solid.Web (mount)
 
 counterApp :: Component.Component {}
@@ -31,13 +31,13 @@ counterApp = Component.component \_ -> do
 
     addStep :: Effect Unit
     addStep = do
-      s <- get step
+      s <- getCommitted step
       modify_ setCount (_ + s)
       appendEvent ("Incremented by " <> show s)
 
     subtractStep :: Effect Unit
     subtractStep = do
-      s <- get step
+      s <- getCommitted step
       modify_ setCount (_ - s)
       appendEvent ("Decremented by " <> show s)
 

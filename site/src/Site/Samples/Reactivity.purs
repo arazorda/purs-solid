@@ -3,10 +3,10 @@ module Site.Samples.Reactivity where
 import Prelude
 
 import Data.Tuple.Nested ((/\))
-import Effect.Console (log)
 import Solid.Component as Component
 import Solid.DOM.HTML as H
 import Solid.Reactivity (createEffect, createMemo)
+import Solid.Scope (log)
 import Solid.Signal (createSignal, modify_)
 
 -- region signals

@@ -4,18 +4,23 @@ module Test.Core.Async
 
 import Prelude
 
+import Data.Argonaut.Core (fromString, toString)
 import Data.Argonaut.Core as Json
 import Data.Either (Either(..), isLeft)
 import Data.Maybe (Maybe(..))
 import Data.Tuple.Nested ((/\))
 import Effect.Aff (Aff, Milliseconds(..), delay, error, forkAff, joinFiber, killFiber, throwError, try)
 import Effect.Class (liftEffect)
+import Effect.Exception (message)
 import Effect.Ref as Ref
 import Solid.Async (createAsync, createAsyncFrom, createAsyncWith, isPending, refreshAff, resolve, until, untilWith)
+import Solid.Async as Async
 import Solid.Codec as Codec
 import Solid.KeyedArray as Keyed
 import Solid.Root (createRoot, createRootWith)
-import Solid.Signal (Accessor, createSignal, get, set)
+import Solid.Signal (Accessor, createSignal, getCommitted, set)
+import Solid.Store as Store
+import Solid.Unsafe as Unsafe
 import Test.Solid (settle, solidIt)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
@@ -57,7 +62,7 @@ spec = describe "Solid.Async" do
     finished <- liftEffect (Ref.new [])
     user <- liftEffect $ createRoot \_ -> do
       userId /\ _ <- createSignal 1
-      user /\ _ <- createAsync (fetchUser finished <$> userId)
+      user /\ _ <- createAsync (Unsafe.load <<< fetchUser finished <$> userId)
       pure user
     resolve user >>= shouldEqual "user-1"
 
@@ -65,7 +70,7 @@ spec = describe "Solid.Async" do
     finished <- liftEffect (Ref.new [])
     parts <- liftEffect $ createRoot \_ -> do
       userId /\ setUserId <- createSignal 1
-      user /\ _ <- createAsync (fetchUser finished <$> userId)
+      user /\ _ <- createAsync (Unsafe.load <<< fetchUser finished <$> userId)
       pure { user, setUserId }
     delay (Milliseconds 5.0)
     liftEffect (set parts.setUserId 2)
@@ -78,8 +83,8 @@ spec = describe "Solid.Async" do
   solidIt "createAsyncFrom waits for the async values its work depends on" do
     parts <- liftEffect $ createRoot \_ -> do
       userId /\ setUserId <- createSignal 1
-      user /\ _ <- createAsync (userId <#> \id -> delay (Milliseconds 5.0) $> ("user-" <> show id))
-      posts /\ _ <- createAsyncFrom (user <#> \name -> delay (Milliseconds 5.0) $> [ name <> "/post" ])
+      user /\ _ <- createAsync (userId <#> \id -> Async.delay (Milliseconds 5.0) $> ("user-" <> show id))
+      posts /\ _ <- createAsyncFrom (user <#> \name -> Async.delay (Milliseconds 5.0) $> [ name <> "/post" ])
       pure { posts, setUserId }
     resolve parts.posts >>= shouldEqual [ "user-1/post" ]
     liftEffect (set parts.setUserId 2)
@@ -90,31 +95,31 @@ spec = describe "Solid.Async" do
     finished <- liftEffect (Ref.new [])
     parts <- liftEffect $ createRoot \_ -> do
       userId /\ setUserId <- createSignal 1
-      user /\ _ <- createAsync (fetchUser finished <$> userId)
+      user /\ _ <- createAsync (Unsafe.load <<< fetchUser finished <$> userId)
       pure { user, setUserId }
     _ <- resolve parts.user
     liftEffect (set parts.setUserId 2)
     settle
-    pendingDuring <- liftEffect (get (isPending parts.user))
+    pendingDuring <- liftEffect (getCommitted (isPending parts.user))
     _ <- resolve parts.user
     delay (Milliseconds 30.0)
-    pendingAfter <- liftEffect (get (isPending parts.user))
+    pendingAfter <- liftEffect (getCommitted (isPending parts.user))
     { pendingDuring, pendingAfter } `shouldEqual` { pendingDuring: true, pendingAfter: false }
 
   solidIt "refreshAff re-runs the work with unchanged inputs" do
     finished <- liftEffect (Ref.new [])
     parts <- liftEffect $ createRoot \_ -> do
       userId /\ _ <- createSignal 7
-      user /\ refreshUser <- createAsync (fetchUser finished <$> userId)
+      user /\ refreshUser <- createAsync (Unsafe.load <<< fetchUser finished <$> userId)
       pure { user, refreshUser }
     _ <- resolve parts.user
-    _ <- refreshAff parts.refreshUser
+    refreshAff parts.refreshUser >>= shouldEqual "user-7"
     liftEffect (Ref.read finished) >>= shouldEqual [ 7, 7 ]
 
   solidIt "a failing Aff rejects resolve" do
     user <- liftEffect $ createRoot \_ -> do
       trigger /\ _ <- createSignal unit
-      user /\ _ <- createAsync (trigger $> (throwError (error "offline") :: Aff String))
+      user /\ _ <- createAsync (trigger $> Unsafe.load (throwError (error "offline") :: Aff String))
       pure user
     result <- try (resolve user)
     isLeft result `shouldEqual` true
@@ -142,10 +147,36 @@ spec = describe "Solid.Async" do
 
   solidIt "loadingValue shows until the first value arrives" do
     parts <- liftEffect $ createRootWith { id: "async" } \_ -> do
-      user /\ _ <- createAsyncWith { loadingValue: "…" } (pure (delay (Milliseconds 10.0) $> "ada"))
+      user /\ _ <- createAsyncWith { loadingValue: "…" } (pure (Async.delay (Milliseconds 10.0) $> "ada"))
       pure user
-    first <- liftEffect (get parts)
+    first <- liftEffect (getCommitted parts)
     delay (Milliseconds 20.0)
     settle
-    later <- liftEffect (get parts)
+    later <- liftEffect (getCommitted parts)
     { first, later } `shouldEqual` { first: "…", later: "ada" }
+
+  solidIt "selectors wait for their first async value" do
+    selected <- liftEffect $ createRoot \_ -> do
+      source /\ _ <- createAsync (pure (Async.delay (Milliseconds 5.0) $> 7))
+      Store.createSelector identity source
+    resolve (selected 7) >>= shouldEqual true
+    resolve (selected 3) >>= shouldEqual false
+
+  solidIt "refreshAff decodes the wire value and rejects failed decodes" do
+    let
+      codec = Async.withCodec $ Unsafe.codec (fromString <<< _.name) \json -> case toString json of
+        Just "Ada" -> Right { name: "Ada" }
+        _ -> Left "unexpected name"
+    next <- liftEffect (Ref.new { name: "Ada" })
+    user /\ refreshUser <- liftEffect $ createRoot \_ ->
+      createAsyncWith { ssr: codec } (pure (Unsafe.load (liftEffect (Ref.read next))))
+    resolve user >>= shouldEqual { name: "Ada" }
+    refreshAff refreshUser >>= shouldEqual { name: "Ada" }
+    liftEffect (Ref.write { name: "Grace" } next)
+    failure <- try (refreshAff refreshUser)
+    shouldEqual
+      ( case failure of
+          Left err -> message err
+          Right _ -> "accepted"
+      )
+      "purs-solid: could not decode server value: unexpected name"

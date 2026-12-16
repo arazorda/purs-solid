@@ -9,11 +9,10 @@ import Data.Tuple.Nested ((/\))
 import Effect (Effect)
 import Solid.Component as Component
 import Solid.Control as Control
-import Solid.DOM (targetChecked)
 import Solid.DOM.HTML as H
 import Solid.JSX (text)
 import Solid.Reactivity (createMemo)
-import Solid.Signal (createSignal, get, set)
+import Solid.Signal (bindingSetter, bindingValue, createBinding, createSignal, getCommitted, set)
 import Solid.Store (focusKey, value)
 import Solid.Store as Store
 import Solid.Web (mount)
@@ -41,7 +40,7 @@ visibleIn = case _ of
 todoApp :: Component.Component {}
 todoApp = Component.component \_ -> do
   state /\ setState <- Store.createStore { todos: [] :: Array Todo, nextId: 1 }
-  draft /\ setDraft <- createSignal ""
+  draft <- createBinding ""
   visibility /\ setVisibility <- createSignal ShowAll
 
   let
@@ -59,13 +58,13 @@ todoApp = Component.component \_ -> do
   let
     addDraftTodo :: Effect Unit
     addDraftTodo = do
-      title <- get draft
+      title <- getCommitted (bindingValue draft)
       nextId <- Store.snapshot (focusKey @"nextId" state)
       when (title /= "") do
         Store.update setState $
           atTodos (Store.push { id: nextId, title, completed: false })
             <> Store.atKey @"nextId" (Store.set (nextId + 1))
-        set setDraft ""
+        set (bindingSetter draft) ""
 
     removeTodo id = Store.update setState $ atTodos (Store.filter \todo -> todo.id /= id)
 
@@ -95,12 +94,12 @@ todoApp = Component.component \_ -> do
               { class: "todo-toggle"
               , type: InputCheckbox
               , checked: completed
-              , onChange: \event -> do
-                  id <- _.id <$> get todo
-                  targetChecked event >>= setCompleted id
+              , onCheckedChange: \checked -> do
+                  id <- _.id <$> getCommitted todo
+                  setCompleted id checked
               }
           , H.span { class: "todo-title" } (value (focusKey @"title" row))
-          , H.button { class: "destroy", onClick: \_ -> get todo >>= removeTodo <<< _.id } "Delete"
+          , H.button { class: "destroy", onClick: \_ -> getCommitted todo >>= removeTodo <<< _.id } "Delete"
           ]
 
   pure $ H.div { class: "todomvc-shell" }
@@ -110,11 +109,11 @@ todoApp = Component.component \_ -> do
             , H.input
                 { class: "new-todo"
                 , placeholder: "What needs to be done?"
-                , bindValue: draft /\ setDraft
+                , bindValue: draft
                 , autofocus: true
                 , onKeyDown: \event -> case KeyboardEvent.key event of
                     "Enter" -> addDraftTodo
-                    "Escape" -> set setDraft ""
+                    "Escape" -> set (bindingSetter draft) ""
                     _ -> pure unit
                 }
             ]
@@ -125,7 +124,7 @@ todoApp = Component.component \_ -> do
                   , class: "toggle-all"
                   , type: InputCheckbox
                   , checked: allCompleted
-                  , onChange: \event -> targetChecked event >>= setAllCompleted
+                  , onCheckedChange: setAllCompleted
                   }
               , H.label { for: "toggle-all", class: "toggle-all-label" } "Mark all as complete"
               , H.ul { class: "todo-list" } (Control.forEach rows renderTodo)

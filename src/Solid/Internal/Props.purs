@@ -8,11 +8,14 @@ module Solid.Internal.Props
   , class UntypedProps
   , untypedProps
   , class Children
+  , contentProps
   , toChildren
   , applyProps
   , Typed
   , Untyped
   , class PropsRL
+  , class Compatible
+  , class CompatibleFields
   , propsRL
   , class Entry
   , entry
@@ -39,6 +42,8 @@ module Solid.Internal.Props
   , typedElement
   , typedVoidElement
   , untypedElement
+  , Html
+  , html
   , targetValue
   , targetChecked
   ) where
@@ -46,8 +51,9 @@ module Solid.Internal.Props
 import Prelude
 
 import Data.Array as Array
+import Data.Maybe (Maybe, maybe)
+import Data.Nullable (Nullable, toMaybe)
 import Data.Symbol (class IsSymbol, reflectSymbol)
-import Data.Tuple.Nested ((/\))
 import Effect (Effect)
 import Foreign.Object as Object
 import Prim.Boolean (False, True)
@@ -55,11 +61,13 @@ import Prim.Row as Row
 import Prim.RowList as RL
 import Prim.Symbol as Symbol
 import Record.Unsafe (unsafeGet)
-import Solid.DOM.AttrValue (class AttrValue, toAttrValue)
 import Solid.DOM.Aria (Aria, class AriaValue, ariaValue)
+import Solid.DOM.AttrValue (class AttrValue, toAttrValue)
+import Solid.Internal.Html (TrustedHtml(..))
 import Solid.Internal.Names (attributeName, eventName)
+import Solid.Internal.Scope (Sink)
 import Solid.Internal.View (class ToBinding, JSX, Namespace, Prop, bindingProp, elementWith, eventProp, propsProp, refProp, textBinding)
-import Solid.Signal (Signal, set)
+import Solid.Signal (Binding, bindingValue, bindingSetter, set)
 import Type.Equality (class TypeEquals, to)
 import Type.Proxy (Proxy(..))
 import Unsafe.Coerce (unsafeCoerce)
@@ -74,11 +82,21 @@ import Web.UIEvent.KeyboardEvent (KeyboardEvent)
 import Web.UIEvent.MouseEvent (MouseEvent)
 import Web.UIEvent.WheelEvent (WheelEvent)
 
--- | The value of the element the handler is on (an input, select or textarea).
-foreign import targetValue :: Event -> Effect String
+-- | The event may have bubbled, or dispatch may already have finished.
+targetValue :: Event -> Effect (Maybe String)
+targetValue event = toMaybe <$> targetValueImpl event
 
--- | The `checked` state of the checkbox or radio the handler is on.
-foreign import targetChecked :: Event -> Effect Boolean
+targetChecked :: Event -> Effect (Maybe Boolean)
+targetChecked event = toMaybe <$> targetCheckedImpl event
+
+foreign import targetValueImpl :: Event -> Effect (Nullable String)
+foreign import targetCheckedImpl :: Event -> Effect (Nullable Boolean)
+
+valueInput :: (String -> Effect Unit) -> Prop ()
+valueInput callback = eventProp "onInput" \event -> targetValue event >>= maybe (pure unit) callback
+
+checkedChange :: (Boolean -> Effect Unit) -> Prop ()
+checkedChange callback = eventProp "onChange" \event -> targetChecked event >>= maybe (pure unit) callback
 
 -- | Fields checked against an element's row.
 data Typed (row :: Row Type)
@@ -91,39 +109,87 @@ class Props :: Row Type -> Row Type -> Constraint
 class Props row props where
   props :: Array (Record props -> Prop ())
 
-instance propsRecord :: (RL.RowToList props list, PropsRL (Typed row) list props) => Props row props where
+instance propsRecord ::
+  ( RL.RowToList props list
+  , Row.Lacks "innerHTML" props
+  , Row.Lacks "textContent" props
+  , Row.Lacks "children" props
+  , CompatibleFields list props
+  , PropsRL (Typed row) list props
+  ) =>
+  Props row props where
   props = propsRL @(Typed row) @list
 
 class UntypedProps :: Row Type -> Constraint
 class UntypedProps props where
   untypedProps :: Array (Record props -> Prop ())
 
-instance untypedPropsRecord :: (RL.RowToList props list, PropsRL Untyped list props) => UntypedProps props where
+instance untypedPropsRecord ::
+  ( RL.RowToList props list
+  , Row.Lacks "prop:innerHTML" props
+  , Row.Lacks "prop:textContent" props
+  , Row.Lacks "outerHTML" props
+  , Row.Lacks "prop:outerHTML" props
+  , Row.Lacks "innerHTML" props
+  , Row.Lacks "textContent" props
+  , Row.Lacks "children" props
+  , CompatibleFields list props
+  , PropsRL Untyped list props
+  ) =>
+  UntypedProps props where
   untypedProps = propsRL @Untyped @list
 
 applyProps :: forall props r. Array (Record props -> Prop ()) -> Record props -> Array (Prop r)
 applyProps converters record = unsafeCoerce (map (_ $ record) converters)
 
 typedElement :: forall @row props children. Props row props => Children children => Namespace -> String -> Record props -> children -> JSX
-typedElement namespace tag record children = elementWith namespace tag (applyProps (props @row) record) (toChildren children)
+typedElement namespace tag record children = elementWith namespace tag (contentProps children (applyProps (props @row) record)) (toChildren children)
 
 typedVoidElement :: forall @row props. Props row props => Namespace -> String -> Record props -> JSX
 typedVoidElement namespace tag record = elementWith namespace tag (applyProps (props @row) record) []
 
 untypedElement :: forall props children. UntypedProps props => Children children => Namespace -> String -> Record props -> children -> JSX
-untypedElement namespace tag record children = elementWith namespace tag (applyProps untypedProps record) (toChildren children)
+untypedElement namespace tag record children = elementWith namespace tag (contentProps children (applyProps untypedProps record)) (toChildren children)
 
 -- | An element's children: one element, text (`String` or reactive), or an array.
 class Children :: Type -> Constraint
 class Children children where
   toChildren :: children -> Array JSX
+  contentProps :: children -> Array (Prop ()) -> Array (Prop ())
+
+-- | A complete content alternative. It cannot appear in an array of JSX.
+newtype Html = Html (Prop ())
+
+html :: forall v. ToBinding v TrustedHtml => v -> Html
+html = Html <<< bindingProp "innerHTML" (\(TrustedHtml value) -> value)
 
 instance childrenJSX :: Children JSX where
+  contentProps _ = identity
   toChildren child = [ child ]
 else instance childrenArray :: TypeEquals child JSX => Children (Array child) where
+  contentProps _ = identity
   toChildren = unsafeCoerce
+else instance childrenHtml :: Children Html where
+  contentProps (Html prop) = Array.cons prop
+  toChildren _ = []
 else instance childrenText :: ToBinding text String => Children text where
+  contentProps _ = identity
   toChildren text = [ textBinding text ]
+
+class CompatibleFields :: RL.RowList Type -> Row Type -> Constraint
+class CompatibleFields list props
+
+instance CompatibleFields RL.Nil props
+instance (Compatible label props, CompatibleFields rest props) => CompatibleFields (RL.Cons label value rest) props
+
+class Compatible :: Symbol -> Row Type -> Constraint
+class Compatible label props
+
+instance (Row.Lacks "value" props, Row.Lacks "onInput" props, Row.Lacks "onValueInput" props) => Compatible "bindValue" props
+else instance (Row.Lacks "checked" props, Row.Lacks "onChange" props, Row.Lacks "onCheckedChange" props) => Compatible "bindChecked" props
+else instance Row.Lacks "onInput" props => Compatible "onValueInput" props
+else instance Row.Lacks "onChange" props => Compatible "onCheckedChange" props
+else instance Compatible label props
 
 class PropsRL :: Type -> RL.RowList Type -> Row Type -> Constraint
 class PropsRL kind list props where
@@ -145,24 +211,26 @@ class Entry :: Type -> Symbol -> Type -> Constraint
 class Entry kind label value where
   entry :: value -> Prop ()
 
-instance entryRef :: (ElementType kind element, TypeEquals value (element -> Effect Unit)) => Entry kind "ref" value where
+instance entryRef :: (ElementType kind element, TypeEquals value (element -> Sink Unit)) => Entry kind "ref" value where
   entry callback = refProp (unsafeCoerce (to callback))
 else instance entryClass :: (Supports kind "class", ClassValue value) => Entry kind "class" value where
   entry = classValue
 else instance entryStyle :: (Supports kind "style", StyleValue value) => Entry kind "style" value where
   entry = styleValue
-else instance entryBindValue :: (Supports kind "value", Supports kind "onInput", TypeEquals value (Signal String)) => Entry kind "bindValue" value where
-  entry signal = case to signal of
-    current /\ setter -> propsProp
-      [ bindingProp "value" identity current, eventProp "onInput" \event -> targetValue event >>= set setter ]
-else instance entryBindChecked :: (Supports kind "checked", Supports kind "onChange", TypeEquals value (Signal Boolean)) => Entry kind "bindChecked" value where
-  entry signal = case to signal of
-    current /\ setter -> propsProp
-      [ bindingProp "checked" identity current, eventProp "onChange" \event -> targetChecked event >>= set setter ]
-else instance entryInnerHTML :: ToBinding value String => Entry kind "innerHTML" value where
-  entry = bindingProp "innerHTML" identity
-else instance entryTextContent :: ToBinding value String => Entry kind "textContent" value where
-  entry = bindingProp "textContent" identity
+else instance entryBindValue :: (Supports kind "value", Supports kind "onInput", TypeEquals value (Binding String)) => Entry kind "bindValue" value where
+  entry signal = propsProp
+    [ bindingProp "value" identity (bindingValue (to signal :: Binding String))
+    , valueInput (set (bindingSetter (to signal)))
+    ]
+else instance entryBindChecked :: (Supports kind "checked", Supports kind "onChange", TypeEquals value (Binding Boolean)) => Entry kind "bindChecked" value where
+  entry signal = propsProp
+    [ bindingProp "checked" identity (bindingValue (to signal :: Binding Boolean))
+    , checkedChange (set (bindingSetter (to signal)))
+    ]
+else instance entryValueInput :: (Supports kind "value", Supports kind "onInput", TypeEquals value (String -> Effect Unit)) => Entry kind "onValueInput" value where
+  entry = valueInput <<< to
+else instance entryCheckedChange :: (Supports kind "checked", Supports kind "onChange", TypeEquals value (Boolean -> Effect Unit)) => Entry kind "onCheckedChange" value where
+  entry = checkedChange <<< to
 else instance entryRole :: ToBinding value String => Entry kind "role" value where
   entry = bindingProp "role" identity
 else instance entryPrefixed ::

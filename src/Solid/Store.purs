@@ -48,18 +48,18 @@ import Prelude
 import Data.Symbol (class IsSymbol, reflectSymbol)
 import Data.Tuple.Nested ((/\), type (/\))
 import Effect (Effect)
-import Effect.Aff (Aff)
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, EffectFn4, runEffectFn1, runEffectFn2, runEffectFn3, runEffectFn4)
-import Solid.Async (Refresh)
 import Prim.Row as Row
 import Prim.TypeError (class Fail, Text)
-import Solid.Internal.Identity (KeyedArray(..), Entry)
+import Solid.Async (Refresh)
 import Solid.Internal.Aff (AffPromise, affPromise)
+import Solid.Internal.Identity (KeyedArray(..), Entry)
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
+import Solid.Internal.Optimistic (class MonadOptimistic) as Exports
+import Solid.Internal.Scope (Load)
 import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive)
 import Solid.Internal.Store (class StoreValue, AsyncStore, Preparer, Store, preparer)
 import Solid.Internal.Store (Store, AsyncStore, class StoreValue, class StoreFields) as Exports
-import Solid.Internal.Optimistic (class MonadOptimistic) as Exports
 import Solid.Internal.Tracked (class Tracked, Accessor, Async, fromAccessor, toAccessor)
 import Type.Proxy (Proxy(..))
 
@@ -233,7 +233,7 @@ createProjectionAsync
   :: forall s
    . StoreObject s
   => StoreValue s
-  => Accessor (Aff (Update s))
+  => Accessor (Load (Update s))
   -> s
   -> Setup (AsyncStore s /\ Refresh s)
 createProjectionAsync compute seed = Setup do
@@ -245,7 +245,7 @@ foreign import createProjectionAsyncImpl
    . EffectFn4
        AffPromise
        (Preparer s)
-       (Accessor (Aff (Update s)))
+       (Accessor (Load (Update s)))
        s
        { store :: AsyncStore s, refresh :: Refresh s }
 
@@ -269,8 +269,8 @@ foreign import createDerivedStoreImpl
 -- | `isSelected x` is true when `source` equals `x` (compared by `toKey`). A
 -- | selection change notifies only the two affected readers. Keys are `Int`s
 -- | or `String`s: `createSelector identity` for an `Int` id.
-createSelector :: forall f a key. Tracked f => SelectorKey key => (a -> key) -> f a -> Setup (a -> Accessor Boolean)
-createSelector toKey source = Setup (runEffectFn2 createSelectorImpl toKey (toAccessor source))
+createSelector :: forall f a key. Tracked f => SelectorKey key => (a -> key) -> f a -> Setup (a -> f Boolean)
+createSelector toKey source = Setup (map (fromAccessor <<< _) (runEffectFn2 createSelectorImpl toKey (toAccessor source)))
 
 foreign import createSelectorImpl :: forall a key. EffectFn2 (a -> key) (Accessor a) (a -> Accessor Boolean)
 
