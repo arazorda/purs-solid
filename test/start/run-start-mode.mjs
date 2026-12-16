@@ -51,6 +51,26 @@ try {
   await tab.waitForFunction(() => document.querySelector("#reply").textContent !== "not asked", null, { timeout: 5000 });
   expect("server function reply", await tab.textContent("#reply"), "hello button, from the server");
   expect("one server call for the click", serverCalls.length, 1);
+  const attempts = [];
+  await tab.route("**/_server**", async (route) => {
+    const request = route.request();
+    attempts.push([request.method(), request.postData()]);
+    if (attempts.length === 1) {
+      // The server completed its work, but the first response was lost.
+      await route.fetch();
+      await route.fulfill({ contentType: "application/json", body: "null" });
+    } else await route.continue();
+  });
+  await tab.click("#ticket");
+  await tab.waitForFunction(() => document.querySelector("#status").textContent === "failed", null, { timeout: 5000 });
+  await tab.click("#retry");
+  await tab.waitForFunction(() => document.querySelector("#status").textContent.startsWith("Ticket for Ada"), null, { timeout: 5000 });
+  const ticket = await tab.textContent("#status");
+  expect("mutations use POST", attempts.map(([method]) => method), ["POST", "POST"]);
+  expect("retry reuses the key and payload", attempts[0][1] === attempts[1][1] && attempts[1][1].includes(ticket.split(" / ")[1]), true);
+  await tab.click("#retry");
+  await tab.waitForLoadState("networkidle");
+  expect("retry after success is a no-op", attempts.length, 2);
   expect("no page errors or warnings", problems, []);
 } finally {
   await browser.close();
