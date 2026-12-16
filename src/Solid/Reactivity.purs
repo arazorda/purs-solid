@@ -2,7 +2,11 @@
 -- | (`Accessor` or `Async`) and an untracked apply phase in `Sink` whose
 -- | cleanup runs before the next apply and on disposal.
 module Solid.Reactivity
-  ( MemoOptions
+  ( module Exports
+  , MemoWriter
+  , setMemo
+  , deriveMemo
+  , observeMemo
   , createMemo
   , createMemoWith
   , createWritableMemo
@@ -22,67 +26,61 @@ module Solid.Reactivity
 
 import Prelude
 
-import Data.Tuple.Nested ((/\))
+import Data.Tuple.Nested ((/\), type (/\))
 import Effect (Effect)
 import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, mkEffectFn1, runEffectFn1, runEffectFn2, runEffectFn3)
 import Prim.Row as Row
-import Solid.Internal.Equality (Equality)
-import Solid.Internal.Scope (runManaged, Sink(..), Cleanup)
-import Solid.Internal.Setup (Setup, SetupFor(..))
-import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
+import Solid.Internal.Diagnostics (monitor)
+import Solid.Internal.Memo as Raw
+import Solid.Internal.Memo (MemoOptions)
+import Solid.Internal.Memo (MemoOptions) as Exports
+import Solid.Internal.Tracked (Memo) as Exports
+import Solid.Internal.Scope (Event, runManaged, Sink(..), Cleanup)
+import Solid.Internal.Setup (Owned(..), Setup, SetupFor(..))
+import Solid.Internal.Tracked (class Tracked, Accessor, Memo(..), toAccessor)
 import Solid.Scope (Managed, perform)
-import Solid.Signal (Setter, Signal)
+import Solid.Signal (Setter, set)
 
-type MemoOptions a =
-  ( name :: String
-  , equals :: Equality a
-  -- | Defer the first computation until read; dispose when nothing observes it.
-  , lazy :: Boolean
-  -- | Runs when the last reader stops observing.
-  , unobserved :: Sink Unit
-  -- | A stable hydration id instead of one from its position.
-  , id :: String
-  -- | Don't count as an owner level for hydration ids.
-  , transparent :: Boolean
-  )
-
--- | Caches a derived accessor: it recomputes only when its dependencies change,
--- | and notifies only when the result changes.
-createMemo :: forall f a. Tracked f => f a -> Setup (f a)
+-- | Memos stay in the component's rank-2 region, including after mapping.
+createMemo :: forall s f a. Tracked f => f a -> Owned s (Memo s f a)
 createMemo = createMemoWith {}
 
--- | Takes any subset of `MemoOptions`.
 createMemoWith
-  :: forall f a given missing
+  :: forall s f a given missing
    . Tracked f
   => Row.Union given missing (MemoOptions a)
   => { | given }
   -> f a
-  -> Setup (f a)
-createMemoWith options compute = Setup (fromAccessor <$> runEffectFn2 createMemoImpl options (toAccessor compute))
+  -> Owned s (Memo s f a)
+createMemoWith options compute = Owned (Memo <$> Raw.createMemoWith options compute)
 
-foreign import createMemoImpl :: forall options a. EffectFn2 { | options } (Accessor a) (Accessor a)
+-- | Cache a further computation without exposing an unrestricted accessor.
+deriveMemo :: forall s f a. Tracked f => Memo s f a -> Owned s (Memo s f a)
+deriveMemo (Memo input) = createMemo input
 
--- | A signal derived from `compute` that can also be written locally. A write
--- | wins until a dependency of `compute` changes, which re-derives it.
-createWritableMemo :: forall a. Accessor a -> Setup (Signal a)
+observeMemo :: forall s f a. Tracked f => Memo s f a -> (a -> Managed Unit) -> Owned s Unit
+observeMemo (Memo input) = Owned <<< createEffect input
+
+newtype MemoWriter (s :: Type) a = MemoWriter (Setter a)
+
+type role MemoWriter nominal nominal
+
+setMemo :: forall s a. MemoWriter s a -> a -> Event Unit
+setMemo (MemoWriter setter) = set setter
+
+createWritableMemo :: forall s a. Accessor a -> Owned s (Memo s Accessor a /\ MemoWriter s a)
 createWritableMemo = createWritableMemoWith {}
 
--- | Takes any subset of `MemoOptions`.
 createWritableMemoWith
-  :: forall a given missing
+  :: forall s a given missing
    . Row.Union given missing (MemoOptions a)
   => { | given }
   -> Accessor a
-  -> Setup (Signal a)
-createWritableMemoWith options compute = Setup do
-  parts <- runEffectFn2 createWritableMemoImpl options compute
-  pure (parts.get /\ parts.set)
-
-foreign import createWritableMemoImpl
-  :: forall options a
-   . EffectFn2 { | options } (Accessor a) { get :: Accessor a, set :: Setter a }
+  -> Owned s (Memo s Accessor a /\ MemoWriter s a)
+createWritableMemoWith options compute = Owned do
+  input /\ setter <- Raw.createWritableMemoWith options compute
+  pure (Memo input /\ MemoWriter setter)
 
 type EffectOptions =
   ( name :: String
@@ -113,7 +111,7 @@ createEffectWith
   -> (a -> Managed Unit)
   -> Setup Unit
 createEffectWith options compute apply =
-  Setup (runEffectFn3 createEffectImpl options (toAccessor compute) (mkEffectFn1 (runManaged <<< apply)))
+  Setup (runEffectFn3 createEffectImpl options (toAccessor compute) (monitor "createEffect" (mkEffectFn1 (runManaged <<< apply))))
 
 foreign import createEffectImpl
   :: forall options a
@@ -123,7 +121,7 @@ foreign import createEffectImpl
 -- | rendering, before the DOM is committed.
 createRenderEffect :: forall f a. Tracked f => f a -> (a -> Managed Unit) -> Setup Unit
 createRenderEffect compute apply =
-  Setup (runEffectFn2 createRenderEffectImpl (toAccessor compute) (mkEffectFn1 (runManaged <<< apply)))
+  Setup (runEffectFn2 createRenderEffectImpl (toAccessor compute) (monitor "createRenderEffect" (mkEffectFn1 (runManaged <<< apply))))
 
 createRenderEffect_ :: forall f a. Tracked f => f a -> (a -> Sink Unit) -> Setup Unit
 createRenderEffect_ compute apply = createRenderEffect compute \value -> perform (apply value)

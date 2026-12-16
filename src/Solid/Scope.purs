@@ -22,6 +22,7 @@ module Solid.Scope
   ) where
 
 import Prelude
+import Solid.Internal.Dependency (class Dependency)
 
 import Control.Monad.Reader.Trans (ReaderT(..))
 import Data.Either (Either)
@@ -50,13 +51,13 @@ import Web.HTML.Window as Window
 log :: String -> Sink Unit
 log = Sink <<< Console.log
 
-writeRef :: forall a. a -> Ref a -> Sink Unit
+writeRef :: forall a. Dependency a => a -> Ref a -> Sink Unit
 writeRef value = Sink <<< Ref.write value
 
-modifyRef :: forall a. (a -> a) -> Ref a -> Sink Unit
+modifyRef :: forall a. Dependency a => (a -> a) -> Ref a -> Sink Unit
 modifyRef update = Sink <<< Ref.modify_ update
 
-cleanupRef :: forall a. (a -> a) -> Ref a -> Cleanup Unit
+cleanupRef :: forall a. Dependency a => (a -> a) -> Ref a -> Cleanup Unit
 cleanupRef update = Cleanup <<< Ref.modify_ update
 
 select :: HTMLInputElement -> Sink Unit

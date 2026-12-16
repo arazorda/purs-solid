@@ -31,6 +31,7 @@ import Solid.Internal.Root as R
 import Solid.Internal.Scope (Load(..))
 import Solid.Internal.Setup (Setup)
 import Solid.Lifecycle as Lifecycle
+import Solid.Internal.Memo as Raw
 import Solid.Reactivity as Reactivity
 import Solid.Scope (Cleanup, Managed)
 import Solid.Signal (Accessor, Setter)
@@ -88,7 +89,7 @@ signal initial = under do
   pure (Source source /\ Writer setter)
 
 memo :: forall s a. Source s a -> Region s (Source s a)
-memo (Source input) = Source <$> under (Reactivity.createMemo input)
+memo (Source input) = Source <$> under (Raw.createMemo input)
 
 watch :: forall s a. Source s a -> (a -> Managed Unit) -> Region s Unit
 watch (Source input) apply = under (Reactivity.createEffect input apply)

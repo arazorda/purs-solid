@@ -66,7 +66,7 @@ import Data.Nullable (Nullable)
 import Effect (Effect)
 import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1)
-import Solid.Internal.Tracked (Accessor)
+import Solid.Internal.Tracked (Accessor, Memo)
 import Unsafe.Coerce (unsafeCoerce)
 import Web.DOM.Element (Element)
 
@@ -91,7 +91,8 @@ foreign import data Prop :: Row Type -> Type
 class ToBinding :: Type -> Type -> Constraint
 class ToBinding v a | v -> a
 
-instance ToBinding (Accessor a) a
+instance ToBinding (Memo s Accessor a) a
+else instance ToBinding (Accessor a) a
 else instance ToBinding a a
 
 foreign import textJsx :: String -> JSX

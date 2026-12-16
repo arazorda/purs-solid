@@ -39,7 +39,7 @@ visibleIn = case _ of
   ShowCompleted -> _.completed
 
 todoApp :: Component.Component {}
-todoApp = Component.component \_ -> do
+todoApp = Component.scoped \_ -> do
   state /\ setState <- Store.createStore { todos: [] :: Array Todo, nextId: 1 }
   draft <- createBinding ""
   visibility /\ setVisibility <- createSignal ShowAll
@@ -114,7 +114,7 @@ todoApp = Component.component \_ -> do
                     _ -> pure unit
                 }
             ]
-        , Control.when hasTodos $
+        , Control.whenMemo hasTodos $
             H.section { class: "main" }
               [ H.input
                   { id: "toggle-all"
@@ -126,7 +126,7 @@ todoApp = Component.component \_ -> do
               , H.label { for: "toggle-all", class: "toggle-all-label" } "Mark all as complete"
               , H.ul { class: "todo-list" } (Control.forEach rows renderTodo)
               ]
-        , Control.whenElse hasTodos
+        , Control.whenMemoElse hasTodos
             ( H.footer { class: "footer" }
                 [ H.span { class: "todo-count" }
                     [ H.strong {} (show <$> activeCount)
@@ -137,7 +137,7 @@ todoApp = Component.component \_ -> do
                     , filterButton "Active" ShowActive
                     , filterButton "Completed" ShowCompleted
                     ]
-                , Control.when hasCompleted $
+                , Control.whenMemo hasCompleted $
                     H.button { class: "clear-completed", onClick: Event.handler \_ -> clearCompleted } "Clear completed"
                 ]
             )

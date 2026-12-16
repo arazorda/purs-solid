@@ -18,6 +18,7 @@ module Solid.Event
   ) where
 
 import Prelude
+import Solid.Internal.Dependency (class Dependency)
 
 import Data.Either (Either)
 import Data.Maybe (Maybe(..))
@@ -71,7 +72,7 @@ sendDetached (Load work) respond = Event $ launchAff_ do
   outcome <- try work
   case respond outcome of Event run -> liftEffect run
 
-modifyRef :: forall a. (a -> a) -> Ref a -> Event a
+modifyRef :: forall a. Dependency a => (a -> a) -> Ref a -> Event a
 modifyRef f = Event <<< Ref.modify f
 
 perform :: forall a. Sink a -> Event a

@@ -7,7 +7,8 @@ import Prelude
 import Data.Tuple.Nested ((/\))
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
-import Solid.Reactivity (createEffect_, createMemo, flush)
+import Solid.Internal.Memo (createMemo)
+import Solid.Reactivity (createEffect_, flush)
 import Solid.Scope as Scope
 import Solid.Signal (Accessor, alwaysNotify, createSignal, createSignalFrom, createSignalWith, eqEquality, getCommitted, modify, set)
 import Solid.Unsafe (createRoot, untrack)

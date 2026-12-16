@@ -5,6 +5,9 @@
 module Solid.Control
   ( when
   , whenElse
+  , whenMemo
+  , whenMemoElse
+  , awaitMemo
   , showMaybe
   , showMaybeElse
   , showMaybeKeyed
@@ -36,9 +39,7 @@ module Solid.Control
   , constructorNameOf
   , loading
   , loadingOn
-  , class Dependency
-  , class Dependencies
-  , class DependencyRep
+  , module DataBoundary
   , await
   , awaitOn
   , awaitStore
@@ -59,28 +60,26 @@ module Solid.Control
 
 import Prelude hiding (when)
 
-import Data.Either (Either)
+import Solid.Internal.Dependency (class Dependency)
+import Solid.Internal.Dependency (class Dependency, class Dependencies, class DependencyRep) as DataBoundary
 import Data.Function.Uncurried (runFn2, runFn3, runFn4)
-import Data.Generic.Rep (class Generic, Argument, Constructor, NoArguments, Product, Sum(..), from)
+import Data.Generic.Rep (class Generic, Constructor, Sum(..), from)
 import Data.Maybe (Maybe(..), maybe)
 import Data.Nullable (Nullable, notNull, null, toNullable)
 import Data.Symbol (class IsSymbol, reflectSymbol)
-import Data.Tuple (Tuple)
 import Effect (Effect)
 import Effect.Exception (Error)
 import Prim.Row as Row
-import Prim.RowList as RL
-import Prim.TypeError (class Fail, Text)
 import Solid.Component (Component)
 import Solid.Component as Component
 import Solid.Internal.Equality (eqEquality)
 import Solid.Internal.Identity (class StableIdentity, KeyedArray, Reference(..), entries)
 import Solid.Internal.Identity (class StableIdentity) as Exports
 import Solid.Internal.Store (Store, AsyncStore)
-import Solid.Internal.Tracked (Accessor, Async, toAccessor)
+import Solid.Internal.Tracked (Accessor, Async, Memo(..), toAccessor)
 import Solid.Internal.View (JSX, WhenValue, empty, erroredImpl, forImpl, forWithIndexImpl, hydrationImpl, keyedBy, keyedByIdentity, keyedByPosition, loadingImpl, matchImpl, matchMaybeImpl, noHydrationImpl, portalImpl, repeatImpl, revealImpl, showImpl, showMaybeImpl, switchImpl, whenValue)
 import Solid.Internal.View as View
-import Solid.Reactivity (createMemoWith)
+import Solid.Internal.Memo (createMemoWith)
 import Solid.Store as Store
 import Solid.Internal.Setup (Setup, runSetup)
 import Type.Proxy (Proxy(..))
@@ -92,6 +91,15 @@ when condition content = runFn3 showImpl condition empty content
 
 whenElse :: Accessor Boolean -> JSX -> JSX -> JSX
 whenElse condition content fallback = runFn3 showImpl condition fallback content
+
+whenMemo :: forall s. Memo s Accessor Boolean -> JSX -> JSX
+whenMemo (Memo input) = when input
+
+whenMemoElse :: forall s. Memo s Accessor Boolean -> JSX -> JSX -> JSX
+whenMemoElse (Memo input) = whenElse input
+
+awaitMemo :: forall s a. JSX -> Memo s Async a -> (Memo s Accessor a -> JSX) -> JSX
+awaitMemo fallback (Memo source) render = await fallback source (render <<< Memo)
 
 toWhen :: forall a. Accessor (Maybe a) -> Accessor (Nullable (WhenValue a))
 toWhen = map (maybe null (notNull <<< whenValue))
@@ -213,44 +221,6 @@ instance IsSymbol name => ConstructorName (Constructor name arguments) where
 -- | content visible (use `Solid.Async.isPending` to show them).
 loading :: JSX -> JSX -> JSX
 loading fallback content = runFn3 loadingImpl null fallback content
-
--- | Only evaluated dependencies, including aggregates of several reads.
-class Dependency :: Type -> Constraint
-class Dependency a
-
-instance Fail (Text "Read the nested Accessor before passing it to loadingOn") => Dependency (Accessor a)
-else instance Fail (Text "Await the nested Async before passing it to loadingOn") => Dependency (Async a)
-else instance Fail (Text "Pass a computed dependency, not a function") => Dependency (a -> b)
-else instance Dependency a => Dependency (Array a)
-else instance Dependency a => Dependency (Maybe a)
-else instance Dependency a => Dependency (Nullable a)
-else instance (Dependency a, Dependency b) => Dependency (Tuple a b)
-else instance (Dependency a, Dependency b) => Dependency (Either a b)
-else instance (RL.RowToList row fields, Dependencies fields) => Dependency (Record row)
-else instance Dependency String
-else instance Dependency Boolean
-else instance Dependency Char
-else instance Dependency Int
-else instance Dependency Number
-else instance Dependency Unit
-else instance (Generic a rep, DependencyRep rep) => Dependency a
-
--- Derive Generic on domain types. Inspect every constructor, including
--- alternatives absent from the current value, without traversing at runtime.
-class DependencyRep :: Type -> Constraint
-class DependencyRep rep
-
-instance DependencyRep NoArguments
-instance Dependency a => DependencyRep (Argument a)
-instance DependencyRep fields => DependencyRep (Constructor name fields)
-instance (DependencyRep a, DependencyRep b) => DependencyRep (Sum a b)
-instance (DependencyRep a, DependencyRep b) => DependencyRep (Product a b)
-
-class Dependencies :: RL.RowList Type -> Constraint
-class Dependencies fields
-
-instance Dependencies RL.Nil
-instance (Dependency a, Dependencies rest) => Dependencies (RL.Cons label a rest)
 
 -- | The reads in the dependency expression trigger this boundary. Solid
 -- | ignores its return value.

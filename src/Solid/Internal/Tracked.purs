@@ -2,6 +2,7 @@
 module Solid.Internal.Tracked
   ( Accessor
   , Async
+  , Memo(..)
   , class Tracked
   , initialImpl
   , toAccessor
@@ -25,6 +26,15 @@ type role Accessor representational
 foreign import data Async :: Type -> Type
 
 type role Async representational
+
+-- | No public conversion back into an unrestricted accessor.
+newtype Memo (s :: Type) (f :: Type -> Type) a = Memo (f a)
+
+type role Memo nominal nominal nominal
+
+derive newtype instance Functor f => Functor (Memo s f)
+derive newtype instance Apply f => Apply (Memo s f)
+derive newtype instance Applicative f => Applicative (Memo s f)
 
 -- | Tracked computations preserve the distinction between `Accessor` and `Async`.
 class Tracked :: (Type -> Type) -> Constraint

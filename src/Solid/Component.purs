@@ -7,6 +7,10 @@ module Solid.Component
   , browserComponent
   , serverComponent
   , component
+  , scoped
+  , region
+  , setup
+  , module Ownership
   , element
   , children
   , childrenArray
@@ -22,7 +26,8 @@ import Data.Function.Uncurried (runFn2)
 import Effect (Effect)
 import Effect.Uncurried (runEffectFn1)
 import Prim.Row as Row
-import Solid.Internal.Setup (Setup, SetupFor(..), runSetup)
+import Solid.Internal.Setup (Owned) as Ownership
+import Solid.Internal.Setup (Owned(..), Setup, SetupFor(..), runSetup)
 import Solid.Internal.View (View, Browser, Server, Universal, ComponentRep, JSX, childrenArrayImpl, childrenImpl, clientOnlyImpl, componentElement, componentRep, lazyImpl, preloadImpl)
 import Solid.Internal.View (View, Browser, Server, Universal) as Environments
 import Solid.Signal (Accessor)
@@ -38,6 +43,17 @@ serverComponent render = componentRep (runSetup <<< render)
 
 component :: forall props. ({ | props } -> Setup JSX) -> Component { | props }
 component render = componentRep (runSetup <<< render)
+
+-- | Only the rendered view leaves a component region. No caller chooses s.
+scoped :: forall props. (forall s. { | props } -> Owned s JSX) -> Component { | props }
+scoped render = component \props -> region (render props)
+
+-- | Also suitable for keyed branches and other owner-producing callbacks.
+region :: (forall s. Owned s JSX) -> Setup JSX
+region program = case program of Owned work -> work
+
+setup :: forall s a. Setup a -> Owned s a
+setup = Owned
 
 element :: forall env props. ComponentFor env { | props } -> { | props } -> View env
 element = runFn2 componentElement

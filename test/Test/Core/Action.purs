@@ -13,7 +13,8 @@ import Solid.Action (action, createOptimistic, createOptimisticFrom, setOptimist
 import Solid.Action as Action
 import Solid.Async as Async
 import Solid.Async (createAsync, isPending, resolve)
-import Solid.Reactivity (createEffect_, createMemo, flush)
+import Solid.Internal.Memo (createMemo)
+import Solid.Reactivity (createEffect_, flush)
 import Solid.Signal (createSignal, getCommitted)
 import Solid.Signal as Signal
 import Solid.Store (createOptimisticStore, createStore, focus, key, value)

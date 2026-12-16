@@ -2,6 +2,7 @@
 module Solid.Internal.Setup
   ( Setup
   , SetupFor(..)
+  , Owned(..)
   , runSetup
   , class MonadReactive
   , liftReactive
@@ -42,3 +43,15 @@ instance MonadReactive Effect where
 
 instance MonadReactive (SetupFor env) where
   liftReactive = Setup
+
+-- | A component introduces a fresh region at each mount.
+newtype Owned (s :: Type) a = Owned (Setup a)
+
+type role Owned nominal nominal
+
+derive newtype instance Functor (Owned s)
+derive newtype instance Apply (Owned s)
+derive newtype instance Applicative (Owned s)
+derive newtype instance Bind (Owned s)
+derive newtype instance Monad (Owned s)
+derive newtype instance MonadReactive (Owned s)

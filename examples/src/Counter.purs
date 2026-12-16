@@ -16,7 +16,7 @@ import Solid.Signal (createSignal, modify_, set)
 import Solid.Web (mount)
 
 counterApp :: Component.Component {}
-counterApp = Component.component \_ -> do
+counterApp = Component.scoped \_ -> do
   count /\ setCount <- createSignal 0
   step /\ setStep <- createSignal 1
   events /\ setEvents <- createSignal ([ "Ready" ] :: Array String)

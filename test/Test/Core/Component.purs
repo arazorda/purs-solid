@@ -21,6 +21,7 @@ import Solid.Event as Event
 import Solid.JSX as JSX
 import Solid.JSX (JSX)
 import Solid.Scope as Scope
+import Solid.Reactivity as R
 import Solid.Signal (Accessor, createSignal, set)
 import Solid.Unsafe (createRoot)
 import Test.Core.Component.Chart as Chart
@@ -46,6 +47,22 @@ foreign import clickFirstSpan :: Element -> Effect Unit
 
 spec :: Spec Unit
 spec = describe "Solid.Component" do
+  solidIt "scoped memos render and update through the public component API" do
+    source /\ setter <- liftEffect (createSignal 2)
+    seen <- liftEffect (Ref.new 0)
+    let
+      counter = Component.scoped \_ -> do
+        twice <- R.createMemo ((_ * 2) <$> source)
+        plusOne <- R.deriveMemo ((_ + 1) <$> twice)
+        R.observeMemo plusOne (\n -> Scope.perform (Scope.writeRef n seen))
+        pure (H.p { title: show <$> twice } (show <$> plusOne))
+    mounted <- mount (Component.element counter {})
+    html mounted >>= shouldEqual """<p title="4">5</p>"""
+    liftEffect (set setter 3)
+    html mounted >>= shouldEqual """<p title="6">7</p>"""
+    liftEffect (Ref.read seen) >>= shouldEqual 7
+    liftEffect mounted.dispose
+
   describe "JS components" do
     solidIt "props arrive as getters, callbacks, render callbacks and children" do
       picked <- liftEffect (Ref.new "")

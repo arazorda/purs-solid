@@ -9,9 +9,7 @@ module Solid.Testing
   , query
   , click
   , inputText
-  , Diagnostic
-  , collectDiagnostics
-  , ignoreDiagnostic
+  , module Diagnostics
   ) where
 
 import Prelude
@@ -23,6 +21,7 @@ import Effect (Effect)
 import Effect.Aff (Aff, Milliseconds(..), delay, throwError)
 import Effect.Class (liftEffect)
 import Effect.Exception (Error, throw)
+import Solid.Internal.Diagnostics (Diagnostic, collectDiagnostics, ignoreDiagnostic) as Diagnostics
 import Solid.Internal.View (JSX)
 import Solid.Reactivity (flush)
 import Solid.Web as Web
@@ -88,13 +87,3 @@ inputText value element = case HTMLInputElement.fromElement element of
     void (dispatchEvent event (toEventTarget element))
 
 foreign import inputEvent :: Effect Event
-
-type Diagnostic = { code :: String, severity :: String, message :: String }
-
--- | Starts collecting Solid's diagnostics; the returned effect stops and
--- | returns them.
-foreign import collectDiagnostics :: Effect (Effect (Array Diagnostic))
-
--- | Drops diagnostics with this code from every running collection, e.g.
--- | once a test has checked that it was reported.
-foreign import ignoreDiagnostic :: String -> Effect Unit

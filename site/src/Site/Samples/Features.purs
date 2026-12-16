@@ -29,7 +29,7 @@ link isActive label =
 
 -- region feature-setup
 counter :: Component.Component {}
-counter = Component.component \_ -> do
+counter = Component.scoped \_ -> do
   count /\ setCount <- createSignal 0
   doubled <- createMemo ((_ * 2) <$> count)
   -- no: setup can't write signals

@@ -6,17 +6,21 @@ import Prelude
 
 import Control.Promise (fromAff)
 import Data.Array as Array
+import Data.Foldable (for_)
+import Effect.Exception as Exception
+import Data.Either (isLeft)
 import Data.Tuple.Nested ((/\))
 import Effect.Class (liftEffect)
 import Effect.Exception (message)
 import Effect.Ref as Ref
 import Partial.Unsafe (unsafeCrashWith)
 import Solid.Async as Async
-import Solid.Reactivity (createEffect, createEffectWith, createEffect_, createMemo, createReaction, createRenderEffect_, createWritableMemo, createWritableMemoWith, flush, track, withFlush)
+import Solid.Internal.Memo (createMemo, createWritableMemo, createWritableMemoWith)
+import Solid.Reactivity (createEffect, createEffectWith, createEffect_, createReaction, createRenderEffect_, flush, track, withFlush)
 import Solid.Scope as Scope
-import Solid.Signal (createSignal, createSignalWith, eqEquality, getCommitted, set)
+import Solid.Signal (Accessor, createSignal, createSignalWith, eqEquality, getCommitted, set)
 import Solid.Unsafe (createRoot)
-import Test.Solid (settle, solidIt)
+import Test.Solid (settle, solidIt, expectDiagnostic)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
 import Unsafe.Reference (unsafeRefEq)
@@ -26,6 +30,24 @@ logTo ref entry = Scope.modifyRef (_ <> [ entry ]) ref
 
 spec :: Spec Unit
 spec = describe "Solid.Reactivity" do
+  solidIt "rejects a memo read after disposal even through an escaped foreign callback" do
+    parts <- liftEffect $ createRoot \dispose -> do
+      memo <- createMemo (pure 1 :: Accessor Int)
+      pure { memo, dispose }
+    liftEffect parts.dispose
+    result <- liftEffect (Exception.try (getCommitted parts.memo))
+    isLeft result `shouldEqual` true
+
+  solidIt "reports a sustained burst of effect applications in development" do
+    expectDiagnostic "purs-solid:rapid-effect" do
+      liftEffect do
+        source /\ setter <- createSignal 0
+        dispose <- createRoot \dispose -> do
+          createEffect_ source (const (pure unit))
+          pure dispose
+        for_ (Array.range 1 110) \n -> withFlush (set setter n)
+        dispose
+
   describe "createMemo" do
     solidIt "a synchronous memo preserves a promise as data" do
       promise <- liftEffect (fromAff (pure 7))
