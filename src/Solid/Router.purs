@@ -1,7 +1,7 @@
 -- | Paths are parsed at compile time, so a route's component receives exactly
 -- | the params its path declares. Use `page` to run cached queries and hooks
--- | in `RouteSetup`. Build links with ordinary anchors and a checked URL
--- | (`H.a { href: urlOrHash (href @"/users/:id" { id }) } "Profile"`).
+-- | in `RouteSetup`. Build links with ordinary anchors and `href`
+-- | (`H.a { href: href @"/users/:id" { id } } "Profile"`).
 -- | The router intercepts same-origin
 -- | clicks and marks links with `aria-current="page"` on exact pathname and
 -- | query matches.

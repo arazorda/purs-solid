@@ -1,18 +1,20 @@
 // npm run build:site [-- --no-api]
 //
-// Prerenders site/src's pages to site/dist, bundles the landing page's demo
-// for hydration, and adds the API reference (`spago docs`) under api/.
+// Compiles the site's views with `purs-solid/vite` for both SSR and browser
+// hydration, prerenders `/` and `/docs` to static HTML with `Solid.Router` and
+// `Solid.Meta`, and adds the API reference (`spago docs`) under `api/`.
 // Code samples are `-- region name` … `-- endregion` blocks of site/src, so
 // everything the pages show has been compiled.
 
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { argv } from "node:process";
+import { argv, env } from "node:process";
 import { pathToFileURL } from "node:url";
 import { rootDir, run } from "../test/support.mjs";
 
 const siteDir = join(rootDir, "site");
 const outDir = join(siteDir, "dist");
+const viteConfig = join(siteDir, "vite.config.mjs");
 
 const sources = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -54,34 +56,38 @@ const highlight = (source) => {
   return tokens;
 };
 
-const snippets = (name) => {
-  const lines = regions.get(name);
-  if (!lines) throw new Error(`no region ${name} in site/src`);
-  return highlight(dedent(lines));
-};
+const snippetMap = Array.from(regions, ([name, lines]) => ({ name, tokens: highlight(dedent(lines)) }));
 
-const { render } = await import(pathToFileURL(join(rootDir, "output", "Site.Prerender", "index.js")).href);
-const pages = render(snippets)();
+// Compile SSR prerender module with Solid's compiled-view transform.
+env.SITE_TARGET = "server";
+run("vite", ["build", "--config", viteConfig]);
+delete env.SITE_TARGET;
+
+const { render } = await import(pathToFileURL(join(rootDir, "dist", "site-ssr", "prerender.mjs")).href);
+const pages = render(snippetMap)();
 
 const icon = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2c5f9e"/><text x="16" y="23" font-family="monospace" font-size="20" font-weight="700" text-anchor="middle" fill="#fff">λ</text></svg>')}`;
 
-const document = ({ title, description, root, body, head = "", scripts = "" }) => `<!doctype html>
+const document = ({ fallbackTitle, route, hydration, snippetsScript }) => {
+  const titleTag = /<title[\s>]/.test(route.head) ? "" : `\n<title>${fallbackTitle}</title>`;
+  return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>
-<meta name="description" content="${description}">
+<meta name="viewport" content="width=device-width, initial-scale=1">${titleTag}
 <link rel="icon" href="${icon}">
-<link rel="stylesheet" href="${root}style.css">
-${head}
+<link rel="stylesheet" href="/style.css">
+${route.head}
+${hydration}
 </head>
 <body>
-${body}
-${scripts}
+<div id="app">${route.html}</div>
+<script id="site-snippets" type="application/json">${snippetsScript}</script>
+<script type="module" src="/client.js"></script>
 </body>
 </html>
 `;
+};
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(join(outDir, "docs"), { recursive: true });
@@ -90,33 +96,32 @@ cpSync(join(siteDir, "style.css"), join(outDir, "style.css"));
 writeFileSync(
   join(outDir, "index.html"),
   document({
-    title: "purs-solid: Solid 2 for PureScript",
-    description: "PureScript bindings for Solid 2, with types that reject incorrect code.",
-    root: "",
-    body: pages.landing,
-    head: pages.hydration,
-    scripts: '<script src="client.js"></script>',
+    fallbackTitle: "purs-solid: Solid 2 for PureScript",
+    route: pages.landing,
+    hydration: pages.hydration,
+    snippetsScript: pages.snippetsScript,
   })
 );
 writeFileSync(
   join(outDir, "docs", "index.html"),
   document({
-    title: "Docs · purs-solid",
-    description: "A guide to purs-solid: type safety, components, reactivity, stores, async, routing, SSR, start mode and differences from Solid 2.",
-    root: "../",
-    body: pages.docs,
-    head: pages.hydration,
-    scripts: '<script src="../client.js"></script>',
+    fallbackTitle: "Docs · purs-solid",
+    route: pages.docs,
+    hydration: pages.hydration,
+    snippetsScript: pages.snippetsScript,
   })
 );
 
-run("spago", ["bundle", "-p", "purs-solid-site", "--module", "Site.Client", "--bundle-type", "app", "--platform", "browser", "--minify", "--outfile", join(outDir, "client.js")]);
+// Compile hydrated client bundle with Solid's compiled-view transform.
+env.SITE_TARGET = "client";
+run("vite", ["build", "--config", viteConfig]);
+delete env.SITE_TARGET;
 
 if (!argv.includes("--no-api")) {
   run("spago", ["docs"]);
   cpSync(join(rootDir, "generated-docs", "html"), join(outDir, "api"), { recursive: true });
   const modules = new Set(readdirSync(join(outDir, "api")));
-  for (const [, file] of pages.docs.matchAll(/href="\.\.\/api\/([^"]+\.html)"/g)) {
+  for (const [, file] of pages.docs.html.matchAll(/href="\/api\/([^"]+\.html)"/g)) {
     if (!modules.has(file)) throw new Error("Missing API documentation for " + file);
   }
 }

@@ -2,21 +2,18 @@ module Examples.HackerNews.Api
   ( Feed(..)
   , parseFeed
   , feedPath
+  , feedHref
   , feedLabel
   , module Exports
-  , storiesQuery
-  , storyQuery
-  , userQuery
   , apiFeed
   ) where
 
 import Prelude
 
 import Data.Maybe (Maybe(..))
-import Examples.HackerNews.Server (Story, StoryPage, User)
 import Examples.HackerNews.Server (Comment, Story, StoryPage, User) as Exports
-import Examples.HackerNews.Server as Server
-import Solid.Router.Query (Query, queryServer)
+import Solid.Refined (SafeUrl)
+import Solid.Router.Path (href)
 
 data Feed = Top | New | ShowHN | Ask | Jobs
 
@@ -38,6 +35,14 @@ feedPath = case _ of
   Ask -> "/ask"
   Jobs -> "/job"
 
+feedHref :: Feed -> SafeUrl
+feedHref = case _ of
+  Top -> href @"/" {}
+  New -> href @"/:feed" { feed: "new" }
+  ShowHN -> href @"/:feed" { feed: "show" }
+  Ask -> href @"/:feed" { feed: "ask" }
+  Jobs -> href @"/:feed" { feed: "job" }
+
 feedLabel :: Feed -> String
 feedLabel = case _ of
   Top -> "HN"
@@ -53,12 +58,3 @@ apiFeed = case _ of
   ShowHN -> "showstories"
   Ask -> "askstories"
   Jobs -> "jobstories"
-
-storiesQuery :: Query { feed :: String, page :: Int } (Array Story)
-storiesQuery = queryServer Server.stories
-
-storyQuery :: Query Int (Maybe StoryPage)
-storyQuery = queryServer Server.story
-
-userQuery :: Query String (Maybe User)
-userQuery = queryServer Server.user

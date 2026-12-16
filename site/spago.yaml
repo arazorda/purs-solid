@@ -4,6 +4,7 @@ package:
     pedanticPackages: true
   dependencies:
     - aff
+    - argonaut-core
     - arrays
     - dom-indexed
     - effect
@@ -17,5 +18,4 @@ package:
     - strings
     - tuples
     - web-dom
-    - web-html
     - web-uievents

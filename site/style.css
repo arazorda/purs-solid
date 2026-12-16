@@ -161,6 +161,12 @@ pre.code code {
   text-decoration: none;
 }
 
+.top nav a[aria-current="page"],
+.top nav a[data-active] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .page > main {
   width: 100%;
   max-width: 1120px;
