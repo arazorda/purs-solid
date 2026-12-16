@@ -1,21 +1,22 @@
 module Examples.StartMode.Middleware
   ( middleware
-  , greeterKey
+  , locals
   ) where
 
 import Prelude
 
 import Effect.Class (liftEffect)
+import Solid.Codec as Codec
 import Solid.Start.Middleware (MiddlewareFn)
 import Solid.Start.Middleware as Middleware
-import Solid.Start.RequestEvent (LocalKey, localKey, setLocal, setResponseHeader)
+import Solid.Start.RequestEvent (Registry, registry, writeLocal, setResponseHeader)
 
-greeterKey :: LocalKey String
-greeterKey = localKey "greeter"
+locals :: Registry (greeter :: Codec.Codec String)
+locals = registry "start-mode" { greeter: Codec.string }
 
 middleware :: MiddlewareFn
 middleware = Middleware.middleware \event request next -> do
   liftEffect do
-    setLocal greeterKey "the server" event
+    writeLocal @"greeter" locals "the server" event
     setResponseHeader "x-middleware" "purs-solid" event
   next request

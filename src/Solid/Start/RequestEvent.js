@@ -32,8 +32,23 @@ export const responseHeaderImpl = (event, name, value, append) => {
   else headers.set(name, value);
 };
 
+export const localKeyImpl = (name) => Symbol(name);
+
 export const getLocalImpl = (event, name) => event.locals[name] ?? null;
 
 export const setLocalImpl = (event, name, value) => {
-  event.locals[name] = value;
+  event.locals[name] = { value };
+};
+
+// A single enumerable symbol survives Solid's request copies. Keep the
+// namespaces and entries on the request, never in a process-wide cache.
+const registries = Symbol.for("purs-solid.request-locals");
+
+export const readLocalImpl = (event, namespace, name) =>
+  event.locals[registries]?.get(namespace)?.get(name) ?? null;
+
+export const writeLocalImpl = (event, namespace, name, value) => {
+  const scopes = (event.locals[registries] ??= new Map());
+  if (!scopes.has(namespace)) scopes.set(namespace, new Map());
+  scopes.get(namespace).set(name, { value });
 };

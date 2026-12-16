@@ -437,7 +437,7 @@ spec = describe "views" do
       liftEffect mounted.dispose
 
     solidIt "provided context reaches nested components" do
-      let theme = createContext "test.theme" "light"
+      theme <- liftEffect (createContext "test.theme" "light")
       let
         label = Component.component \_ -> do
           current <- useContext theme

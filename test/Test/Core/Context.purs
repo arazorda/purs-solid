@@ -15,12 +15,13 @@ import Test.Spec.Assertions (shouldEqual)
 spec :: Spec Unit
 spec = describe "Solid.Context" do
   solidIt "useContext returns the default outside any provider" do
-    value <- liftEffect $ createRoot \_ -> useContext (createContext "test.outside" "default")
+    context <- liftEffect (createContext "test.outside" "default")
+    value <- liftEffect $ createRoot \_ -> useContext context
     value `shouldEqual` "default"
 
   solidIt "provide makes the value visible to its children" do
     rendered <- liftEffect do
-      let context = createContext "test.provided" "default"
+      context <- createContext "test.provided" "default"
       view <- createRoot \_ -> pure $
         provide context "provided" (JSX.text <$> useContext context)
       jsxValue view
@@ -28,7 +29,7 @@ spec = describe "Solid.Context" do
 
   solidIt "the nearest provider wins" do
     rendered <- liftEffect do
-      let context = createContext "test.nearest" 0
+      context <- createContext "test.nearest" 0
       view <- createRoot \_ -> pure
         $ provide context 1
         $ pure
@@ -38,12 +39,12 @@ spec = describe "Solid.Context" do
     rendered `shouldEqual` "2"
 
   solidIt "a context can hold unit" do
-    value <- liftEffect $ createRoot \_ -> useContext (createContext "test.unit" unit)
+    context <- liftEffect (createContext "test.unit" unit)
+    value <- liftEffect $ createRoot \_ -> useContext context
     value `shouldEqual` unit
 
-  solidIt "contexts with the same name are the same context" do
-    rendered <- liftEffect do
-      view <- createRoot \_ -> pure $
-        provide (createContext "test.shared" "a") "b" (JSX.text <$> useContext (createContext "test.shared" "c"))
-      jsxValue view
-    rendered `shouldEqual` "b"
+  solidIt "same-name contexts with different types are independent" do
+    first <- liftEffect (createContext "test.shared" "abc")
+    second <- liftEffect (createContext "test.shared" 5)
+    rendered <- liftEffect $ jsxValue $ provide first "xyz" (JSX.text <<< show <$> useContext second)
+    shouldEqual rendered "5"

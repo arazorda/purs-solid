@@ -5,13 +5,15 @@ module Test.Server.Start
 import Prelude
 
 import Control.Promise (Promise, toAffE)
-import Data.Either (Either(..))
+import Data.Either (Either(..), isLeft)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Nullable (Nullable, notNull, null, toMaybe, toNullable)
 import Effect (Effect)
 import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Effect.Exception (throw)
+import Effect.Exception as Exception
+import Solid.Codec as Codec
 import Solid.Component as Component
 import Solid.JSX (text)
 import Solid.Start.Middleware (MiddlewareFn, middleware)
@@ -115,10 +117,18 @@ spec = describe "Solid.Start" do
 
   solidIt "the request event exposes cookies, locals and sets cookies" do
     request <- liftEffect (newRequest "https://app.test/" "session=abc%20123; theme=dark")
-    let userKey = Request.localKey "user" :: Request.LocalKey { name :: String }
+    userKey <- liftEffect (Request.localKey "user")
     scoped <- liftEffect $ withRequestEventImpl request do
       event <- Request.getRequestEvent >>= maybe' (throw "no request event")
       Request.setLocal userKey { name: "ada" } event
+      second <- Request.localKey "user"
+      Request.setLocal second unit event
+      stored <- Request.getLocal second event
+      when (stored /= Just unit) (throw "stored unit was lost")
+      nullable <- Request.localKey "user"
+      Request.setLocal nullable (null :: Nullable String) event
+      storedNull <- Request.getLocal nullable event
+      when (storedNull /= Just null) (throw "stored null was lost")
       user <- Request.getLocal userKey event
       Request.setCookie "seen" "yes" {} event
       Request.setCookie "pref" "1" { maxAge: 60, httpOnly: false, sameSite: Request.strict } event
@@ -128,6 +138,28 @@ spec = describe "Solid.Start" do
       [ "seen=yes; Path=/; HttpOnly; Secure; SameSite=Lax"
       , "pref=1; Path=/; Max-Age=60; Secure; SameSite=Strict"
       ]
+
+  solidIt "typed registries are request-local and validate values from other bundles" do
+    request <- liftEffect (newRequest "https://app.test/" "")
+    let
+      schema = { name: Codec.string, visits: Codec.int }
+      locals = Request.registry "app" schema
+      peer = Request.registry "app" schema
+      other = Request.registry "other" schema
+      incompatible = Request.registry "app" { name: Codec.int }
+      current = Request.getRequestEvent >>= maybe' (throw "no request event")
+    first <- liftEffect $ withRequestEventImpl request do
+      event <- current
+      Request.writeLocal @"name" locals "ada" event
+      Request.writeLocal @"visits" locals 2 event
+      name <- Request.readLocal @"name" peer event
+      visits <- Request.readLocal @"visits" peer event
+      absent <- Request.readLocal @"name" other event
+      invalid <- Exception.try (Request.readLocal @"name" incompatible event)
+      pure { name, visits, absent, rejected: isLeft invalid }
+    shouldEqual first.result { name: Just "ada", visits: Just 2, absent: Nothing, rejected: true }
+    second <- liftEffect $ withRequestEventImpl request (current >>= Request.readLocal @"name" locals)
+    shouldEqual second.result Nothing
 
   solidIt "outside a request there is no request event" do
     event <- liftEffect Request.getRequestEvent

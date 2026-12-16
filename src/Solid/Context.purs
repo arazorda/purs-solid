@@ -7,23 +7,21 @@ module Solid.Context
   , provide
   ) where
 
-import Effect.Uncurried (EffectFn1, runEffectFn1)
+import Data.Function.Uncurried (runFn3)
+import Effect (Effect)
+import Effect.Uncurried (EffectFn2, runEffectFn2, EffectFn1, runEffectFn1)
 import Solid.Internal.Setup (Setup(..), runSetup)
-import Data.Function.Uncurried (Fn2, runFn2, runFn3)
 import Solid.Internal.View (JSX, provideImpl)
 
 foreign import data Context :: Type -> Type
 
 type role Context nominal
 
--- | The name identifies the context: every `createContext` with the same name
--- | is the same context (the first default wins), so define it once at the
--- | top level under a qualified name, e.g. `createContext "App.theme" Light`.
--- | It also shows in Solid's dev diagnostics.
-createContext :: forall a. String -> a -> Context a
-createContext = runFn2 createContextImpl
+-- | Allocate once and share the handle. The name is for diagnostics only.
+createContext :: forall a. String -> a -> Effect (Context a)
+createContext = runEffectFn2 createContextImpl
 
-foreign import createContextImpl :: forall a. Fn2 String a (Context a)
+foreign import createContextImpl :: forall a. EffectFn2 String a (Context a)
 
 -- | The nearest provided value, or the context's default.
 useContext :: forall a. Context a -> Setup a
