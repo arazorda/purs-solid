@@ -32,7 +32,9 @@ derive instance Generic Page _
 
 pageView :: Accessor Page -> JSX
 pageView page =
-  Control.caseOn Control.constructorName page \current _ -> pure case current of
-    Home -> text "Home"
-    Profile id -> text ("Profile " <> show id)
+  Control.caseOn Control.constructorName page \key latest -> pure case key of
+    "Home" -> text "Home"
+    _ -> text $ latest <#> case _ of
+      Profile id -> "Profile " <> show id
+      Home -> ""
 -- endregion

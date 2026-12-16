@@ -1,6 +1,6 @@
 -- | Explicit interop escapes. These functions bypass Solid's phase, tracking
 -- | and trust checks. Keep them at audited integration boundaries.
-module Solid.Unsafe (module Roots, module Owners, liftSetup, sample, untrack, sink, cleanup, load, trustHtml, codec, customBinding, event) where
+module Solid.Unsafe (module Roots, module Owners, liftSetup, sample, untrack, sink, cleanup, load, trustHtml, codec, customBinding, event, element, setAttribute) where
 
 import Prelude
 
@@ -12,6 +12,9 @@ import Effect.Aff (Aff)
 import Solid.Internal.Codec (Codec(..))
 import Solid.Internal.Html (TrustedHtml(..))
 import Solid.Internal.Owner (Owner, getOwner, runWithOwner) as Owners
+import Solid.Internal.Props (class Children, class UntypedProps, untypedElement)
+import Solid.Internal.View (JSX, htmlNamespace)
+import Web.DOM.Element as Element
 import Solid.Internal.Root (RootOptions, createRoot, createRootWith, withRoot) as Roots
 import Solid.Internal.Scope (Sink(..), Cleanup(..), Load(..), Event(..))
 import Solid.Internal.Setup (Setup(..))
@@ -53,3 +56,9 @@ foreign import bindTuple :: forall a. Signal a -> Binding a
 
 event :: forall a. Effect a -> Event a
 event = Event
+
+element :: forall props children. UntypedProps props => Children children => String -> Record props -> children -> JSX
+element = untypedElement htmlNamespace
+
+setAttribute :: String -> String -> Element.Element -> Sink Unit
+setAttribute name value = Sink <<< Element.setAttribute name value

@@ -7,6 +7,7 @@ module Site.Toc
   ) where
 
 import Prelude
+import Solid.Refined (urlOrHash)
 
 import Data.Array (filter, last, zip)
 import Data.Maybe (fromMaybe, maybe)
@@ -64,7 +65,7 @@ toc = Component.component \_ -> do
     [ H.p {} "Guide"
     , H.ol {} $ sections <#> \section ->
         H.li {} $ H.a
-          { href: "#" <> sectionId section
+          { href: urlOrHash ("#" <> sectionId section)
           , class: { active: (_ == section) <$> current }
           , "aria-current": (\open -> if open == section then Aria.Location else Aria.NotCurrent) <$> current
           }

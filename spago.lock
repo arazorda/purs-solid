@@ -199,7 +199,8 @@
             "either",
             "prelude",
             "purs-solid",
-            "tuples"
+            "tuples",
+            "web-dom"
           ]
         },
         "test": {

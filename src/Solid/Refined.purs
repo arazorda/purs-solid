@@ -16,6 +16,7 @@ module Solid.Refined
   , SafeUrl
   , safeUrl
   , href
+  , urlOrHash
   , safeUrlCodec
   , UserId
   , userId
@@ -115,6 +116,13 @@ derive newtype instance Show SafeUrl
 -- | HTTP(S) or a relative link. This does not enforce a host allowlist.
 safeUrl :: String -> Either String SafeUrl
 safeUrl url = if validUrl url then Right (SafeUrl url) else Left "expected an HTTP(S) or relative link"
+
+-- | Explicit fallback for navigation links. For resources, handle Left
+-- | from safeUrl and omit the element on failure.
+urlOrHash :: String -> SafeUrl
+urlOrHash input = case safeUrl input of
+  Left _ -> SafeUrl "#"
+  Right url -> url
 
 href :: SafeUrl -> String
 href (SafeUrl url) = url

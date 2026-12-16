@@ -147,16 +147,15 @@ spec = describe "Solid.Store" do
     calls <- liftEffect (Ref.new 0)
     result <- liftEffect do
       parts <- createRoot \_ -> do
-        state /\ setState <- createStore { todos: [ todo 1 "a", todo 2 "b", todo 3 "c" ] }
-        rows <- mapArray (Store.items (focus (key @"todos") state)) \row _ -> do
+        state /\ setState <- Store.createKeyedStore (keyed [ todo 1 "a", todo 2 "b", todo 3 "c" ])
+        rows <- mapArray (Store.items state) \row _ -> do
           liftSetup (Ref.modify_ (_ + 1) calls)
           pure (value (focus (key @"title") row))
         -- Solid only keeps element identity across a reconcile while the element is observed.
         createEffect_ (rows >>= sequence) (\_ -> pure unit)
         pure { rows, setState }
       flush
-      withFlush $ Store.update parts.setState $ Store.at (key @"todos") $
-        Store.reconcileBy (keyed [ todo 3 "c", { id: 1, title: "a2", done: true } ])
+      withFlush $ Store.reconcileBy parts.setState (keyed [ todo 3 "c", { id: 1, title: "a2", done: true } ])
       traverseGet =<< getCommitted parts.rows
     result `shouldEqual` [ "c", "a2" ]
     liftEffect (Ref.read calls) >>= shouldEqual 3

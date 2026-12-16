@@ -51,7 +51,6 @@ import Solid.Signal as Signal
 import Solid.Lifecycle as Life
 import Solid.Refined as Refined
 import DOM.HTML.Indexed.InputType (InputType(..))
-import Solid.DOM (element)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
@@ -76,6 +75,8 @@ data Opaque = Opaque String
 `;
 
 const accepted = [
+  ["Accessor Refined.SafeUrl -> JSX", "\\url -> H.a { href: url } \"link\""],
+  ["Maybe JSX", 'DOM.customElement "x-number" { "on:number": DOM.customEvent Codec.int (const (pure unit)) } []'],
   ["Accessor Int -> Setup (Int -> Accessor Boolean)", "Store.createSelector identity"],
   ["Async Int -> Setup (Int -> Async Boolean)", "Store.createSelector identity"],
   ["Accessor Int -> Accessor String -> JSX", "\\a b -> Control.loadingOn ({ a: _, b: _ } <$> a <*> b) empty empty"],
@@ -94,7 +95,6 @@ const accepted = [
   , H.label { for: "name", class: { active: disabled, static: true }, style: { color: label } } label
   , H.td { colSpan: 2, "on:custom": Event.handler \\_ -> pure unit } []
   , S.svg { viewBox: "0 0 1 1" } (S.path { d: "M0", strokeWidth: "2" } [])
-  , element "x-widget" { count: 2, onPing: Event.handler \\_ -> pure unit } [ text "a", H.br {} ]
   ]`],
   ["Binding String -> Binding Boolean -> JSX", `\\name done -> H.div {}
   [ H.input { bindValue: name }, H.textarea { bindValue: name } [], H.input { type: InputCheckbox, bindChecked: done } ]`],
@@ -103,6 +103,19 @@ const accepted = [
 
 // [why, type, expression, a fragment of the error]
 const rejected = [
+  ["fabricated cursor instance", "Unit", "unit\nnewtype Fake a = Fake (Effect a)\ninstance Store.StoreCursor Fake Accessor", "Store.StoreCursor"],
+  ["a wrapped effect as a cursor", "Effect Int -> Accessor Int", "Store.value", "Cursor"],
+  ["coercing an async cursor", "Store.AsyncStore Int -> Store.Store Int", "coerce", "Coercible"],
+  ["rewriting validated keys", 'Store.KeyedSetter "id" Int { id :: Int } -> Effect Unit', '\\s -> Store.update s (Store.each (Store.atKey @"id" (Store.set 0)))', "KeyedSetter"],
+  ["changing the store key field", 'Store.KeyedSetter "id" Int Int -> KeyedArray "other" Int Int -> Effect Unit', 'Store.reconcileBy', 'other'],
+  ["a branch snapshot", "Accessor { id :: Int, title :: String } -> JSX", "\\v -> Control.caseOn _.id v (\\initial _ -> pure (text initial.title))", "Int"],
+  ["an unchecked DOM element", "JSX", 'DOM.element "button" {} []', "DOM.element"],
+  ["a fabricated custom event", "Maybe JSX", 'DOM.customElement "x-test" { "on:pick": Event.handler \\(_ :: Int) -> pure unit } []', "Int"],
+  ["a raw link", "String -> JSX", '\\url -> H.a { href: url } []', "SafeUrl"],
+  ["a reactive raw image", "Accessor String -> JSX", '\\url -> H.img { src: url }', "SafeUrl"],
+  ["a raw SVG link", "String -> JSX", '\\url -> S.a { href: url } []', "SafeUrl"],
+  ["an unchecked form action", "JSX", 'H.form { action: "bad" } []', "SafeUrl"],
+  ["an unchecked iframe document", "JSX", 'H.iframe { srcDoc: "bad" } []', "srcDoc"],
   ["a binding with an explicit value", "Binding String -> JSX", "\\s -> H.input { bindValue: s, value: \"wrong\" }", "Lacks \"value\""],
   ["a binding clobbering onInput", "Binding String -> JSX", "\\s -> H.input { bindValue: s, onInput: Event.handler \\_ -> pure unit }", "Lacks \"onInput\""],
   ["two checked writers", "Binding Boolean -> JSX", "\\s -> H.input { bindChecked: s, onCheckedChange: Event.handler \\_ -> pure unit }", "Lacks \"onCheckedChange\""],
@@ -120,7 +133,7 @@ const rejected = [
   ["implicit reference", "Accessor (Array { id :: Int }) -> JSX", "\\xs -> Control.forEachByReference xs (\\_ -> pure empty)", "Reference"],
   ["unchecked rendered rows", "Accessor (Array Int) -> JSX", "\\xs -> Control.forEachBy xs (\\_ -> pure empty)", "KeyedArray"],
   ["unchecked mapped rows", "Accessor (Array Int) -> Setup (Accessor (Array Int))", "\\xs -> Utility.mapArrayBy xs (\\_ _ -> pure 0)", "KeyedArray"],
-  ["unchecked reconcile rows", "Array Int -> Store.Update (Array Int)", "Store.reconcileBy", "KeyedArray"],
+  ["unchecked reconcile rows", "Store.KeyedSetter \"id\" Int Int -> Array Int -> Effect Unit", "Store.reconcileBy", "KeyedArray"],
   ["forged checked rows", "KeyedArray \"id\" Int Int", "Keyed.KeyedArray identity []", "Unknown data constructor"],
   ["key coercion", "KeyedArray \"id\" Int Int -> KeyedArray \"id\" RowId Int", "coerce", "Coercible"],
   ["an accessor in an alternate constructor", "Accessor Hidden -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Accessor"],
@@ -204,7 +217,7 @@ const rejected = [
   ["a signal write during setup", "Component.Component {}", `Component.component \\_ -> createSignal 0 >>= \\(_ /\\ setCount) -> set setCount 1 *> pure (text "")`, "CanWrite Setup"],
   ["reading an Async with getCommitted", "Component.Component {}", `Component.component \\_ -> createAsync (pure (pure 1)) >>= \\(user /\\ _) -> getCommitted user *> pure (text "")`, "Could not match type Async with type Accessor"],
   ["a view that branches on isServer", "Component.Component {}", `Component.component \\_ -> pure (if isServer then text "server" else text "browser")`, "Could not match type Effect Boolean with type Boolean"],
-  ["a route param of the wrong type", "JSX", `H.a { href: href @"/users/:id<int>" { id: "7" } } "x"`, "Could not match type Int with type String while matching label id"],
+  ["a route param of the wrong type", "JSX", `H.a { href: Refined.urlOrHash (href @"/users/:id<int>" { id: "7" }) } "x"`, "Could not match type Int with type String while matching label id"],
 ];
 
 const moduleSource = (name, cases) =>

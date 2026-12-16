@@ -16,5 +16,5 @@ import Web.DOM.Element (setAttribute)
 main :: Effect Unit
 main = do
   root <- requireElementById "app"
-  hydrateAt "app" (app { onFetch: for_ root (Scope.setAttribute "data-fetched" "") })
+  hydrateAt "app" (app { onFetch: for_ root (Scope.setDataAttribute "fetched" "") })
   for_ root (setAttribute "data-hydrated" "")

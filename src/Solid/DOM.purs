@@ -2,7 +2,7 @@
 -- |
 -- | ```purescript
 -- | H.div { id: "card", class: { selected: isSelected }, "data-testid": "card" }
--- |   [ H.a { href: "/docs", onClick: Event.handler \_ -> track } "Docs"
+-- |   [ H.a { href: urlOrHash "/docs", onClick: Event.handler \_ -> track } "Docs"
 -- |   , H.span {} (show <$> count)
 -- |   ]
 -- | ```
@@ -30,16 +30,36 @@
 -- | array of elements; mix text into an array with `Solid.JSX.text`.
 module Solid.DOM
   ( module Exports
-  , element
+  , customElement
+  , customEvent
   ) where
 
+import Prelude
+
+import DOM.HTML.Indexed as I
+import Data.Argonaut.Core (Json)
+import Data.Either (Either)
+import Data.Maybe (Maybe(..))
+import Solid.Codec (Codec, decode)
+import Solid.Event as Event
 import Solid.Internal.Html (TrustedHtml) as Exports
-import Solid.Internal.Props (class Children, class UntypedProps, untypedElement)
-import Solid.Internal.Props (class Children, class Props, class UntypedProps, Html, html, targetChecked, targetValue) as Exports
+import Solid.Internal.Props (class Children, class Props, typedElement)
+import Solid.Internal.Props (class Children, class Props, Html, html, targetChecked, targetValue) as Exports
 import Solid.Internal.View (JSX, htmlNamespace)
 import Solid.Internal.View (class ToBinding, JSX) as Exports
+import Web.DOM.Element (Element)
+import Web.Event.Event as DOM
 
--- | Any tag, with unchecked fields: functions are event handlers (label them
--- | `onX`) and other values are attributes named exactly as their labels.
-element :: forall props children. UntypedProps props => Children children => String -> Record props -> children -> JSX
-element = untypedElement htmlNamespace
+-- | Accept a conservative subset of custom element names. Standard events
+-- | keep their DOM types. Use data-* for data and on:name for custom events.
+customElement :: forall props children. Props ("$element" :: Element | I.Interactive ()) props => Children children => String -> Record props -> children -> Maybe JSX
+customElement tag attrs children
+  | validTag tag = Just (typedElement @("$element" :: Element | I.Interactive ()) htmlNamespace tag attrs children)
+  | otherwise = Nothing
+
+-- | Decode CustomEvent.detail before delivering it to application code.
+customEvent :: forall a. Codec a -> (Either String a -> Event.Event Unit) -> DOM.Event -> Event.Dispatch
+customEvent codec respond = Event.handler (respond <<< decode codec <<< detail)
+
+foreign import validTag :: String -> Boolean
+foreign import detail :: DOM.Event -> Json

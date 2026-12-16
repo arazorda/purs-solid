@@ -67,6 +67,7 @@ import Solid.Internal.Html (TrustedHtml(..))
 import Solid.Internal.Names (attributeName, eventName)
 import Solid.Internal.Scope (Dispatch(..), Sink, class CanWrite, write)
 import Solid.Internal.View (class ToBinding, JSX, Namespace, Prop, bindingProp, elementWith, eventProp, propsProp, refProp, textBinding)
+import Solid.Refined (SafeUrl, href)
 import Solid.Signal (Binding, bindingValue, bindingSetter, set)
 import Type.Equality (class TypeEquals, to)
 import Type.Proxy (Proxy(..))
@@ -113,6 +114,7 @@ instance propsRecord ::
   ( RL.RowToList props list
   , Row.Lacks "innerHTML" props
   , Row.Lacks "textContent" props
+  , Row.Lacks "srcDoc" props
   , Row.Lacks "children" props
   , CompatibleFields list props
   , PropsRL (Typed row) list props
@@ -276,7 +278,27 @@ class Attribute :: Type -> Symbol -> Type -> Constraint
 class Attribute kind label value where
   attribute :: value -> Prop ()
 
-instance attributeTyped :: (IsSymbol label, Row.Cons label type_ rest row, RowField type_ value) => Attribute (Typed row) label value where
+instance (Row.Cons "href" String rest row, ToBinding value SafeUrl) => Attribute (Typed row) "href" value where
+  attribute = bindingProp (attributeName "href") href
+else instance (Row.Cons "src" String rest row, ToBinding value SafeUrl) => Attribute (Typed row) "src" value where
+  attribute = bindingProp (attributeName "src") href
+else instance (Row.Cons "action" String rest row, ToBinding value SafeUrl) => Attribute (Typed row) "action" value where
+  attribute = bindingProp (attributeName "action") href
+else instance (Row.Cons "formAction" String rest row, ToBinding value SafeUrl) => Attribute (Typed row) "formAction" value where
+  attribute = bindingProp (attributeName "formAction") href
+else instance (Row.Cons "cite" String rest row, ToBinding value SafeUrl) => Attribute (Typed row) "cite" value where
+  attribute = bindingProp (attributeName "cite") href
+else instance (Row.Cons "data" String rest row, ToBinding value SafeUrl) => Attribute (Typed row) "data" value where
+  attribute = bindingProp (attributeName "data") href
+else instance (Row.Cons "poster" String rest row, ToBinding value SafeUrl) => Attribute (Typed row) "poster" value where
+  attribute = bindingProp (attributeName "poster") href
+else instance (Row.Cons "manifest" String rest row, ToBinding value SafeUrl) => Attribute (Typed row) "manifest" value where
+  attribute = bindingProp (attributeName "manifest") href
+else instance (Row.Cons "useMap" String rest row, ToBinding value SafeUrl) => Attribute (Typed row) "useMap" value where
+  attribute = bindingProp (attributeName "useMap") href
+else instance (Row.Cons "longDesc" String rest row, ToBinding value SafeUrl) => Attribute (Typed row) "longDesc" value where
+  attribute = bindingProp (attributeName "longDesc") href
+else instance attributeTyped :: (IsSymbol label, Row.Cons label type_ rest row, RowField type_ value) => Attribute (Typed row) label value where
   attribute = field @type_ (reflectSymbol (Proxy @label))
 
 instance attributeUntyped :: (IsSymbol label, UntypedField value) => Attribute Untyped label value where

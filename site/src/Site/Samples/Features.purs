@@ -1,6 +1,7 @@
 module Site.Samples.Features where
 
 import Prelude
+import Solid.Refined (urlOrHash)
 
 import Data.Tuple.Nested ((/\))
 import Solid.Async (Load, createAsync)
@@ -19,10 +20,10 @@ import Solid.Signal (Accessor, createSignal, modify_)
 link :: Accessor Boolean -> Accessor String -> JSX
 link isActive label =
   -- no: a div has no href
-  --   H.div { href: "/docs" } []
+  --   H.div { href: urlOrHash ("/docs") } []
   -- no: disabled is a Boolean
   --   H.button { disabled: "yes" } []
-  H.a { href: "/docs", class: { active: isActive } } label
+  H.a { href: urlOrHash ("/docs"), class: { active: isActive } } label
 
 -- endregion
 
@@ -61,7 +62,7 @@ routes =
   [ Router.route @"/users/:id<int>" \{ params } ->
       pure (H.h1 {} (show <<< _.id <$> params))
   , Router.route @"/" \_ -> pure $
-      H.a { href: href @"/users/:id<int>" { id: 7 } } "7"
+      H.a { href: urlOrHash (href @"/users/:id<int>" { id: 7 }) } "7"
   ]
 
 -- endregion

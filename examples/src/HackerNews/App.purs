@@ -3,6 +3,7 @@ module Examples.HackerNews.App
   ) where
 
 import Prelude
+import Solid.Refined (urlOrHash)
 
 import DOM.HTML.Indexed.ButtonType (ButtonType(..))
 import Data.Array as Array
@@ -24,7 +25,6 @@ import Solid.JSX (JSX, text)
 import Solid.JSX as JSX
 import Solid.KeyedArray as Keyed
 import Solid.Meta as Meta
-import Solid.Refined as Refined
 import Solid.Router (href)
 import Solid.Router as Router
 import Solid.Router.Query (createQueryWith)
@@ -59,7 +59,7 @@ app = Component.component \_ -> do
           ]
       ]
   where
-  navLink feed = H.a { href: feedPath feed } [ H.strong {} (feedLabel feed) ]
+  navLink feed = H.a { href: urlOrHash (feedPath feed) } [ H.strong {} (feedLabel feed) ]
 
 serverData :: forall a. Serializable a => { ssr :: AsyncSsr a }
 serverData = { ssr: serialized }
@@ -76,10 +76,10 @@ feedPage feed = do
     [ Meta.title ("Hacker News | " <> feedLabel feed)
     , H.div { class: "news-list-nav" }
         [ Control.whenElse ((_ > 1) <$> page)
-            (H.a { href: (\p -> feedPath feed <> "?page=" <> show (p - 1)) <$> page } "< prev")
+            (H.a { href: (\p -> urlOrHash $ feedPath feed <> "?page=" <> show (p - 1)) <$> page } "< prev")
             (H.span { class: "disabled" } "< prev")
         , H.span {} (("page " <> _) <<< show <$> page)
-        , H.a { href: (\p -> feedPath feed <> "?page=" <> show (p + 1)) <$> page } "more >"
+        , H.a { href: (\p -> urlOrHash $ feedPath feed <> "?page=" <> show (p + 1)) <$> page } "more >"
         ]
     , H.ul { class: "news-list" }
         [ Control.await (H.li {} "Loading…") items \rows ->
@@ -93,11 +93,11 @@ storyRow :: Accessor Story -> JSX
 storyRow row = H.li { class: "news-item" }
   [ H.span { class: "score" } (show <<< _.points <$> row)
   , H.span { class: "title" }
-      [ H.a { href: row <#> \s -> fromMaybe (href @"/stories/:id<int>" { id: s.id }) (Refined.href <$> toMaybe s.url) } (_.title <$> row) ]
+      [ H.a { href: row <#> \s -> fromMaybe (urlOrHash $ href @"/stories/:id<int>" { id: s.id }) (toMaybe s.url) } (_.title <$> row) ]
   , H.br {}
   , H.span { class: "meta" }
       [ text (row <#> \s -> "by " <> fromMaybe "anonymous" (toMaybe s.by) <> " | ")
-      , H.a { href: row <#> \s -> href @"/stories/:id<int>" { id: s.id } } (row <#> \s -> show s.comments <> " comments")
+      , H.a { href: row <#> \s -> urlOrHash $ href @"/stories/:id<int>" { id: s.id } } (row <#> \s -> show s.comments <> " comments")
       ]
   ]
 
@@ -127,7 +127,7 @@ commentView = Component.component \{ comment, tree } -> do
   open /\ setOpen <- createSignal true
   pure $ H.li { class: "comment" }
     [ H.div { class: "by" }
-        [ H.a { href: href @"/users/:id" { id: fromMaybe "" (toMaybe comment.by) } } (fromMaybe "anonymous" (toMaybe comment.by)) ]
+        [ H.a { href: urlOrHash (href @"/users/:id" { id: fromMaybe "" (toMaybe comment.by) }) } (fromMaybe "anonymous" (toMaybe comment.by)) ]
     , H.div { class: "text" } (html (sanitize comment.html))
     , if Map.member comment.id tree then
         H.div {}

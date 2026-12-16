@@ -77,12 +77,12 @@ import Solid.Internal.Equality (eqEquality)
 import Solid.Internal.Identity (class StableIdentity, KeyedArray, Reference(..), entries)
 import Solid.Internal.Identity (class StableIdentity) as Exports
 import Solid.Internal.Store (Store, AsyncStore)
-import Solid.Internal.Tracked (Accessor, Async, toAccessor, initialImpl)
+import Solid.Internal.Tracked (Accessor, Async, toAccessor)
 import Solid.Internal.View (JSX, WhenValue, empty, erroredImpl, forImpl, forWithIndexImpl, hydrationImpl, keyedBy, keyedByIdentity, keyedByPosition, loadingImpl, matchImpl, matchMaybeImpl, noHydrationImpl, portalImpl, repeatImpl, revealImpl, showImpl, showMaybeImpl, switchImpl, whenValue)
 import Solid.Internal.View as View
 import Solid.Reactivity (createMemoWith)
 import Solid.Store as Store
-import Solid.Internal.Setup (Setup(..), runSetup)
+import Solid.Internal.Setup (Setup, runSetup)
 import Type.Proxy (Proxy(..))
 import Unsafe.Coerce (unsafeCoerce)
 import Web.DOM.Element (Element)
@@ -186,20 +186,14 @@ switch_ :: Array Case -> JSX
 switch_ cases = switch cases empty
 
 -- | Renders a branch per key of `value`, rebuilding it only when the key
--- | changes (by `Eq`). The branch gets the value it was built for, to pattern
--- | match on, and the accessor for later changes under the same key:
--- |
--- | ```purescript
--- | caseOn constructorName page \current latest -> case current of
--- |   Home -> homeView
--- |   Profile _ -> profileView latest
--- | ```
-caseOn :: forall a k. Eq k => (a -> k) -> Accessor a -> (a -> Accessor a -> Setup JSX) -> JSX
+-- | changes (by `Eq`). Use the key to choose a branch and the accessor
+-- | for every changing field within it.
+caseOn :: forall a k. Eq k => (a -> k) -> Accessor a -> (k -> Accessor a -> Setup JSX) -> JSX
 caseOn toKey value render = Component.element branches {}
   where
   branches = Component.component \_ -> do
     key <- createMemoWith { equals: eqEquality } (toKey <$> value)
-    pure $ showMaybeKeyed (Just <$> key) \_ -> Setup (initialImpl value) >>= \initial -> render initial value
+    pure $ showMaybeKeyed (Just <$> key) \current -> render current value
 
 -- | The name of a value's constructor, e.g. to key `caseOn` by constructor.
 constructorName :: forall a rep. Generic a rep => ConstructorName rep => a -> String

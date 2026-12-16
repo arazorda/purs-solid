@@ -17,7 +17,7 @@ module Solid.Scope
   , modifyRef
   , cleanupRef
   , select
-  , setAttribute
+  , setDataAttribute
   , setTitle
   ) where
 
@@ -62,8 +62,8 @@ cleanupRef update = Cleanup <<< Ref.modify_ update
 select :: HTMLInputElement -> Sink Unit
 select = Sink <<< Input.select
 
-setAttribute :: String -> String -> Element -> Sink Unit
-setAttribute name value = Sink <<< Element.setAttribute name value
+setDataAttribute :: String -> String -> Element -> Sink Unit
+setDataAttribute name value = Sink <<< Element.setAttribute ("data-" <> name) value
 
 setTitle :: String -> Sink Unit
 setTitle title = Sink (HTML.window >>= Window.document >>= Document.setTitle title)

@@ -11,7 +11,6 @@ module Solid.Store
   , createStore
   , Path
   , key
-  , class StoreCursor
   , focus
   , focusKey
   , atKey
@@ -28,6 +27,8 @@ module Solid.Store
   , atIndex
   , each
   , eachWhere
+  , KeyedSetter
+  , createKeyedStore
   , reconcileBy
   , reconcileByPosition
   , createProjection
@@ -57,8 +58,8 @@ import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
 import Solid.Internal.Optimistic (class MonadOptimistic) as Exports
 import Solid.Internal.Scope (class CanWrite, write, Load)
 import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive)
-import Solid.Internal.Store (class StoreValue, AsyncStore, Preparer, Store, preparer)
-import Solid.Internal.Store (Store, AsyncStore, class StoreValue, class StoreFields) as Exports
+import Solid.Internal.Store (class StoreValue, Cursor, AsyncStore, Preparer, Store, preparer)
+import Solid.Internal.Store (Cursor, Store, AsyncStore, class StoreValue, class StoreFields) as Exports
 import Solid.Internal.Tracked (class Tracked, Accessor, Async, fromAccessor, toAccessor)
 import Type.Proxy (Proxy(..))
 
@@ -103,22 +104,14 @@ instance Category Path where
 key :: forall @l r a tail. IsSymbol l => Row.Cons l a tail r => Path (Record r) a
 key = Path [ reflectSymbol (Proxy :: Proxy l) ]
 
--- | `Store` and `AsyncStore` cursors, and what reading them gives: an
--- | `AsyncStore` may not have its first value yet, so its values are `Async`.
-class StoreCursor :: (Type -> Type) -> (Type -> Type) -> Constraint
-class Tracked f <= StoreCursor store f | store -> f
-
-instance StoreCursor Store Accessor
-instance StoreCursor AsyncStore Async
-
-focus :: forall store f s a. StoreCursor store f => Path s a -> store s -> store a
+focus :: forall f s a. Tracked f => Path s a -> Cursor f s -> Cursor f a
 focus (Path keys) store = focusImpl keys store
 
-foreign import focusImpl :: forall store s a. Array String -> store s -> store a
+foreign import focusImpl :: forall f s a. Array String -> Cursor f s -> Cursor f a
 
 -- | `focusKey @"todos" store` is `focus (key @"todos") store`.
 focusKey
-  :: forall @l store f r a tail. StoreCursor store f => IsSymbol l => Row.Cons l a tail r => store (Record r) -> store a
+  :: forall @l f r a tail. Tracked f => IsSymbol l => Row.Cons l a tail r => Cursor f (Record r) -> Cursor f a
 focusKey = focus (key @l)
 
 -- | `atKey @"todos" change` is `at (key @"todos") change`.
@@ -126,17 +119,17 @@ atKey :: forall @l r a tail. IsSymbol l => Row.Cons l a tail r => Update a -> Up
 atKey = at (key @l)
 
 -- | Tracks the whole focused part; `focus` first to track less.
-value :: forall store f a. StoreCursor store f => store a -> f a
+value :: forall f a. Tracked f => Cursor f a -> f a
 value = fromAccessor <<< valueImpl
 
-foreign import valueImpl :: forall store a. store a -> Accessor a
+foreign import valueImpl :: forall f a. Cursor f a -> Accessor a
 
 -- | A cursor per element. Cursors keep their identity while an element stays in
 -- | the array, so keyed list rendering reuses rows.
-items :: forall store f a. StoreCursor store f => StoreObject a => store (Array a) -> f (Array (store a))
+items :: forall f a. Tracked f => StoreObject a => Cursor f (Array a) -> f (Array (Cursor f a))
 items = fromAccessor <<< itemsImpl
 
-foreign import itemsImpl :: forall store a. store (Array a) -> Accessor (Array (store a))
+foreign import itemsImpl :: forall f a. Cursor f (Array a) -> Accessor (Array (Cursor f a))
 
 -- | An untracked copy of the current value. Not for an `AsyncStore`, which may
 -- | not have one yet.
@@ -192,9 +185,20 @@ foreign import each :: forall a. Update a -> Update (Array a)
 
 foreign import eachWhere :: forall a. (a -> Boolean) -> Update a -> Update (Array a)
 
--- | Match the existing store against validated incoming rows.
-reconcileBy :: forall field a k. StoreValue a => KeyedArray field k a -> Update (Array a)
-reconcileBy (KeyedArray project rows) = reconcileByImpl (preparer :: Preparer (Array a)) project rows
+-- | A keyed store has no general-purpose setter. Apply patches to the checked
+-- | collection with Solid.KeyedArray.update before reconciling.
+newtype KeyedSetter (field :: Symbol) k a = KeyedSetter (StoreSetter (Array a))
+
+type role KeyedSetter nominal nominal nominal
+
+createKeyedStore :: forall m field k a. MonadReactive m => StoreValue a => KeyedArray field k a -> m (Store (Array a) /\ KeyedSetter field k a)
+createKeyedStore (KeyedArray _ rows) = do
+  store /\ setter <- createStore (map _.value rows)
+  pure (store /\ KeyedSetter setter)
+
+reconcileBy :: forall m field a k. CanWrite m => StoreValue a => KeyedSetter field k a -> KeyedArray field k a -> m Unit
+reconcileBy (KeyedSetter setter) (KeyedArray project rows) =
+  update setter (reconcileByImpl (preparer :: Preparer (Array a)) project rows)
 
 -- | `reconcile` for an array, matching elements by position.
 reconcileByPosition :: forall a. StoreValue a => Array a -> Update (Array a)
@@ -272,7 +276,8 @@ class SelectorKey :: Type -> Constraint
 class SelectorKey key
 
 instance SelectorKey Int
-instance SelectorKey String
+else instance SelectorKey String
+else instance Fail (Text "Selector keys must be Int or String") => SelectorKey key
 
 -- | Updated only from a `Solid.Action.Action`; its updates show immediately
 -- | and revert when the action settles.
@@ -319,7 +324,7 @@ updateOptimistic setter change = liftOptimistic (runEffectFn2 updateOptimisticIm
 foreign import updateOptimisticImpl :: forall s. EffectFn2 (OptimisticStore s) (Update s) Unit
 
 -- | Marks the focused part of a store as pending until the action settles.
-affects :: forall m store f s. MonadOptimistic m => StoreCursor store f => StoreObject s => store s -> m Unit
+affects :: forall m f s. MonadOptimistic m => Tracked f => StoreObject s => Cursor f s -> m Unit
 affects store = liftOptimistic (runEffectFn1 affectsImpl store)
 
-foreign import affectsImpl :: forall store s. EffectFn1 (store s) Unit
+foreign import affectsImpl :: forall f s. EffectFn1 (Cursor f s) Unit

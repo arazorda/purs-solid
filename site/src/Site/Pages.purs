@@ -5,6 +5,7 @@ module Site.Pages
   ) where
 
 import Prelude
+import Solid.Refined (urlOrHash)
 
 import Data.Array (concatMap)
 import Site.Toc (Section(..), sectionId, sectionTitle, sections)
@@ -36,11 +37,11 @@ c = H.code {}
 
 header :: String -> JSX
 header root = H.header { class: "top" }
-  [ H.a { class: "brand", href: root <> "./" } [ H.span { class: "mark" } "λ", text "purs-solid" ]
+  [ H.a { class: "brand", href: urlOrHash (root <> "./") } [ H.span { class: "mark" } "λ", text "purs-solid" ]
   , H.nav {}
-      [ H.a { href: root <> "docs/" } "Docs"
-      , H.a { href: pursuit } "API"
-      , H.a { href: repo } "GitHub"
+      [ H.a { href: urlOrHash (root <> "docs/") } "Docs"
+      , H.a { href: urlOrHash (pursuit) } "API"
+      , H.a { href: urlOrHash (repo) } "GitHub"
       ]
   ]
 
@@ -48,9 +49,9 @@ footer :: JSX
 footer = H.footer { class: "bottom" }
   [ H.p {}
       [ text "purs-solid · ISC license · "
-      , H.a { href: repo } "GitHub"
+      , H.a { href: urlOrHash (repo) } "GitHub"
       , text " · "
-      , H.a { href: pursuit } "API reference on Pursuit"
+      , H.a { href: urlOrHash (pursuit) } "API reference on Pursuit"
       ]
   ]
 
@@ -64,8 +65,8 @@ landing snippets demo = H.div { class: "page" }
           , H.p { class: "lead" }
               "Signals, stores, async data, server rendering and hydration, a typed router and start mode, through Solid's public API. The types reject code that would misbehave at runtime."
           , H.div { class: "actions" }
-              [ H.a { class: "button primary", href: "docs/" } "Read the docs"
-              , H.a { class: "button", href: repo } "View on GitHub"
+              [ H.a { class: "button primary", href: urlOrHash ("docs/") } "Read the docs"
+              , H.a { class: "button", href: urlOrHash (repo) } "View on GitHub"
               ]
           ]
       , H.section { class: "demo" }
@@ -83,7 +84,7 @@ landing snippets demo = H.div { class: "page" }
           [ H.h2 {} "Solid underneath"
           , H.p {}
               "The Vite wrapper compiles eligible views into the same templates as Solid JSX. The runtime renderer clones templates and applies props when it creates the view."
-          , H.a { class: "button primary", href: "docs/" } "Get started"
+          , H.a { class: "button primary", href: urlOrHash ("docs/") } "Get started"
           ]
       ]
   , footer
@@ -141,13 +142,13 @@ docs snippets contents = H.div { class: "page" }
       { modules, content } = guide snippets current
     in
       [ H.section { id, class: "doc" } $
-          [ H.h2 {} (H.a { href: "#" <> id } (sectionTitle current)) ] <> content <> api modules
+          [ H.h2 {} (H.a { href: urlOrHash ("#" <> id) } (sectionTitle current)) ] <> content <> api modules
       ]
 
   api [] = []
   api modules =
     [ H.p { class: "api" } $ [ text "API: " ] <> concatMap
-        (\name -> [ H.a { href: pursuit <> "/docs/" <> name } (c name), text " " ])
+        (\name -> [ H.a { href: urlOrHash (pursuit <> "/docs/" <> name) } (c name), text " " ])
         modules
     ]
 

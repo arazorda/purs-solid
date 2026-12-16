@@ -19,14 +19,16 @@ import Effect (Effect)
 import Effect.Exception (Error, throwException)
 import Solid.Component as Component
 import Solid.Control as Control
-import Solid.DOM (element, html)
+import Data.Maybe as Maybe
+import Solid.JSX as View
+import Solid.DOM (customElement, html)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
 import Solid.Event as Event
 import Solid.JSX (JSX, text)
 import Solid.Sanitize (sanitize)
-import Solid.Scope (setAttribute)
+import Solid.Scope (setDataAttribute)
 import Solid.Signal (Accessor, createBinding, createSignal, modify_)
 import Solid.Web (hydrateAt, mountAt)
 import Solid.Web.SSR as SSR
@@ -50,7 +52,7 @@ fixture = Component.component \_ -> do
     , H.p { class: label } "class from an accessor"
     , H.p { style: "padding: 1px" } "style text"
     , H.p { style: { color: (\o -> if o then "red" else "blue") <$> odd, margin: "0" } } "style record"
-    , H.section { ref: \section -> setAttribute "data-ref" "yes" (HTMLElement.toElement section) } []
+    , H.section { ref: \section -> setDataAttribute "ref" "yes" (HTMLElement.toElement section) } []
     , H.input { id: "name", type: InputText, bindValue: nameBinding, placeholder: "name" }
     , H.input { id: "done", type: InputCheckbox, bindChecked: doneBinding }
     , H.div {} (html (sanitize "<b onclick='bad()'>bold</b>"))
@@ -63,12 +65,12 @@ fixture = Component.component \_ -> do
         , "aria-valuenow": 0.5
         , "aria-relevant": Aria.AdditionsText
         , "on:rowReady": Event.handler \_ -> modify_ setCount (_ + 10)
-        , ref: \el -> setAttribute "data-ref" "yes" (HTMLDivElement.toElement el)
+        , ref: \el -> setDataAttribute "ref" "yes" (HTMLDivElement.toElement el)
         }
         "aria"
     , S.svg { viewBox: "0 0 10 10", width: "10" } (S.circle { cx: "5", cy: "5", r: "4", fill: label } [])
     , H.br {}
-    , element "x-widget" { "label-text": "hi", count: 2 } [ text "custom" ]
+    , Maybe.fromMaybe View.empty $ customElement "x-widget" { "data-label": "hi", "data-count": "2" } [ text "custom" ]
     , H.ul {} (Control.forEach items \item -> pure (H.li { "data-item": item } item))
     , H.p {} [ text "a", H.b {} "b", text label, H.i {} [], text "c" ]
     , H.p {} (H.span {} "single child")

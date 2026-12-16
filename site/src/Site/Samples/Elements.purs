@@ -1,9 +1,12 @@
 module Site.Samples.Elements where
 
 import Prelude
+import Solid.Refined (urlOrHash)
 
 import DOM.HTML.Indexed.InputType (InputType(..))
-import Solid.DOM (element, html)
+import Data.Maybe as Maybe
+import Solid.JSX as View
+import Solid.DOM (customElement, html)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
@@ -19,8 +22,8 @@ card :: Accessor String -> Accessor Boolean -> JSX
 card title selected =
   H.article { class: { card: true, selected }, "data-testid": "card" }
     [ H.h2 {} title
-    , H.a { href: "/docs", title } "Read more"
-    , H.img { src: "/logo.svg", alt: "" }
+    , H.a { href: urlOrHash ("/docs"), title } "Read more"
+    , H.img { src: urlOrHash ("/logo.svg"), alt: "" }
     ]
 
 -- endregion
@@ -46,7 +49,7 @@ search query submit =
 -- region untyped
 widget :: JSX
 widget =
-  element "my-widget" { "label-text": "Hi", onClick: Event.handler \_ -> pure unit }
+  Maybe.fromMaybe View.empty $ customElement "my-widget" { "data-label": "Hi", onClick: Event.handler \_ -> pure unit }
     [ text "content" ]
 
 -- endregion

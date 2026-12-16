@@ -24,7 +24,9 @@ import Solid.Component as Component
 import Solid.Context (createContext, provide, useContext)
 import Solid.Control as Control
 import Solid.DOM as DOM
-import Solid.DOM (element)
+import Data.Maybe as Maybe
+import Solid.JSX as View
+import Solid.DOM (customElement)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
@@ -241,14 +243,14 @@ spec = describe "views" do
       liftEffect (getAttribute "aria-expanded" button) >>= shouldEqual (Just "true")
       liftEffect mounted.dispose
 
-    solidIt "element takes any tag and any fields" do
+    solidIt "customElement checks the name and preserves DOM events" do
       clicks <- signal 0
-      mounted <- mount $ element "my-widget"
-        { "label-text": "hi", count: 2, onClick: Event.handler \_ -> Signal.modify_ clicks.set (_ + 1) }
+      mounted <- mount $ Maybe.fromMaybe View.empty $ customElement "my-widget"
+        { "data-label": "hi", "data-count": "2", onClick: Event.handler \_ -> Signal.modify_ clicks.set (_ + 1) }
         (show <$> clicks.get)
       widget <- expectElement "my-widget" mounted
       liftEffect (click widget)
-      html mounted >>= shouldEqual """<my-widget count="2" label-text="hi">1</my-widget>"""
+      html mounted >>= shouldEqual """<my-widget data-count="2" data-label="hi">1</my-widget>"""
       liftEffect mounted.dispose
 
     solidIt "refs receive the element" do
@@ -374,8 +376,8 @@ spec = describe "views" do
       mounted <- mount $ Control.caseOn Control.constructorName page.get \current latest -> do
         liftSetup (Ref.modify_ (_ + 1) built)
         pure case current of
-          Home -> text "home"
-          Profile _ -> text
+          "Home" -> text "home"
+          _ -> text
             ( latest <#> case _ of
                 Profile id -> "profile " <> show id
                 Home -> ""

@@ -8,3 +8,4 @@ package:
     - prelude
     - purs-solid
     - tuples
+    - web-dom
