@@ -154,8 +154,15 @@ export const reconcileImpl = (prepare) => (next) => reconcileWith(prepare, next,
 
 export const reconcileByPositionImpl = (prepare) => (next) => reconcileWith(prepare, next, null);
 
-export const reconcileByImpl = (prepare) => (toKey) => (next) =>
-  reconcileWith(prepare, next, (item) => toKey(item));
+export const reconcileByImpl = (prepare) => (project) => (rows) => {
+  const keys = new Map();
+  const next = rows.map(({ key, value }) => {
+    keys.set(value, key);
+    return value;
+  });
+  // Solid also asks for keys of proxies already present in the store.
+  return reconcileWith(prepare, next, (item) => keys.has(item) ? keys.get(item) : project(item));
+};
 
 export const createProjectionImpl = (prepare, compute, seed) => {
   runPreparer(prepare, seed);

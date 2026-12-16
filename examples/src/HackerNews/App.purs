@@ -6,6 +6,7 @@ import Prelude
 
 import DOM.HTML.Indexed.ButtonType (ButtonType(..))
 import Data.Array as Array
+import Data.Either (hush)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Nullable (toMaybe)
@@ -18,6 +19,7 @@ import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, text)
+import Solid.KeyedArray as Keyed
 import Solid.JSX as JSX
 import Solid.Meta as Meta
 import Solid.Router (href)
@@ -74,7 +76,11 @@ feedPage feed = do
         , H.span {} (("page " <> _) <<< show <$> page)
         , H.a { href: (\p -> feedPath feed <> "?page=" <> show (p + 1)) <$> page } "more >"
         ]
-    , H.ul { class: "news-list" } [ Control.forEachBy _.id items \row -> pure (storyRow row) ]
+    , H.ul { class: "news-list" }
+        [ Control.showMaybeElse ((hush <<< Keyed.keyedBy _.id) <$> items)
+              (\valid -> pure (Control.forEachBy valid (pure <<< storyRow)))
+              (H.li { role: "alert" } "Duplicate story IDs")
+        ]
     ]
 
 storyRow :: Accessor Story -> JSX

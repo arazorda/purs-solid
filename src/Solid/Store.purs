@@ -53,6 +53,7 @@ import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, EffectFn4, runEffectFn
 import Solid.Async (Refresh)
 import Prim.Row as Row
 import Prim.TypeError (class Fail, Text)
+import Solid.Internal.Identity (KeyedArray(..), Entry)
 import Solid.Internal.Aff (AffPromise, affPromise)
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
 import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive)
@@ -91,6 +92,8 @@ foreign import createStoreImpl
 -- | A path to a field, built from record labels with `key` and composed with `>>>`.
 newtype Path :: Type -> Type -> Type
 newtype Path s a = Path (Array String)
+
+type role Path nominal nominal
 
 instance Semigroupoid Path where
   compose (Path inner) (Path outer) = Path (outer <> inner)
@@ -195,10 +198,9 @@ foreign import eachWhere :: forall a. (a -> Boolean) -> Update a -> Update (Arra
 reconcile :: forall a. StoreValue a => a -> Update a
 reconcile next = reconcileImpl (preparer :: Preparer a) next
 
--- | `reconcile` for an array, matching elements by a key function. Keys are
--- | compared with `===`, so use primitives.
-reconcileBy :: forall a k. StoreValue a => (a -> k) -> Array a -> Update (Array a)
-reconcileBy toKey next = reconcileByImpl (preparer :: Preparer (Array a)) toKey next
+-- | Match the existing store against validated incoming rows.
+reconcileBy :: forall a k. StoreValue a => KeyedArray k a -> Update (Array a)
+reconcileBy (KeyedArray project rows) = reconcileByImpl (preparer :: Preparer (Array a)) project rows
 
 -- | `reconcile` for an array, matching elements by position.
 reconcileByPosition :: forall a. StoreValue a => Array a -> Update (Array a)
@@ -206,7 +208,7 @@ reconcileByPosition next = reconcileByPositionImpl (preparer :: Preparer (Array 
 
 foreign import reconcileImpl :: forall a. Preparer a -> a -> Update a
 foreign import reconcileByPositionImpl :: forall a. Preparer (Array a) -> Array a -> Update (Array a)
-foreign import reconcileByImpl :: forall a k. Preparer (Array a) -> (a -> k) -> Array a -> Update (Array a)
+foreign import reconcileByImpl :: forall a k. Preparer (Array a) -> (a -> k) -> Array (Entry k a) -> Update (Array a)
 
 -- | A read-only store derived from reactive sources: `compute` is tracked and
 -- | yields the update to apply whenever its dependencies change.

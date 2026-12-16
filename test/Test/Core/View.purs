@@ -30,7 +30,7 @@ import Solid.Signal (Accessor, Setter, createSignal, set)
 import Solid.Signal as Signal
 import Solid.Errors (isSafeError, markSafeError)
 import Solid.Web as Web
-import Test.Solid (Mounted, click, html, inputText, mount, mountUsing, query, settle, solidIt, waitForHtml)
+import Test.Solid (keyed, Mounted, click, html, inputText, mount, mountUsing, query, settle, solidIt, waitForHtml)
 import Unsafe.Reference (unsafeRefEq)
 import Web.DOM.Element (Element, getAttribute, namespaceURI)
 import Web.HTML.HTMLInputElement as HTMLInputElement
@@ -282,7 +282,7 @@ spec = describe "views" do
     solidIt "forEachBy updates a view in place when its key stays" do
       items <- signal [ { id: 1, label: "a" }, { id: 2, label: "b" } ]
       mounted <- mount $ H.ul {}
-        (Control.forEachByElse _.id items.get (\item -> pure (H.li { id: show <<< _.id <$> item } (_.label <$> item))) (text "empty"))
+        (Control.forEachByElse (keyed _.id <$> items.get) (\item -> pure (H.li { id: show <<< _.id <$> item } (_.label <$> item))) (text "empty"))
       first <- expectElement "[id='1']" mounted
       write items [ { id: 2, label: "b" }, { id: 1, label: "A" } ]
       html mounted >>= shouldEqual """<ul><li id="2">b</li><li id="1">A</li></ul>"""

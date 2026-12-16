@@ -4,16 +4,18 @@ module Test.Core.Utility
 
 import Prelude
 
+import Data.Either (Either(..))
 import Data.Traversable (traverse)
 import Data.Tuple.Nested ((/\))
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
+import Solid.KeyedArray as Keyed
 import Solid.Reactivity (withFlush)
 import Solid.Root (createRoot)
-import Solid.Setup (liftSetup)
 import Solid.Signal (createSignal, get, set)
+import Solid.Setup (liftSetup)
 import Solid.Utility (mapArray, mapArrayBy, mapArrayUnkeyed, repeat, repeatFrom)
-import Test.Solid (solidIt)
+import Test.Solid (keyed, solidIt)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
 
@@ -53,7 +55,7 @@ spec = describe "Solid.Utility" do
     labels <- liftEffect do
       parts <- createRoot \_ -> do
         items /\ setItems <- createSignal [ { id: 1, label: "one" } ]
-        mapped <- mapArrayBy _.id items \item _ -> do
+        mapped <- mapArrayBy (keyed _.id <$> items) \item _ -> do
           liftSetup (Ref.modify_ (_ + 1) calls)
           pure (_.label <$> item)
         pure { mapped, setItems }
@@ -84,6 +86,12 @@ spec = describe "Solid.Utility" do
       after <- get parts.mapped
       pure { before, after }
     result `shouldEqual` { before: [ "10", "11", "12" ], after: [ "20", "21", "22" ] }
+
+  solidIt "validation reports the first duplicate and filtering keeps cached keys" do
+    (Keyed.keys <$> Keyed.keyedBy identity [ 1, 2, 2, 1 ]) `shouldEqual` Left (Keyed.DuplicateKey 2)
+    let rows = Keyed.filter (_ > 1) (keyed show [ 1, 2, 3 ])
+    Keyed.keys rows `shouldEqual` [ "2", "3" ]
+    Keyed.toArray rows `shouldEqual` [ 2, 3 ]
 
   where
   traverseGet = traverse get

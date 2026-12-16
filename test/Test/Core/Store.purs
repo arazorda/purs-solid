@@ -21,7 +21,7 @@ import Solid.Signal as Signal
 import Solid.Store (createStore, focus, key, value)
 import Solid.Store as Store
 import Solid.Utility (mapArray)
-import Test.Solid (mountFirstText, settle, solidIt, waitForHtml)
+import Test.Solid (keyed, mountFirstText, settle, solidIt, waitForHtml)
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
@@ -155,7 +155,7 @@ spec = describe "Solid.Store" do
         pure { rows, setState }
       flush
       withFlush $ Store.update parts.setState $ Store.at (key @"todos") $
-        Store.reconcileBy _.id [ todo 3 "c", { id: 1, title: "a2", done: true } ]
+        Store.reconcileBy (keyed _.id [ todo 3 "c", { id: 1, title: "a2", done: true } ])
       traverseGet =<< get parts.rows
     result `shouldEqual` [ "c", "a2" ]
     liftEffect (Ref.read calls) >>= shouldEqual 3

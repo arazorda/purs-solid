@@ -1,8 +1,12 @@
 -- | Internal: not part of the public API.
 module Solid.Internal.Identity
   ( class StableIdentity
+  , KeyedArray(..)
+  , Entry
+  , entries
   ) where
 
+import Data.Newtype (class Newtype)
 import Prim.TypeError (class Fail, Above, Quote, Text)
 import Solid.Internal.Store (AsyncStore, Store)
 
@@ -21,10 +25,22 @@ else instance StableIdentity (AsyncStore a)
 else instance
   Fail
     ( Above (Text "Rows keyed by identity (===) are rebuilt whenever a ")
-        ( Above (Quote a)
+        ( Above (Quote (Record a))
             ( Text
-                " is rebuilt. Key by a field (forEachBy _.id), render Store.items, or use forEachByReference when the list keeps the same values."
+                " is rebuilt. Key by a field (keyedBy _.id), render Store.items, or use forEachByReference when the list keeps the same values."
             )
         )
     ) =>
-  StableIdentity a
+  StableIdentity (Record a)
+else instance (Newtype a b, StableIdentity b) => StableIdentity a
+
+-- Only Solid.KeyedArray constructs these. Store reconciliation also needs
+-- the projection for existing rows in the destination store.
+type Entry k a = { key :: k, value :: a }
+
+data KeyedArray k a = KeyedArray (a -> k) (Array (Entry k a))
+
+type role KeyedArray nominal nominal
+
+entries :: forall k a. KeyedArray k a -> Array (Entry k a)
+entries (KeyedArray _ rows) = rows

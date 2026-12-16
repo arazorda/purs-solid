@@ -67,7 +67,7 @@ import Solid.Component (Component)
 import Solid.Component as Component
 import Solid.Internal.Equality (eqEquality)
 import Solid.Reactivity (createMemoWith)
-import Solid.Internal.Identity (class StableIdentity)
+import Solid.Internal.Identity (class StableIdentity, KeyedArray, entries)
 import Solid.Internal.Identity (class StableIdentity) as Exports
 import Solid.Internal.Setup (Setup, runSetup)
 import Prim.Row as Row
@@ -139,18 +139,18 @@ forEachUnkeyed items render = forEachUnkeyedElse items render empty
 forEachUnkeyedElse :: forall f a. Tracked f => f (Array a) -> (Accessor a -> Int -> Setup JSX) -> JSX -> JSX
 forEachUnkeyedElse items render fallback = runFn4 forWithIndexImpl keyedByPosition (toAccessor items) fallback (\item index -> runSetup (render item index))
 
--- | Keyed by a derived key (e.g. `_.id`); the item accessor updates to the newest value.
-forEachBy :: forall f a k. Tracked f => (a -> k) -> f (Array a) -> (Accessor a -> Setup JSX) -> JSX
-forEachBy key items render = forEachByElse key items render empty
+-- | Keyed by the validated keys from Solid.KeyedArray; the item accessor updates to the newest value.
+forEachBy :: forall a k. Accessor (KeyedArray k a) -> (Accessor a -> Setup JSX) -> JSX
+forEachBy items render = forEachByElse items render empty
 
-forEachByElse :: forall f a k. Tracked f => (a -> k) -> f (Array a) -> (Accessor a -> Setup JSX) -> JSX -> JSX
-forEachByElse key items render fallback = runFn4 forImpl (keyedBy key) (toAccessor items) fallback (runSetup <<< render)
+forEachByElse :: forall a k. Accessor (KeyedArray k a) -> (Accessor a -> Setup JSX) -> JSX -> JSX
+forEachByElse items render fallback = runFn4 forImpl (keyedBy _.key) (entries <$> items) fallback (runSetup <<< render <<< map _.value)
 
-forEachByWithIndex :: forall f a k. Tracked f => (a -> k) -> f (Array a) -> (Accessor a -> Accessor Int -> Setup JSX) -> JSX
-forEachByWithIndex key items render = forEachByWithIndexElse key items render empty
+forEachByWithIndex :: forall a k. Accessor (KeyedArray k a) -> (Accessor a -> Accessor Int -> Setup JSX) -> JSX
+forEachByWithIndex items render = forEachByWithIndexElse items render empty
 
-forEachByWithIndexElse :: forall f a k. Tracked f => (a -> k) -> f (Array a) -> (Accessor a -> Accessor Int -> Setup JSX) -> JSX -> JSX
-forEachByWithIndexElse key items render fallback = runFn4 forWithIndexImpl (keyedBy key) (toAccessor items) fallback (\item index -> runSetup (render item index))
+forEachByWithIndexElse :: forall a k. Accessor (KeyedArray k a) -> (Accessor a -> Accessor Int -> Setup JSX) -> JSX -> JSX
+forEachByWithIndexElse items render fallback = runFn4 forWithIndexImpl (keyedBy _.key) (entries <$> items) fallback (\item index -> runSetup (render (_.value <$> item) index))
 
 -- | Renders the indices `0 .. count - 1`.
 repeat :: forall f. Tracked f => f Int -> (Int -> Setup JSX) -> JSX
