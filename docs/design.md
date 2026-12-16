@@ -1,5 +1,7 @@
 # Design
 
+The [migration guide](type-safety.md) explains the guarantees and runtime checks in the Solid 2.0.5 bindings.
+
 ## Scope
 
 purs-solid adds type-checked bindings to the public APIs of `solid-js`, `@solidjs/web`, `@solidjs/router`, `@solidjs/meta` and `@solidjs/vite-plugin` start mode.
@@ -16,14 +18,16 @@ In Vite builds (unless `compileViews: false`), `vite/compile.mjs` rewrites eleme
 
 ## Rules
 
-1. **Derived values are pure and writes are effects.** `Accessor` is a lawful `Monad`. Effects split into a tracked computation (`Accessor a` or `Async a`) and an untracked apply step.
-2. **Owned code runs in `Setup`**, a newtype over `Effect`. `set`, `modify`, `refresh` and `get` run in `Effect`. In `Setup`, use `sample` for an initial value and `liftSetup` for external effects. `createSignal` and `createRoot` work in both through the sealed `MonadReactive` class.
-3. **Async is part of the graph.** `createAsync :: Accessor (Aff a) -> Setup (Async a /\ Refresh a)` cancels superseded fibers. Render or derive from an `Async`, or await it with `resolve`. Supplying `loadingValue` gives an `Accessor`. Async projections are `AsyncStore`s, whose values read as `Async`. Optimistic writes run inside an `Action` or a router action's `onSubmit` hook.
+1. **Derived values are pure.** Compute with `Accessor` or `Async`. The apply step of an effect runs in `Sink` and may return a `Cleanup`. Neither has a signal write capability.
+2. **Owned code runs in `Setup`.** Allocate refs with `newRef` and seed independent state with `createSignalFrom`. In handlers, `getCommitted` reads committed state while `modify` returns the latest write. The optional `purs-solid-unsafe` package isolates arbitrary lifts and untracked reads.
+3. **Async readiness stays in the type.** `createAsync` takes an `Accessor (Load a)` and cancels superseded fibers. Use `await` or `awaitStore` to give views a fallback, or `resolve` in `Aff`. A `loadingValue` gives an `Accessor` immediately. Optimistic writes run inside an `Action` or a router action's `onSubmit` hook.
 4. **Passing a prop isn't reading it.** Props are plain records; reactive fields are `Accessor a`.
 5. **JSX is a description.** Parents and control flow realize a view when they need it. Hydration expects the same tree on both sides. Use `clientOnly` for a view that requires the browser.
 6. **Stores are updated with typed paths and pure `Update` values**, applied to Solid's draft in the FFI. Non-structural values are marked raw (`markRaw`) before entering a store (`StoreValue`), because Solid 2 proxies class instances and PureScript ADTs are class instances.
-7. **Typed DOM.** Element props are records checked field by field against the element's `dom-indexed` row; every attribute accepts a value or an `Accessor`.
-8. **Data crossing server and client is `Serializable`** (primitives, `Nullable`, arrays, records) or goes through an explicit codec.
+7. **Typed DOM.** Validate the whole props row for conflicting bindings before checking individual fields against `dom-indexed`. Text, JSX and `html` are alternative child forms. Only `TrustedHtml` can fill the HTML form.
+8. **Data crossing server and client is `Serializable`** (primitives, `Nullable`, arrays, records) or goes through a `Solid.Codec` schema. Request registries use the same codecs to validate reads.
+9. **Derived row keys are validated before use.** `Solid.KeyedArray` stores the projection and checked entries. Views and mapped lists reuse the keys. Store reconciliation also computes the keys of existing proxies.
+10. **Loading dependencies must be inspectable.** The compiler checks primitives, containers, record fields and derived `Generic` representations recursively.
 
 ## FFI rules
 

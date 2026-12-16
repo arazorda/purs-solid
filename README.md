@@ -6,6 +6,8 @@ The bindings use Solid's public APIs. Components create reactive state in `Setup
 
 [Guide](https://purs-solid.vercel.app/docs/) · [API reference on Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid/0.2.0)
 
+> The workspace includes breaking changes since 0.2.0. See the [migration guide](docs/type-safety.md) for the new APIs. Use the matching workspace version of the Vite wrapper for typed lazy imports.
+
 ## Example
 
 ```purescript
@@ -38,15 +40,17 @@ main = mount (Component.element counter {})
 
 - **Reactivity:**
   - `Solid.Signal`, `Solid.Reactivity`;
-  - `Solid.Setup` (the monad for component bodies and roots);
+  - `Solid.Setup` for component bodies and roots, `Solid.Scope` for external effects and cleanup.
   - `Solid.Root`, `Solid.Owner`, `Solid.Lifecycle`, `Solid.Context`, `Solid.Utility`.
 - **Async:**
-  - `Solid.Async` (`createAsync` over `Aff`; the result is `Async`, which can't be read before it loads);
+  - `Solid.Async` for cancellable `Load` computations and `Solid.Control.await` for rendering an `Async` with a fallback.
+  - `Solid.Codec` for typed SSR and request-local schemas.
   - `Solid.Action` (transactional mutations and optimistic values).
 - **Stores:** `Solid.Store` (typed paths, pure updates, projections, `createSelector`).
 - **Views:**
   - `Solid.JSX`, `Solid.Component`;
   - `Solid.Component.JS` (use JavaScript Solid components);
+  - `Solid.KeyedArray` for validated row identities.
   - `Solid.Control` (conditionals, `caseOn` for data types, lists, `loading`, `errored`, portals);
   - `Solid.DOM` (props records: `ref`, `class` toggles, `style`, `bindValue`, typed `aria-*` and `role`, `data-*`, `on:` events), `Solid.DOM.HTML`, `Solid.DOM.SVG`, `Solid.DOM.Aria`. The HTML and SVG modules are generated from `dom-indexed` by `npm run gen:dom`.
 - **Rendering:** `Solid.Web` (`mount`, render, hydrate), `Solid.Web.SSR` (string, async and streamed server rendering), `Solid.Errors` (client and server error hooks, safe errors).
@@ -68,11 +72,13 @@ spago install purs-solid
 
 For a package set that predates the release, add `purs-solid: 0.2.0` under `workspace.extraPackages` in `spago.yaml`, then run the same command.
 
-Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer, 2.0.4 or later.
+Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer, 2.0.5 or later.
 
 ```bash
 npm install solid-js@2 @solidjs/web@2
 ```
+
+Install `sanitize-html` with `npm install sanitize-html` if using `Solid.Sanitize` for rich HTML. Plain text needs no extra package.
 
 Install Router and Meta when using `Solid.Router` and `Solid.Meta`.
 
@@ -112,7 +118,7 @@ greet :: ServerFunction String String
 greet = serverFunction \name -> pure ("Hello, " <> name)
 ```
 
-Use `call` to invoke a server function in `Aff`, `queryServer` to turn a read into a cached router query, and `serverAction` to wrap a mutation that returns a `Reply`.
+Use `call` to invoke a server function in `Aff`, `load` for a `Load`, `queryServer` with `createQuery` for a cached read, and `serverAction` to wrap a mutation that returns a `Reply`.
 
 The example hosts enable `start.nodeServer` to generate a Node server. See [StartMode](examples/src/StartMode/Host) and [HackerNews](examples/src/HackerNews/Host).
 
@@ -155,7 +161,7 @@ npm run test:all
 | `npm run test:hydration` | server render in Node, hydration in Chromium |
 | `npm run test:start`, `npm run test:dev` | the start-mode example built with Vite, and under Vite dev with edits while it runs |
 | `npm run test:vite` | the `purs-solid/vite` plugin's own logic |
-| `npm run test:types` | props the type checker must accept or reject |
+| `npm run test:types` | compiler examples and application import checks |
 | `npm run test:compiled` | a fixture with every field kind, from purs and purs-backend-es output, through the runtime path and through compiled templates (`vite/compile.mjs`): the same server HTML, hydration that claims every element, and the same DOM after each interaction |
 | `npm run test:apps:runtime` | the start-mode and dev suites with `compileViews: false` |
 | `npm run build:site` | the landing page, guide and API reference (`site/`) into `site/dist`; its code samples are compiled regions of `site/src` |
@@ -168,7 +174,7 @@ npm run test:all
 
 ### js-framework-benchmark
 
-[The keyed rows example](examples/src/Bench/Rows.purs), built with the Vite plugin, runs in [krausest/js-framework-benchmark](https://github.com/krausest/js-framework-benchmark) at revision `0f4e789`, the revision [Effect UI's benchmark](https://github.com/Effect-TS/ui/blob/main/packages/ui/benchmark/js-framework-benchmark/README.md) uses. The other entries are the harness's own: vanilla JS, Solid 1.9.3, and `solid-next` moved to Solid 2.0.4, the release purs-solid binds.
+[The keyed rows example](examples/src/Bench/Rows.purs), built with the Vite plugin, runs in [krausest/js-framework-benchmark](https://github.com/krausest/js-framework-benchmark) at revision `0f4e789`, the revision [Effect UI's benchmark](https://github.com/Effect-TS/ui/blob/main/packages/ui/benchmark/js-framework-benchmark/README.md) uses. The results below used Solid 2.0.4 for purs-solid and the harness's `solid-next` entry, alongside vanilla JS and Solid 1.9.3.
 
 Each cell is the median of two full runs (one in reverse order) with the harness defaults, on an Apple M4 Pro with headless Chromium 159. Script time is the JavaScript in each operation; total time runs from the click to the end of paint. `vs vanilla` is the geometric mean over the nine operations of each median divided by vanilla's.
 
