@@ -5,10 +5,12 @@ module Test.Server.Start
 import Prelude
 
 import Control.Promise (Promise, toAffE)
+import Data.Argonaut.Core (Json, fromString)
 import Data.Either (Either(..), isLeft)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Nullable (Nullable, notNull, null, toMaybe, toNullable)
 import Effect (Effect)
+import Effect.Aff as Aff
 import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Effect.Exception (throw)
@@ -16,11 +18,12 @@ import Effect.Exception as Exception
 import Solid.Codec as Codec
 import Solid.Component as Component
 import Solid.JSX (text)
+import Solid.Refined as Refined
 import Solid.Router.Query as Query
 import Solid.Start.Middleware (MiddlewareFn, middleware)
 import Solid.Start.RequestEvent as Request
 import Solid.Start.Response (Reply, httpHeader, httpStatus, redirectWith, reloadWith, reply, respondWith)
-import Solid.Start.ServerFunction (class Serializable, ServerFunction, call, serverFunction, serverFunctionWithEvent)
+import Solid.Start.ServerFunction (class Serializable, serverMutation, ServerFunction, call, serverFunction, serverFunctionWithEvent)
 import Solid.Web.SSR as SSR
 import Test.Solid (solidIt)
 import Test.Spec (Spec, describe)
@@ -58,8 +61,26 @@ foreign import responseText :: Response -> Effect (Promise String)
 foreign import replyInfo
   :: forall a. Reply a -> { status :: Int, location :: String, revalidate :: String, value :: Nullable a }
 
+foreign import rawCall :: forall a b. ServerFunction a b -> Json -> Effect (Promise Json)
+foreign import runMutation :: ServerFunction Int (Reply Int) -> Effect (Promise (Reply Int))
+foreign import invalidResult :: ServerFunction Int Int
+
 spec :: Spec Unit
 spec = describe "Solid.Start" do
+  solidIt "rejects malformed requests before running a server function and invalid responses before returning" do
+    bad <- Aff.try (toAffE (rawCall echo (fromString "not a record")))
+    shouldEqual (isLeft bad) true
+    invalid <- Aff.try (call invalidResult 5)
+    shouldEqual (isLeft invalid) true
+    let mutation = serverMutation (\(n :: Int) -> pure (respondWith { status: 202 } (n + 1)))
+    response <- toAffE (runMutation mutation)
+    shouldEqual (replyInfo response) { status: 202, location: "", revalidate: "", value: notNull 8 }
+    rejected <- Aff.try (toAffE (rawCall mutation (fromString "bad")))
+    shouldEqual (isLeft rejected) true
+    let checked = serverFunction pure :: ServerFunction Refined.PositiveInt Refined.PositiveInt
+    zero <- Aff.try (toAffE (rawCall checked (Codec.encode Codec.int 0)))
+    shouldEqual (isLeft zero) true
+
   solidIt "server functions called on the server run directly" do
     result <- call echo { name: "ada", tag: notNull "x" }
     result `shouldEqual` { greeting: "hello ada (x)" }

@@ -23,6 +23,7 @@ import Solid.JSX (JSX, text)
 import Solid.JSX as JSX
 import Solid.KeyedArray as Keyed
 import Solid.Meta as Meta
+import Solid.Refined as Refined
 import Solid.Router (href)
 import Solid.Router as Router
 import Solid.Router.Query (createQueryWith)
@@ -91,7 +92,7 @@ storyRow :: Accessor Story -> JSX
 storyRow row = H.li { class: "news-item" }
   [ H.span { class: "score" } (show <<< _.points <$> row)
   , H.span { class: "title" }
-      [ H.a { href: row <#> \s -> fromMaybe (href @"/stories/:id<int>" { id: s.id }) (toMaybe s.url) } (_.title <$> row) ]
+      [ H.a { href: row <#> \s -> fromMaybe (href @"/stories/:id<int>" { id: s.id }) (Refined.href <$> toMaybe s.url) } (_.title <$> row) ]
   , H.br {}
   , H.span { class: "meta" }
       [ text (row <#> \s -> "by " <> fromMaybe "anonymous" (toMaybe s.by) <> " | ")

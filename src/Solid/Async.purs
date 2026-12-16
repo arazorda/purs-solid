@@ -48,8 +48,9 @@ import Prim.RowList as RL
 import Solid.Codec as Codec
 import Solid.Internal.Aff (AffPromise, affPromise)
 import Solid.Internal.Equality (Equality)
+import Solid.Internal.Scope (class CanWrite, write, Sink(..), Load(..))
 import Solid.Internal.Scope (Load) as Exports
-import Solid.Internal.Scope (Sink(..), Load(..))
+import Solid.Internal.Serializable (codec) as Wire
 import Solid.Internal.Serializable (class Serializable)
 import Solid.Internal.Serializable (class Serializable) as Exports
 import Solid.Internal.Setup (Setup(..))
@@ -92,7 +93,7 @@ onClient = AsyncSsr { source: "client", encode: null, decode: null }
 
 -- | Load on the server and send the value with the page.
 serialized :: forall a. Serializable a => AsyncSsr a
-serialized = AsyncSsr { source: "server", encode: null, decode: null }
+serialized = withCodec Wire.codec
 
 -- | Load on the server and send the value encoded as JSON.
 withCodec :: forall a. Codec.Codec a -> AsyncSsr a
@@ -156,8 +157,8 @@ foreign import createAsyncImpl
        { value :: Accessor a, refresh :: Refresh a }
 
 -- | Re-runs the async work in the background.
-refresh :: forall a. Refresh a -> Effect Unit
-refresh target = runEffectFn1 refreshImpl target
+refresh :: forall m a. CanWrite m => Refresh a -> m Unit
+refresh target = write (runEffectFn1 refreshImpl target)
 
 foreign import refreshImpl :: forall a. EffectFn1 (Refresh a) Unit
 

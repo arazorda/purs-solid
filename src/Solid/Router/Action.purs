@@ -19,14 +19,17 @@ module Solid.Router.Action
 import Prelude
 
 import Control.Promise (Promise, fromAff, toAffE)
+import Data.Argonaut.Core (Json)
+import Data.Either (either)
 import Data.Function.Uncurried (Fn2, runFn2)
 import Data.Maybe (Maybe)
 import Data.Nullable (Nullable, toMaybe)
 import Effect (Effect)
 import Effect.Aff (Aff)
+import Effect.Exception as Exception
 import Effect.Exception (Error)
 import Solid.Internal.Optimistic (class MonadOptimistic)
-import Solid.Internal.Serializable (class Serializable)
+import Solid.Internal.Serializable (class Serializable, wire)
 import Solid.Internal.ServerFunction (ServerFunction, checked)
 import Solid.Internal.Setup (Setup(..))
 import Solid.Signal (Accessor)
@@ -42,7 +45,8 @@ routerAction name run = runFn2 routerActionImpl name (fromAff <<< run)
 -- | A server function as a router action, identified by the server function;
 -- | its `Reply` travels in the response.
 serverAction :: forall a b. Serializable a => Serializable b => ServerFunction a (Reply b) -> RouterAction a b
-serverAction fn = serverActionImpl (checked fn)
+serverAction fn = serverActionImpl (checked fn) wire.encode
+  (either (Exception.throw <<< ("Invalid action result: " <> _)) pure <<< wire.decode)
 
 -- | The URL a `<form method="post">` posts to. The router submits the form's
 -- | `FormData`.
@@ -109,7 +113,7 @@ type SubmissionRep a b =
 
 foreign import routerActionImpl :: forall a b. Fn2 String (a -> Effect (Promise (Reply b))) (RouterAction a b)
 
-foreign import serverActionImpl :: forall a b. ServerFunction a (Reply b) -> RouterAction a b
+foreign import serverActionImpl :: forall a b. ServerFunction a (Reply b) -> (a -> Json) -> (Json -> Effect b) -> RouterAction a b
 
 foreign import useActionImpl :: forall a b. RouterAction a b -> Effect (a -> Effect (Promise (Nullable b)))
 

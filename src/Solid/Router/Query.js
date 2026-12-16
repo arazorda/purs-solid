@@ -19,7 +19,7 @@ export const prefetchImpl = (q, argument) => {
 };
 
 // Revalidation prefix-matches keys; the `[` keeps "user" from matching "userPosts".
-export const queryKey = (q) => q.key + "[";
+export const queryKeyImpl = (q) => q.key + "[";
 
 export const queryKeyForImpl = (q, argument) => q.keyFor(argument);
 

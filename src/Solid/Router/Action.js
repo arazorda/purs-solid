@@ -1,8 +1,16 @@
+import { isResponseEnvelope, respond } from "@solidjs/web";
 import { formAction as createFormAction, useAction, useSubmissions } from "@solidjs/router";
 
 export const routerActionImpl = (name, run) => createFormAction((input) => run(input)(), name);
 
-export const serverActionImpl = (fn) => createFormAction(fn);
+export const serverActionImpl = (fn) => (encode) => (decode) => {
+  const run = async (input) => {
+    const result = await fn(encode(input));
+    if (isResponseEnvelope(result)) return respond(decode(result.value)(), { status: result.status, statusText: result.statusText, headers: result.headers });
+    return result instanceof Response ? result : decode(result)();
+  };
+  return createFormAction(Object.assign(run, { url: fn.url }));
+};
 
 export const formAction = (act) => act.url;
 

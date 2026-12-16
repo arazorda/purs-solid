@@ -20,6 +20,7 @@ module Solid.Router.Query
 import Prelude
 
 import Control.Promise (Promise, fromAff, toAffE)
+import Data.Argonaut.Core (Json)
 import Data.Function.Uncurried (Fn2, runFn2)
 import Data.Tuple.Nested (type (/\))
 import Effect (Effect)
@@ -27,21 +28,28 @@ import Effect.Uncurried (EffectFn2, runEffectFn2)
 import Prim.Row as Row
 import Solid.Async (AsyncOptions, class AsyncResult, Refresh, createAsyncWith)
 import Solid.Internal.Scope (Load(..))
-import Solid.Internal.Serializable (class Serializable)
+import Solid.Internal.Serializable (class Serializable, decodeAff, wire)
 import Solid.Internal.Serializable (class Serializable) as Exports
 import Solid.Internal.ServerFunction (ServerFunction, checked)
 import Solid.Setup (Setup)
 import Solid.Signal (Accessor, Async)
 
-foreign import data Query :: Type -> Type -> Type
+foreign import data RawQuery :: Type
+data Query a b = Query RawQuery (a -> Json) (Json -> Load b)
+
+type role Query nominal nominal
 
 -- | A client-local cache. Each allocation has its own namespace.
 query :: forall a b. Serializable a => Serializable b => String -> (a -> Load b) -> Effect (Query a b)
-query name load = runEffectFn2 queryImpl name (\a -> case load a of Load run -> fromAff run)
+query name load = do
+  raw <- runEffectFn2 queryImpl name \input -> fromAff do
+    a <- decodeAff input
+    case load a of Load run -> wire.encode <$> run
+  pure (Query raw wire.encode (Load <<< decodeAff))
 
 -- | Named by the server function; the client calls it with a `GET`.
 queryServer :: forall a b. Serializable a => Serializable b => ServerFunction a b -> Query a b
-queryServer fn = queryServerImpl (checked fn)
+queryServer fn = Query (queryServerImpl (checked fn)) wire.encode (Load <<< decodeAff)
 
 createQuery :: forall a b. Query a b -> Accessor a -> Setup (Async b /\ Refresh b)
 createQuery = createQueryWith {}
@@ -54,12 +62,12 @@ createQueryWith
   -> Query a b
   -> Accessor a
   -> Setup (f b /\ Refresh b)
-createQueryWith options q args =
-  createAsyncWith options (args <#> \arg -> Load (toAffE (runEffectFn2 runQueryImpl q arg)))
+createQueryWith options (Query q encode decode) args =
+  createAsyncWith options (args <#> \arg -> Load (toAffE (runEffectFn2 runQueryImpl q (encode arg))) >>= decode)
 
 -- | Starts loading a value into the cache, e.g. from a route's `preload`.
 prefetch :: forall a b. Query a b -> a -> Effect Unit
-prefetch = runEffectFn2 prefetchImpl
+prefetch (Query q encode _) = runEffectFn2 prefetchImpl q <<< encode
 
 -- | Names cached values: all of a query's, or one argument's. Also what a
 -- | `Solid.Start.Response.Reply` revalidates.
@@ -67,10 +75,13 @@ newtype QueryKey = QueryKey String
 
 derive newtype instance Eq QueryKey
 
-foreign import queryKey :: forall a b. Query a b -> QueryKey
+foreign import queryKeyImpl :: RawQuery -> QueryKey
+
+queryKey :: forall a b. Query a b -> QueryKey
+queryKey (Query q _ _) = queryKeyImpl q
 
 queryKeyFor :: forall a b. Query a b -> a -> QueryKey
-queryKeyFor = runFn2 queryKeyForImpl
+queryKeyFor (Query q encode _) = runFn2 queryKeyForImpl q <<< encode
 
 -- | Marks every cached value of a query stale and reloads the ones on screen.
 revalidate :: forall a b. Query a b -> Effect Unit
@@ -85,8 +96,8 @@ foreign import revalidateKeys :: Array QueryKey -> Effect Unit
 -- | Marks every cached query value stale, and reloads the ones on screen.
 foreign import revalidateAll :: Effect Unit
 
-foreign import queryImpl :: forall a b. EffectFn2 String (a -> Effect (Promise b)) (Query a b)
-foreign import queryServerImpl :: forall a b. ServerFunction a b -> Query a b
-foreign import runQueryImpl :: forall a b. EffectFn2 (Query a b) a (Promise b)
-foreign import prefetchImpl :: forall a b. EffectFn2 (Query a b) a Unit
-foreign import queryKeyForImpl :: forall a b. Fn2 (Query a b) a QueryKey
+foreign import queryImpl :: EffectFn2 String (Json -> Effect (Promise Json)) RawQuery
+foreign import queryServerImpl :: forall a b. ServerFunction a b -> RawQuery
+foreign import runQueryImpl :: EffectFn2 RawQuery Json (Promise Json)
+foreign import prefetchImpl :: EffectFn2 RawQuery Json Unit
+foreign import queryKeyForImpl :: Fn2 RawQuery Json QueryKey

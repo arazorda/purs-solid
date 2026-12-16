@@ -6,7 +6,9 @@ import Prelude
 
 import Data.Argonaut.Core (fromString, toString)
 import Data.Argonaut.Core as Json
+import Data.Array as Array
 import Data.Either (Either(..), isLeft)
+import Data.Foldable (for_)
 import Data.Maybe (Maybe(..))
 import Data.Tuple.Nested ((/\))
 import Effect.Aff (Aff, Milliseconds(..), delay, error, forkAff, joinFiber, killFiber, throwError, try)
@@ -15,11 +17,13 @@ import Effect.Exception (message)
 import Effect.Ref as Ref
 import Solid.Async (createAsync, createAsyncFrom, createAsyncWith, isPending, refreshAff, resolve, until, untilWith)
 import Solid.Async as Async
+import Solid.Boundary as Boundary
 import Solid.Codec as Codec
 import Solid.KeyedArray as Keyed
-import Solid.Root (createRoot, createRootWith)
+import Solid.Refined as Refined
 import Solid.Signal (Accessor, createSignal, getCommitted, set)
 import Solid.Store as Store
+import Solid.Root (createRoot, createRootWith)
 import Solid.Unsafe as Unsafe
 import Test.Solid (settle, solidIt)
 import Test.Spec (Spec, describe)
@@ -33,6 +37,32 @@ fetchUser finished id = do
 
 spec :: Spec Unit
 spec = describe "Solid.Async" do
+  solidIt "round-trips generated nested sums and rejects malformed tags and versions" do
+    let
+      item = Codec.either Codec.int (Codec.maybe Codec.string)
+      current = Codec.migrate @"1" @"2" Codec.int (Right <<< Left) item
+    for_ (Array.range (-128) 128) \n -> do
+      let values = [ Left n, Right Nothing, Right (Just ("value-" <> show n)) ]
+      for_ values \value -> shouldEqual (Boundary.parse current (Boundary.stringify current value)) (Right value)
+      shouldEqual (Codec.decode current (Codec.encode (Codec.versioned @"1" Codec.int) n)) (Right (Left n))
+    shouldEqual (Boundary.parse item "{\"tag\":\"Left\",\"value\":7}") (Right (Left 7))
+    for_ [ "{}", "null", "{\"version\":\"3\",\"value\":4}", "{\"version\":\"2\",\"value\":4}", "{\"version\":\"2\",\"value\":{\"tag\":\"wrong\",\"value\":4}}" ] \raw ->
+      shouldEqual (isLeft (Boundary.parse current raw)) true
+
+  solidIt "checks refined values on every decode, including stored text" do
+    shouldEqual (isLeft (Boundary.parse Refined.userIdCodec "0")) true
+    shouldEqual (isLeft (Refined.nonEmptyString "  ")) true
+    shouldEqual (isLeft (Refined.email "a..b@example.test")) true
+    shouldEqual (Refined.emailAddress <$> Refined.email "a+b@example.test") (Right "a+b@example.test")
+    for_ [ "javascript:alert(1)", "java\nscript:hello", "data:text/html,hi", "//outside.test", "/\\outside.test", "https://a@b.test" ] \raw ->
+      shouldEqual (isLeft (Codec.decode Refined.safeUrlCodec (Json.fromString raw))) true
+    for_ [ "/posts/1", "https://example.test?a=1", "../next", "#anchor" ] \raw ->
+      shouldEqual (Refined.href <$> Refined.safeUrl raw) (Right raw)
+    liftEffect (Boundary.writeStorage Codec.int "test-count" 7) >>= shouldEqual (Right unit)
+    liftEffect (Boundary.readStorage Codec.int "test-count") >>= shouldEqual (Right (Just 7))
+    wrong <- liftEffect (Boundary.readStorage Codec.string "test-count")
+    shouldEqual (isLeft wrong) true
+
   solidIt "record and array codecs validate each field and report the failing path" do
     let
       row = Codec.record { id: Codec.int, active: Codec.boolean }

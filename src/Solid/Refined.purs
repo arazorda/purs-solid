@@ -1,0 +1,129 @@
+-- | Checked values for external data. There are no public constructors or
+-- | Newtype instances, including for values decoded from a server.
+module Solid.Refined
+  ( PositiveInt
+  , positiveInt
+  , toInt
+  , positiveIntCodec
+  , NonEmptyString
+  , nonEmptyString
+  , toString
+  , nonEmptyStringCodec
+  , Email
+  , email
+  , emailAddress
+  , emailCodec
+  , SafeUrl
+  , safeUrl
+  , href
+  , safeUrlCodec
+  , UserId
+  , userId
+  , userIdValue
+  , userIdCodec
+  ) where
+
+import Prelude
+
+import Data.Either (Either(..))
+import Data.String as String
+import Solid.Codec as C
+import Solid.Internal.Codec (Codec(..))
+import Solid.Internal.Serializable (class Serializable)
+
+refined :: forall a b. Codec a -> (a -> Either String b) -> (b -> a) -> Codec b
+refined codec check unwrap = Codec
+  { encode: C.encode codec <<< unwrap
+  , decode: \raw -> C.decode codec raw >>= check
+  }
+
+newtype PositiveInt = PositiveInt Int
+
+derive newtype instance Eq PositiveInt
+derive newtype instance Ord PositiveInt
+derive newtype instance Show PositiveInt
+
+positiveInt :: Int -> Either String PositiveInt
+positiveInt n = if n > 0 then Right (PositiveInt n) else Left "expected a positive integer"
+
+toInt :: PositiveInt -> Int
+toInt (PositiveInt n) = n
+
+positiveIntCodec :: Codec PositiveInt
+positiveIntCodec = refined C.int positiveInt toInt
+
+instance Serializable PositiveInt where
+  wire = case positiveIntCodec of Codec c -> c
+
+newtype NonEmptyString = NonEmptyString String
+
+derive newtype instance Eq NonEmptyString
+derive newtype instance Show NonEmptyString
+
+nonEmptyString :: String -> Either String NonEmptyString
+nonEmptyString s = if String.null (String.trim s) then Left "expected non-blank text" else Right (NonEmptyString s)
+
+toString :: NonEmptyString -> String
+toString (NonEmptyString s) = s
+
+nonEmptyStringCodec :: Codec NonEmptyString
+nonEmptyStringCodec = refined C.string nonEmptyString toString
+
+instance Serializable NonEmptyString where
+  wire = case nonEmptyStringCodec of Codec c -> c
+
+newtype UserId = UserId PositiveInt
+
+derive newtype instance Eq UserId
+derive newtype instance Show UserId
+
+userId :: Int -> Either String UserId
+userId = map UserId <<< positiveInt
+
+userIdValue :: UserId -> Int
+userIdValue (UserId value) = toInt value
+
+userIdCodec :: Codec UserId
+userIdCodec = refined C.int userId userIdValue
+
+instance Serializable UserId where
+  wire = case userIdCodec of Codec c -> c
+
+newtype Email = Email String
+
+derive newtype instance Eq Email
+derive newtype instance Show Email
+
+-- | A conservative address syntax check. Deliverability requires verification.
+email :: String -> Either String Email
+email s = if validEmail s then Right (Email s) else Left "expected an email address"
+
+emailAddress :: Email -> String
+emailAddress (Email value) = value
+
+emailCodec :: Codec Email
+emailCodec = refined C.string email emailAddress
+
+instance Serializable Email where
+  wire = case emailCodec of Codec c -> c
+
+newtype SafeUrl = SafeUrl String
+
+derive newtype instance Eq SafeUrl
+derive newtype instance Show SafeUrl
+
+-- | HTTP(S) or a relative link. This does not enforce a host allowlist.
+safeUrl :: String -> Either String SafeUrl
+safeUrl url = if validUrl url then Right (SafeUrl url) else Left "expected an HTTP(S) or relative link"
+
+href :: SafeUrl -> String
+href (SafeUrl url) = url
+
+safeUrlCodec :: Codec SafeUrl
+safeUrlCodec = refined C.string safeUrl href
+
+instance Serializable SafeUrl where
+  wire = case safeUrlCodec of Codec c -> c
+
+foreign import validEmail :: String -> Boolean
+foreign import validUrl :: String -> Boolean

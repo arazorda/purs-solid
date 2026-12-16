@@ -19,17 +19,16 @@ export const createAsyncImpl = (affPromise, either, options, compute) => {
   // Client-only values may themselves be promises. Keep them inside a
   // record all the way through the native promise and unbox on read.
   const client = ssr.source === "client";
-  const pack = client ? (value) => ({ value }) : encode ?? ((value) => value);
+  const pack = client ? (value) => ({ value }) : encode;
   const sourceOptions = { ...rest, ssrSource: ssr.source };
   if ("loadingValue" in options) sourceOptions.loadingValue = pack(options.loadingValue);
   if (client) {
     sourceOptions.equals = equals === false ? false :
       (a, b) => equals === undefined ? a.value === b.value : equals(a.value, b.value);
-  } else if (encode == null && equals !== undefined) sourceOptions.equals = equals;
+  }
 
   const source = createMemo(() => affPromise(compute(), pack), sourceOptions);
   if (client) return { value: () => source().value, refresh: { target: source, read: (box) => box.value } };
-  if (decode == null) return { value: source, refresh: { target: source, read: (value) => value } };
 
   const read = (encoded) =>
     either((message) => {

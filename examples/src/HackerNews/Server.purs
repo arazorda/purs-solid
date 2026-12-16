@@ -15,6 +15,7 @@ import Control.Monad.Error.Class (throwError)
 import Control.Parallel (parTraverse)
 import Data.Argonaut.Decode (class DecodeJson, decodeJson, parseJson, printJsonDecodeError)
 import Data.Array as Array
+import Data.Either as Either
 import Data.Either (either)
 import Data.Maybe (Maybe, fromMaybe)
 import Data.Nullable (Nullable, toNullable)
@@ -23,13 +24,14 @@ import Effect.Aff (Aff)
 import Effect.Exception (error)
 import Fetch (fetch)
 import JSURI (encodeURIComponent)
+import Solid.Refined as Refined
 import Solid.Start.ServerFunction (ServerFunction, serverFunction)
 import Solid.Start.UseServer (useServer)
 
 type Story =
   { id :: Int
   , title :: String
-  , url :: Nullable String
+  , url :: Nullable Refined.SafeUrl
   , points :: Int
   , by :: Nullable String
   , time :: Int
@@ -85,7 +87,7 @@ toStory :: Item -> Story
 toStory found =
   { id: found.id
   , title: fromMaybe "" found.title
-  , url: toNullable found.url
+  , url: toNullable (found.url >>= Either.hush <<< Refined.safeUrl)
   , points: fromMaybe 0 found.score
   , by: toNullable found.by
   , time: fromMaybe 0 found.time
