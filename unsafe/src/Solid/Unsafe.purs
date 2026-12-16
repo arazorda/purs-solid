@@ -1,6 +1,6 @@
 -- | Explicit interop escapes. These functions bypass Solid's phase, tracking
 -- | and trust checks. Keep them at audited integration boundaries.
-module Solid.Unsafe (module Roots, module Owners, liftSetup, sample, untrack, sink, cleanup, load, trustHtml, codec, customBinding, event, element, setAttribute) where
+module Solid.Unsafe (module Roots, module Owners, readAdapter, liftSetup, sample, untrack, sink, cleanup, load, trustHtml, codec, customBinding, event, element, setAttribute) where
 
 import Prelude
 
@@ -11,6 +11,7 @@ import Effect (Effect)
 import Effect.Aff (Aff)
 import Solid.Internal.Codec (Codec(..), problem)
 import Data.Bifunctor (lmap)
+import Solid.Internal.ServerFunction (Read(..))
 import Solid.Internal.Html (TrustedHtml(..))
 import Solid.Internal.Owner (Owner, getOwner, runWithOwner) as Owners
 import Solid.Internal.Props (class Children, class UntypedProps, untypedElement)
@@ -21,6 +22,10 @@ import Solid.Internal.Scope (Sink(..), Cleanup(..), Load(..), Event(..))
 import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
 import Solid.Signal (getCommitted, Setter, Binding, Signal)
+
+-- | Only for an audited read-only backend.
+readAdapter :: forall a. Aff a -> Read a
+readAdapter = Read
 
 liftSetup :: forall a. Effect a -> Setup a
 liftSetup = Setup

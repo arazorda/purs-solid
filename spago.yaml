@@ -21,6 +21,8 @@ package:
     - effect: ">=4.0.0 <5.0.0"
     - either: ">=6.1.0 <7.0.0"
     - exceptions: ">=6.1.0 <7.0.0"
+    - fetch: ">=4.1.0 <5.0.0"
+    - parallel: ">=7.0.0 <8.0.0"
     - foldable-traversable: ">=6.0.0 <7.0.0"
     - foreign-object: ">=4.1.0 <5.0.0"
     - functions: ">=6.0.0 <7.0.0"

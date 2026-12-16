@@ -39,6 +39,9 @@
               "exceptions": ">=6.1.0 <7.0.0"
             },
             {
+              "fetch": ">=4.1.0 <5.0.0"
+            },
+            {
               "foldable-traversable": ">=6.0.0 <7.0.0"
             },
             {
@@ -61,6 +64,9 @@
             },
             {
               "nullable": ">=6.0.0 <7.0.0"
+            },
+            {
+              "parallel": ">=7.0.0 <8.0.0"
             },
             {
               "prelude": ">=6.0.2 <7.0.0"
@@ -143,16 +149,13 @@
             "effect",
             "either",
             "exceptions",
-            "fetch",
             "foldable-traversable",
             "js-uri",
             "maybe",
             "ordered-collections",
-            "parallel",
             "prelude",
             "purs-solid",
             "refs",
-            "transformers",
             "tuples",
             "web-dom",
             "web-uievents"

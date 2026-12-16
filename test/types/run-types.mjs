@@ -21,6 +21,9 @@ import Solid.KeyedArray (KeyedArray, DuplicateKey)
 import Solid.KeyedArray as Keyed
 import Solid.Codec as Codec
 import Solid.Start.RequestEvent as Request
+import Solid.Start.ServerFunction as Server
+import Solid.Start.Mutation as Mutation
+import Solid.Router.Query as Query
 import Data.Newtype (class Newtype)
 import Safe.Coerce (coerce)
 import Effect (Effect)
@@ -80,6 +83,8 @@ data Opaque = Opaque String
 `;
 
 const accepted = [
+  ["Server.ServerQuery Int String -> Server.ServerMutation String String -> Component.Component { id :: Accessor Int }", " \\getUser saveUser -> Component.component \\props -> do { user <- Query.useQuery getUser props.id; save <- Mutation.useMutation saveUser; pure $ Control.await empty user.data \\current -> H.button { disabled: save.pending, onClick: Event.handle current save.run } current }"],
+  ["Mutation.Retryable Int Int -> Setup JSX", "\\order -> do { save <- Mutation.useMutation order; pure $ H.button { onClick: Event.handler \\_ -> save.retry } \"Retry\" }"],
   ["Accessor Refined.SafeUrl -> JSX", "\\url -> H.a { href: url } \"link\""],
   ["Maybe JSX", 'DOM.customElement "x-number" { "on:number": DOM.customEvent Codec.int (const (pure unit)) } []'],
   ["Accessor Int -> Setup (Int -> Accessor Boolean)", "Store.createSelector identity"],
@@ -108,6 +113,11 @@ const accepted = [
 
 // [why, type, expression, a fragment of the error]
 const rejected = [
+  ["writing from a query", "Effect Unit -> Server.ServerQuery Unit Unit", "\\write -> Server.serverQuery (const (liftEffect write))", "MonadEffect"],
+  ["caching a mutation", "Server.ServerMutation Int Int -> Query.Query Int Int", "Query.queryServer", "QueryMode"],
+  ["loading a mutation", "Server.ServerMutation Int Int -> Int -> Async.Load Int", "Server.load", "QueryMode"],
+  ["coercing a mutation", "Server.ServerMutation Int Int -> Server.ServerQuery Int Int", "coerce", "Coercible"],
+  ["retrying a plain write", "Server.ServerMutation Int Int -> Setup (Event.Event Unit)", "\\save -> _.retry <$> Mutation.useMutation save", "retry"],
   ["forged URL binding dictionary", "Unit", "unit\nnewtype FakeUrl = FakeUrl String\ninstance DOM.ToBinding FakeUrl Refined.SafeUrl", "Overlapping type class instances"],
   ["forged identity dictionary", "Unit", "unit\ndata FakeKey = FakeKey Int\ninstance Keyed.StableIdentity FakeKey", "Overlapping type class instances"],
   ["forged selector dictionary", "Unit", "unit\ndata FakeKey = FakeKey Int\ninstance Store.SelectorKey FakeKey", "Overlapping type class instances"],

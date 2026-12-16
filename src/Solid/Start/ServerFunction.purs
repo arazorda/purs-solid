@@ -1,8 +1,7 @@
--- | Server functions are defined with `serverFunction` in a server module
--- | (see `Solid.Start.UseServer`) and called with `call` from anywhere.
 module Solid.Start.ServerFunction
-  ( serverFunction
-  , serverFunctionWithEvent
+  ( serverQuery
+  , serverQueryWithEvent
+  , serverReply
   , serverMutation
   , call
   , load
@@ -26,38 +25,41 @@ import Solid.Internal.Reply (Reply)
 import Solid.Internal.Scope (Load(..))
 import Solid.Internal.Serializable (class Serializable, decodeAff, wire)
 import Solid.Internal.Serializable (class Serializable) as Exports
-import Solid.Internal.ServerFunction (ServerFunction, checked)
-import Solid.Internal.ServerFunction (ServerFunction) as Exports
+import Solid.Internal.ServerFunction (Endpoint, ServerQuery, ServerMutation, ServerReply, Read, checked, runRead)
+import Solid.Internal.ServerFunction (ServerQuery, ServerMutation, ServerReply, Read) as Exports
 import Solid.Start.RequestEvent (RequestEvent, getRequestEvent)
 
 -- | Use a record for several arguments.
-serverFunction :: forall a b. Serializable a => Serializable b => (a -> Aff b) -> ServerFunction a b
-serverFunction run = serverFunctionImpl (\raw -> fromAff (decodeAff raw >>= run <#> wire.encode))
+serverQuery :: forall a b. Serializable a => Serializable b => (a -> Read b) -> ServerQuery a b
+serverQuery run = serverFunctionImpl (\raw -> fromAff (decodeAff raw >>= runRead <<< run <#> wire.encode))
+
+serverMutation :: forall a b. Serializable a => Serializable b => (a -> Aff b) -> ServerMutation a b
+serverMutation run = serverFunctionImpl (\raw -> fromAff (decodeAff raw >>= run <#> wire.encode))
 
 -- | Router mutations preserve redirects and response headers. Only the
 -- | payload of a value-carrying response passes through the wire codec.
-serverMutation :: forall a b. Serializable a => Serializable b => (a -> Aff (Reply b)) -> ServerFunction a (Reply b)
-serverMutation run = mutationImpl \raw -> fromAff do
+serverReply :: forall a b. Serializable a => Serializable b => (a -> Aff (Reply b)) -> ServerReply a b
+serverReply run = mutationImpl \raw -> fromAff do
   result <- decodeAff raw >>= run
   pure (encodeReply wire.encode result)
 
 foreign import encodeReply :: forall b. (b -> Json) -> Reply b -> Reply Json
-foreign import mutationImpl :: forall a b. (Json -> Effect (Promise (Reply Json))) -> ServerFunction a (Reply b)
+foreign import mutationImpl :: forall a b. (Json -> Effect (Promise (Reply Json))) -> ServerReply a b
 
 -- | A server function that also gets the request it runs in.
-serverFunctionWithEvent
-  :: forall a b. Serializable a => Serializable b => (RequestEvent -> a -> Aff b) -> ServerFunction a b
-serverFunctionWithEvent run = serverFunctionImpl \argument ->
+serverQueryWithEvent
+  :: forall a b. Serializable a => Serializable b => (RequestEvent -> a -> Read b) -> ServerQuery a b
+serverQueryWithEvent run = serverFunctionImpl \argument ->
   getRequestEvent >>= maybe (throw "purs-solid: server function called outside of a request") \event ->
-    fromAff (decodeAff argument >>= run event <#> wire.encode)
+    fromAff (decodeAff argument >>= runRead <<< run event <#> wire.encode)
 
 -- | Runs directly on the server and over the network from the client.
 -- | Killing the fiber aborts the request.
-call :: forall a b. Serializable a => Serializable b => ServerFunction a b -> a -> Aff b
+call :: forall mode a b. Serializable a => Serializable b => Endpoint mode a b -> a -> Aff b
 call = callWith {}
 
 -- | Cancellable server work for createAsync.
-load :: forall a b. Serializable a => Serializable b => ServerFunction a b -> a -> Load b
+load :: forall a b. Serializable a => Serializable b => ServerQuery a b -> a -> Load b
 load fn = Load <<< call fn
 
 type CallOptions =
@@ -67,12 +69,12 @@ type CallOptions =
 
 -- | Takes any subset of `CallOptions`.
 callWith
-  :: forall a b given missing
+  :: forall mode a b given missing
    . Serializable a
   => Serializable b
   => Row.Union given missing CallOptions
   => { | given }
-  -> ServerFunction a b
+  -> Endpoint mode a b
   -> a
   -> Aff b
 callWith options fn argument = decodeAff =<< makeAff \done -> do
@@ -81,8 +83,8 @@ callWith options fn argument = decodeAff =<< makeAff \done -> do
     (mkEffectFn1 (done <<< Left))
   pure (effectCanceler cancel)
 
-foreign import serverFunctionImpl :: forall a b. (Json -> Effect (Promise Json)) -> ServerFunction a b
+foreign import serverFunctionImpl :: forall mode a b. (Json -> Effect (Promise Json)) -> Endpoint mode a b
 
 foreign import callImpl
-  :: forall options a b
-   . EffectFn5 { | options } (ServerFunction a b) Json (EffectFn1 Json Unit) (EffectFn1 Error Unit) (Effect Unit)
+  :: forall options mode a b
+   . EffectFn5 { | options } (Endpoint mode a b) Json (EffectFn1 Json Unit) (EffectFn1 Error Unit) (Effect Unit)

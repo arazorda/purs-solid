@@ -245,7 +245,7 @@ guide snippets = case _ of
         [ H.p {} [ text "Export an ", c "app", text " component from module ", c "App", text " and run ", c "spago build", text " before starting Vite. The wrapper accepts PureScript module names for ", c "start.app", text " and ", c "start.middleware", text ". A middleware module exports ", c "middleware :: MiddlewareFn", text "." ]
         , plain "import { defineConfig } from \"vite\";\nimport solid from \"purs-solid/vite\";\n\nexport default defineConfig({ plugins: [solid({ start: true, ssr: true })] });"
         , H.p {} [ text "The wrapper compiles eligible views to Solid templates. Set ", c "compileViews: false", text " to use the runtime renderer for every view. Set ", c "start.nodeServer", text " to ", c "true", text " to generate a Node server." ]
-        , H.p {} [ text "Re-export ", c "Solid.Start.UseServer", text " from a server module and define its functions with ", c "serverFunction", text ". Use ", c "Serializable", text " arguments and results." ]
+        , H.p {} [ text "Re-export ", c "Solid.Start.UseServer", text " from a server module and define its functions with ", c "serverQuery", text " or ", c "serverMutation", text ". Use ", c "Serializable", text " arguments and results." ]
         , sample snippets "server-function"
         , H.p {} [ text "Invoke a server function in ", c "Aff", text " with ", c "call", text ". Use ", c "queryServer", text " with ", c "createQuery", text " for a cached read, ", c "load", text " for an uncached loader, or ", c "serverAction", text " to wrap a mutation that returns a ", c "Reply", text "." ]
         ]

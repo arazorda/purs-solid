@@ -5,6 +5,7 @@ module Solid.Router.Query
   , query
   , queryServer
   , createQuery
+  , useQuery
   , createQueryWith
   , prefetch
   , QueryKey
@@ -22,15 +23,15 @@ import Prelude
 import Control.Promise (Promise, fromAff, toAffE)
 import Data.Argonaut.Core (Json)
 import Data.Function.Uncurried (Fn2, runFn2)
-import Data.Tuple.Nested (type (/\))
+import Data.Tuple.Nested ((/\), type (/\))
 import Effect (Effect)
 import Effect.Uncurried (EffectFn2, runEffectFn2)
 import Prim.Row as Row
-import Solid.Async (AsyncOptions, class AsyncResult, Refresh, createAsyncWith)
+import Solid.Async (AsyncOptions, class AsyncResult, Refresh, createAsyncWith, serialized)
 import Solid.Internal.Scope (Load(..))
 import Solid.Internal.Serializable (class Serializable, decodeAff, wire)
 import Solid.Internal.Serializable (class Serializable) as Exports
-import Solid.Internal.ServerFunction (ServerFunction, checked)
+import Solid.Internal.ServerFunction (ServerQuery, checked)
 import Solid.Setup (Setup)
 import Solid.Signal (Accessor, Async)
 
@@ -48,8 +49,14 @@ query name load = do
   pure (Query raw wire.encode (Load <<< decodeAff))
 
 -- | Named by the server function; the client calls it with a `GET`.
-queryServer :: forall a b. Serializable a => Serializable b => ServerFunction a b -> Query a b
+queryServer :: forall a b. Serializable a => Serializable b => ServerQuery a b -> Query a b
 queryServer fn = Query (queryServerImpl (checked fn)) wire.encode (Load <<< decodeAff)
+
+-- | A serialized query with a stable server identity.
+useQuery :: forall a b. Serializable a => Serializable b => ServerQuery a b -> Accessor a -> Setup { data :: Async b, refresh :: Refresh b }
+useQuery fn args = do
+  result /\ refresh <- createQueryWith { ssr: serialized } (queryServer fn) args
+  pure { data: result, refresh }
 
 createQuery :: forall a b. Query a b -> Accessor a -> Setup (Async b /\ Refresh b)
 createQuery = createQueryWith {}
@@ -97,7 +104,7 @@ foreign import revalidateKeys :: Array QueryKey -> Effect Unit
 foreign import revalidateAll :: Effect Unit
 
 foreign import queryImpl :: EffectFn2 String (Json -> Effect (Promise Json)) RawQuery
-foreign import queryServerImpl :: forall a b. ServerFunction a b -> RawQuery
+foreign import queryServerImpl :: forall a b. ServerQuery a b -> RawQuery
 foreign import runQueryImpl :: EffectFn2 RawQuery Json (Promise Json)
 foreign import prefetchImpl :: EffectFn2 RawQuery Json Unit
 foreign import queryKeyForImpl :: Fn2 RawQuery Json QueryKey

@@ -17,17 +17,21 @@ import Effect (Effect)
 import Effect.Aff as Aff
 import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
+import Effect.Ref as Ref
+import Solid.Start.Mutation as Mutation
+import Control.Parallel (parSequence)
 import Effect.Exception (throw)
 import Effect.Exception as Exception
 import Solid.Codec as Codec
 import Solid.Component as Component
+import Solid.Internal.ServerFunction (Endpoint)
 import Solid.JSX (text)
 import Solid.Refined as Refined
 import Solid.Router.Query as Query
 import Solid.Start.Middleware (MiddlewareFn, middleware)
 import Solid.Start.RequestEvent as Request
 import Solid.Start.Response (Reply, httpHeader, httpStatus, redirectWith, reloadWith, reply, respondWith)
-import Solid.Start.ServerFunction (class Serializable, serverMutation, ServerFunction, call, serverFunction, serverFunctionWithEvent)
+import Solid.Start.ServerFunction (class Serializable, serverReply, ServerReply, ServerQuery, call, serverQuery, serverQueryWithEvent)
 import Solid.Web.SSR as SSR
 import Test.Solid (solidIt)
 import Test.Spec (Spec, describe)
@@ -35,8 +39,8 @@ import Test.Spec.Assertions (shouldEqual)
 import Web.Fetch.Request (Request)
 import Web.Fetch.Response (Response)
 
-echo :: ServerFunction { name :: String, tag :: Maybe String } { greeting :: String }
-echo = serverFunction \{ name, tag } ->
+echo :: ServerQuery { name :: String, tag :: Maybe String } { greeting :: String }
+echo = serverQuery \{ name, tag } ->
   pure { greeting: "hello " <> name <> maybe "" (\t -> " (" <> t <> ")") tag }
 
 newtype UserId = UserId String
@@ -45,11 +49,11 @@ derive newtype instance Serializable UserId
 derive newtype instance Eq UserId
 derive newtype instance Show UserId
 
-echoId :: ServerFunction UserId UserId
-echoId = serverFunction pure
+echoId :: ServerQuery UserId UserId
+echoId = serverQuery pure
 
-session :: ServerFunction String (Maybe String)
-session = serverFunctionWithEvent \event name -> pure (Request.cookie name event)
+session :: ServerQuery String (Maybe String)
+session = serverQueryWithEvent \event name -> pure (Request.cookie name event)
 
 foreign import queryName :: Query.QueryKey -> String
 foreign import newRequest :: String -> String -> Effect Request
@@ -66,9 +70,9 @@ foreign import replyInfo
   :: forall a. Reply a -> { status :: Int, location :: String, revalidate :: String, value :: Nullable a }
 
 foreign import roundTrip :: Json -> Json
-foreign import rawCall :: forall a b. ServerFunction a b -> Json -> Effect (Promise Json)
-foreign import runMutation :: ServerFunction Int (Reply Int) -> Effect (Promise (Reply Int))
-foreign import invalidResult :: ServerFunction Int Int
+foreign import rawCall :: forall mode a b. Endpoint mode a b -> Json -> Effect (Promise Json)
+foreign import runMutation :: ServerReply Int Int -> Effect (Promise (Reply Int))
+foreign import invalidResult :: ServerQuery Int Int
 
 spec :: Spec Unit
 spec = describe "Solid.Start" do
@@ -91,14 +95,31 @@ spec = describe "Solid.Start" do
     shouldEqual (isLeft bad) true
     invalid <- Aff.try (call invalidResult 5)
     shouldEqual (isLeft invalid) true
-    let mutation = serverMutation (\(n :: Int) -> pure (respondWith { status: 202 } (n + 1)))
+    let mutation = serverReply (\(n :: Int) -> pure (respondWith { status: 202 } (n + 1)))
     response <- toAffE (runMutation mutation)
     shouldEqual (replyInfo response) { status: 202, location: "", revalidate: "", value: notNull 8 }
     rejected <- Aff.try (toAffE (rawCall mutation (fromString "bad")))
     shouldEqual (isLeft rejected) true
-    let checked = serverFunction pure :: ServerFunction Refined.PositiveInt Refined.PositiveInt
+    let checked = serverQuery pure :: ServerQuery Refined.PositiveInt Refined.PositiveInt
     zero <- Aff.try (toAffE (rawCall checked (Codec.encode Codec.int 0)))
     shouldEqual (isLeft zero) true
+
+  solidIt "deduplicates concurrent writes per principal and rejects changed retry input" do
+    count <- liftEffect (Ref.new 0)
+    principal <- liftEffect (Ref.new "one")
+    let
+      save :: Mutation.Retryable Int Int
+      save = Mutation.idempotent (liftEffect (Ref.read principal)) \_ _ -> do
+        Aff.delay (Aff.Milliseconds 2.0)
+        liftEffect (Ref.modify (_ + 1) count)
+      attempt input = toAffE (rawCall save (Codec.encode Codec.derived { key: "de113bc1-1eaf-42ea-b60e-423ce7bacb3f", input }))
+    _ <- parSequence [ attempt 1, attempt 1 ]
+    _ <- attempt 1
+    liftEffect (Ref.read count) >>= shouldEqual 1
+    Aff.try (attempt 2) >>= isLeft >>> shouldEqual true
+    liftEffect (Ref.write "two" principal)
+    _ <- attempt 1
+    liftEffect (Ref.read count) >>= shouldEqual 2
 
   solidIt "server functions called on the server run directly" do
     result <- call echo { name: "ada", tag: Just "x" }

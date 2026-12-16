@@ -34,7 +34,7 @@ import Solid.Internal.Codec (describe)
 import Solid.Internal.Optimistic (class MonadOptimistic)
 import Solid.Internal.Scope (Event(..), Load(..))
 import Solid.Internal.Serializable (class Serializable, wire)
-import Solid.Internal.ServerFunction (ServerFunction, checked)
+import Solid.Internal.ServerFunction (ServerReply, checked)
 import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Refined (SafeUrl, safeUrl)
 import Solid.Signal (Accessor)
@@ -49,7 +49,7 @@ routerAction name run = runFn2 routerActionImpl name (fromAff <<< run)
 
 -- | A server function as a router action, identified by the server function;
 -- | its `Reply` travels in the response.
-serverAction :: forall a b. Serializable a => Serializable b => ServerFunction a (Reply b) -> RouterAction a b
+serverAction :: forall a b. Serializable a => Serializable b => ServerReply a b -> RouterAction a b
 serverAction fn = serverActionImpl (checked fn) wire.encode
   (either (Exception.throw <<< ("Invalid action result: " <> _) <<< describe) pure <<< wire.decode)
 
@@ -128,7 +128,7 @@ type SubmissionRep a b =
 
 foreign import routerActionImpl :: forall a b. Fn2 String (a -> Effect (Promise (Reply b))) (RouterAction a b)
 
-foreign import serverActionImpl :: forall a b. ServerFunction a (Reply b) -> (a -> Json) -> (Json -> Effect b) -> RouterAction a b
+foreign import serverActionImpl :: forall a b. ServerReply a b -> (a -> Json) -> (Json -> Effect b) -> RouterAction a b
 
 foreign import useActionImpl :: forall a b. RouterAction a b -> Effect (a -> Effect (Promise (Nullable b)))
 
