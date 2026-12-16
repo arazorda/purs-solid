@@ -11,20 +11,20 @@ import Data.Tuple.Nested ((/\))
 import Effect (Effect)
 import Effect.Aff (Milliseconds(..), delay)
 import Effect.Class (liftEffect)
-import Effect.Exception (message)
 import Effect.Ref as Ref
 import Solid.Component as Component
 import Solid.Component.JS (JsComponent, jsElement)
-import Solid.Control as Control
-import Solid.JSX as JSX
-import Solid.Root (createRoot)
 import Solid.DOM.HTML as H
+import Solid.JSX as JSX
 import Solid.JSX (JSX)
+import Solid.Root (createRoot)
 import Solid.Signal (Accessor, createSignal, set)
+import Test.Core.Component.Chart as Chart
+import Test.Core.Component.Greeting as Greeting
 import Test.Solid (html, jsxValue, mount, mountFirstText, solidIt, waitForHtml)
-import Web.DOM.Element (Element)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
+import Web.DOM.Element (Element)
 
 greeting :: Component.Component { name :: String }
 greeting = Component.component \props -> pure (JSX.text ("hello " <> props.name))
@@ -86,24 +86,17 @@ spec = describe "Solid.Component" do
     liftEffect mounted.dispose
 
   solidIt "lazy loads the definition on first use, under loading" do
-    let lazyGreeting = Component.lazy @"Test.Core.Component.Greeting.greeting" :: Component.Component { name :: String }
-    { mounted, first } <- mountFirstText (Control.loading (JSX.text "loading") (Component.element lazyGreeting { name: "lin" }))
+    let lazyGreeting = Component.lazy Greeting.greeting
+    { mounted, first } <- mountFirstText (Component.element lazyGreeting { name: "lin", fallback: JSX.text "loading" })
     first `shouldEqual` "loading"
     waitForHtml "hello lin" mounted
     liftEffect mounted.dispose
 
-  solidIt "lazy fails clearly when the export isn't a component" do
-    let notComponent = Component.lazy @"Test.Core.Component.Greeting.answer" :: Component.Component {}
-    mounted <- mount $ Control.errored (\err _ -> pure (JSX.text (message <$> err)))
-      (Control.loading (JSX.text "loading") (Component.element notComponent {}))
-    waitForHtml "purs-solid: Test.Core.Component.Greeting.answer is loaded lazily, but it isn't a component" mounted
-    liftEffect mounted.dispose
-
   solidIt "preload starts loading before first use" do
-    let lazyGreeting = Component.lazy @"Test.Core.Component.Greeting.greeting" :: Component.Component { name :: String }
+    let lazyGreeting = Component.lazy Greeting.greeting
     liftEffect (Component.preload lazyGreeting)
     let
-      view = Control.loading (JSX.text "loading") (Component.element lazyGreeting { name: "lin" })
+      view = Component.element lazyGreeting { name: "lin", fallback: JSX.text "loading" }
       -- The import's timing isn't ours: remount until it has landed.
       afterPreload tries = do
         rendered <- mountFirstText view
@@ -130,7 +123,7 @@ spec = describe "Solid.Component" do
     (ids.a /= ids.b && String.length ids.a > 0) `shouldEqual` true
 
   solidIt "clientOnly shows the fallback until the component has loaded" do
-    chart <- liftEffect (Ref.new unit) <#> \_ -> Component.clientOnly @"Test.Core.Component.Chart.chart"
+    chart <- liftEffect (Ref.new unit) <#> \_ -> Component.clientOnly Chart.chart
     { mounted, first } <- mountFirstText (Component.element chart { fallback: JSX.text "…", name: "lin" })
     first `shouldEqual` "…"
     waitForHtml "hello lin" mounted

@@ -24,6 +24,7 @@ import Solid.DOM.SVG as S
 import Solid.JSX (JSX, text)
 import Solid.Signal (createSignal)
 import Solid.Web.SSR as SSR
+import Test.Core.Component.Chart as Chart
 import Test.Solid (expectDiagnostic, solidIt)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual, shouldSatisfy)
@@ -161,8 +162,8 @@ spec = describe "Solid.Web.SSR" do
     liftEffect (Ref.read seen) >>= shouldEqual [ "boom" ]
 
   solidIt "clientOnly components render only their fallback on the server" do
-    let chart = Component.clientOnly @"Test.Server.SSR.chart" :: Component.Component { fallback :: JSX, points :: Int }
-    html <- render (H.div {} (Component.element chart { fallback: text "chart soon", points: 3 }))
+    let chart = Component.clientOnly Chart.chart
+    html <- render (H.div {} (Component.element chart { fallback: text "chart soon", name: "lin" }))
     html `shouldSatisfy` has "chart soon"
 
   solidIt "streamed renders can write after the shell and at the end" do

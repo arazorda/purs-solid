@@ -42,6 +42,25 @@ expect(
 const es = workspace("workspace:\n  backend:\n    cmd: purs-backend-es\n", { "output-es": "App" });
 expect("purs-backend-es output is output-es", configure({ start: true }, es).includes(join("output-es", "App")), true);
 
+const split = pursSolid({}).find((p) => p.name === "purs-solid:lazy").transform.handler;
+for (const [module, call] of [["Solid.Component", "lazy()"], ["Solid.Internal.View", "clientOnlyImpl"], ["Solid.Router", "lazyRoutes"]]) {
+  const code = 'import * as UI from "../' + module + '/index.js";\n' +
+    'import * as Page from "../App.Page/index.js";\n' +
+    'const page = UI.' + call + '(Page.view);';
+  const result = split(code).code;
+  expect(call + " splits the referenced module", result.includes('import("../App.Page/index.js")'), true);
+  expect(call + " removes an unused namespace", result.includes("import * as Page"), false);
+  expect(call + " keeps shared eager imports", split(code + "\nconst title = Page.title;").code.includes("import * as Page"), true);
+}
+
+const hoisted = split(`import * as UI from "../Solid.Component/index.js";
+import * as Page from "../App.Page/index.js";
+var lazy = UI.lazy();
+var first = lazy(Page.first);
+var second = lazy(Page.second);`).code;
+expect("both calls through a shared dictionary split", hoisted.match(/load: /g)?.length, 2);
+expect("shared dictionary removes the eager import", hoisted.includes("import * as Page"), false);
+
 const serverTransform = (code, id, consumer) => {
   const plugin = pursSolid({ start: true }).find((p) => p.name === "purs-solid");
   return plugin.transform.handler.call({ environment: { config: { consumer } } }, code, id);

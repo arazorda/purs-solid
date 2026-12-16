@@ -9,11 +9,12 @@ import Data.Tuple.Nested ((/\))
 import Effect.Aff (Aff, launchAff_)
 import Effect.Class (liftEffect)
 import Examples.StartMode.Api as Api
+import Examples.StartMode.Footer as Footer
 import Solid.Async (createAsyncWith, serialized)
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
-import Solid.JSX (empty)
+import Solid.JSX (JSX, empty)
 import Solid.Signal (createSignal, set)
 import Solid.Start.ServerFunction (call)
 
@@ -34,8 +35,8 @@ app = Component.component \_ -> do
         }
         "ask the server"
     , H.p { id: "reply" } reply
-    , Control.loading empty (Component.element footer {})
+    , Component.element footer { fallback: empty }
     ]
 
-footer :: Component.Component {}
-footer = Component.lazy @"Examples.StartMode.Footer.footer"
+footer :: Component.Component { fallback :: JSX }
+footer = Component.lazy Footer.footer

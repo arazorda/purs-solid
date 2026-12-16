@@ -310,11 +310,7 @@ const fill = (node, el) => {
   }
 };
 
-// Marks the values `lazy` may load: a loaded export without it isn't a component.
-const componentTag = Symbol.for("purs-solid/component");
-const tagged = (component) => Object.assign(component, { [componentTag]: true });
-
-export const componentRep = (render) => tagged((props) => realize(render(props)()));
+export const componentRep = (render) => (props) => realize(render(props)());
 
 export const componentElement = (component, props) => () => createComponent(component, props);
 
@@ -510,43 +506,31 @@ export const childrenArrayImpl = (resolve) => {
   return () => resolved.toArray().map((child) => new Prerealized(child));
 };
 
-// purs-solid/vite registers each lazily loaded module; unbundled, modules load
-// from next to this one. The specifier is a variable so that bundlers don't
-// read it as a pattern matching every compiled module.
-const lazyModules = new Map();
+// Vite turns a direct import into a loader. In unbundled code we have
+// the component itself, so preserve the asynchronous rendering semantics.
+const lazySource = (source) =>
+  typeof source === "function"
+    ? { load: () => Promise.resolve({ default: source }), name: "default" }
+    : source;
 
-export const registerLazyModule = (name, load) => {
-  lazyModules.set(name, load);
+export const lazyImpl = (source) => {
+  const { load, name } = lazySource(source);
+  const component = solidLazy(load, { export: name });
+  const wrapper = ({ fallback, ...props }) => loadingImpl(null, fallback, componentElement(component, props))();
+  wrapper.preload = () => component.preload();
+  return wrapper;
 };
 
-const importCompiled = (name) => {
-  const specifier = `../${name}/index.js`;
-  return import(/* @vite-ignore */ specifier);
-};
-
-export const loadModule = (name) => () => (lazyModules.get(name) ?? importCompiled)(name);
-
-const loadComponent = (moduleName, exportName, load) => () =>
-  load().then((module) => {
-    if (module[exportName]?.[componentTag] !== true) {
-      throw new Error(`purs-solid: ${moduleName}.${exportName} is loaded lazily, but it isn't a component`);
-    }
-    return module;
-  });
-
-export const lazyImpl = (moduleName, exportName, load) =>
-  tagged(solidLazy(loadComponent(moduleName, exportName, load), { export: exportName }));
-
-export const clientOnlyImpl = (moduleName, exportName, load) => {
-  const component = solidClientOnly(loadComponent(moduleName, exportName, load), { export: exportName, lazy: true });
-  return tagged((props) =>
+export const clientOnlyImpl = (source) => {
+  const { load, name } = lazySource(source);
+  const component = solidClientOnly(load, { export: name, lazy: true });
+  return (props) =>
     component({
       ...props,
       get fallback() {
         return realize(props.fallback);
       },
-    })
-  );
+    });
 };
 
 export const preloadImpl = (component) => {

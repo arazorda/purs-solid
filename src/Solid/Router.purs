@@ -13,6 +13,8 @@ module Solid.Router
   , layout
   , layoutWith
   , layoutLazy
+  , lazyRoutes
+  , LazyRoutes
   , Router
   , History
   , RouterOptions
@@ -57,7 +59,7 @@ import Effect (Effect)
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, runEffectFn1, runEffectFn2, runEffectFn3)
 import Prim.Row as Row
 import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive, runSetup)
-import Solid.Internal.View (class LazyName, JSX, Realized, lazyName, loadModule, realize)
+import Solid.Internal.View (JSX, Realized, realize)
 import Solid.Router.Path (class PathParams, RoutePattern, href, routePattern)
 import Solid.Router.Path (href) as Exports
 import Solid.Signal (Accessor)
@@ -123,19 +125,18 @@ layoutWith
   -> Route
 layoutWith options render children = defineRoute @path options render (unsafeCoerce children)
 
--- | A layout whose child routes load on first match, from the module `name`,
--- | which exports `routes :: Array Route`:
--- | `layoutLazy @"/admin" @"App.Admin" render`.
+-- | Use lazyRoutes Admin.routes to defer a typed array of child routes.
+foreign import data LazyRoutes :: Type
+foreign import lazyRoutes :: Array Route -> LazyRoutes
+
 layoutLazy
-  :: forall @path @name params
+  :: forall @path params
    . IsSymbol path
-  => LazyName name
   => PathParams path params
-  => (RouteProps params -> Setup JSX)
+  => LazyRoutes
+  -> (RouteProps params -> Setup JSX)
   -> Route
-layoutLazy render = defineRoute @path {} render (unsafeCoerce { name, load: loadModule name })
-  where
-  name = lazyName (Proxy :: Proxy name)
+layoutLazy children render = defineRoute @path {} render (unsafeCoerce children)
 
 defineRoute
   :: forall @path params options
@@ -156,7 +157,7 @@ defineRoute options render children =
     , realize
     }
 
--- | `Array Route`, or `{ name, load }` for lazy children.
+-- | `Array Route` or a loader produced by `lazyRoutes`.
 foreign import data RouteChildren :: Type
 
 foreign import routeImpl

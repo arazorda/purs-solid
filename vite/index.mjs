@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path";
 import solid from "@solidjs/vite-plugin";
 import { parseAst } from "vite";
+import { parse } from "@babel/parser";
+import * as t from "@babel/types";
 import { pursViews } from "./compile.mjs";
 
 const marker = "useServer";
@@ -32,21 +34,59 @@ const entryFile = (root, output, option, module) => {
   return file;
 };
 
-// `lazy`, `clientOnly` and `layoutLazy` name their module in a
-// `"purs-solid:lazy:<name>"` literal at the call site. Each call site registers
-// a static import of the module, so it becomes its own chunk.
-const lazyName = /"purs-solid:lazy:([^"]+)"/g;
-
-const registerLazyModules = (code, id) => {
-  const output = path.dirname(path.dirname(id));
-  const modules = new Set(
-    [...code.matchAll(lazyName)].map(([, name]) => (/\.[a-z_][\w']*$/.test(name) ? name.slice(0, name.lastIndexOf(".")) : name))
-  );
-  const registrations = [...modules].map((module) => {
-    if (!existsSync(path.join(output, module, "index.js"))) throw new Error(`purs-solid/vite: ${id} loads ${module} lazily, but it isn't compiled`);
-    return `$$registerLazyModule(${JSON.stringify(module)}, () => import(${JSON.stringify(`../${module}/index.js`)}));`;
+// Both backends emit namespace imports. Split only direct references to a
+// typed export. Keep an eager import when another expression uses it too.
+const splitLazyImports = (code) => {
+  const ast = parse(code, { sourceType: "module" });
+  const imports = new Map();
+  const uses = new Map();
+  const edits = [];
+  for (const node of ast.program.body) {
+    if (!t.isImportDeclaration(node) || !t.isImportNamespaceSpecifier(node.specifiers[0])) continue;
+    imports.set(node.specifiers[0].local.name, node);
+  }
+  const member = (expr) =>
+    t.isMemberExpression(expr) && !expr.computed && t.isIdentifier(expr.object) && imports.get(expr.object.name);
+  // With two or more calls, purs hoists the applied Row.Lacks dictionary
+  // into a top-level binding, e.g. var lazy = Solid_Component.lazy().
+  const aliases = new Map();
+  for (const statement of ast.program.body) {
+    if (!t.isVariableDeclaration(statement)) continue;
+    for (const { id, init } of statement.declarations) {
+      if (t.isIdentifier(id) && t.isCallExpression(init) && init.arguments.length === 0 && member(init.callee)) {
+        aliases.set(id.name, init.callee);
+      }
+    }
+  }
+  const split = new Set();
+  t.traverseFast(ast, (node) => {
+    if (t.isIdentifier(node) && imports.has(node.name)) uses.set(node.name, (uses.get(node.name) ?? 0) + 1);
+    if (!t.isCallExpression(node) || node.arguments.length !== 1) return;
+    // purs may pass an erased Row.Lacks dictionary before the component.
+    const call = t.isIdentifier(node.callee) ? aliases.get(node.callee.name) :
+      t.isCallExpression(node.callee) && node.callee.arguments.length === 0 ? node.callee.callee : node.callee;
+    const callee = member(call);
+    const arg = node.arguments[0];
+    const target = member(arg);
+    if (!callee || !target) return;
+    const method = call.property.name;
+    const module = callee.source.value;
+    if (!(module === "../Solid.Component/index.js" && ["lazy", "clientOnly"].includes(method)) &&
+        !(module === "../Solid.Internal.View/index.js" && ["lazyImpl", "clientOnlyImpl"].includes(method)) &&
+        !(module === "../Solid.Router/index.js" && method === "lazyRoutes")) return;
+    const name = arg.object.name;
+    split.add(name);
+    uses.set(name, (uses.get(name) ?? 0) - 1);
+    edits.push([arg, '{ name: ' + JSON.stringify(arg.property.name) + ', load: () => import(' + JSON.stringify(target.source.value) + ') }']);
   });
-  return `import { registerLazyModule as $$registerLazyModule } from "../Solid.Internal.View/foreign.js";\n${registrations.join("\n")}\n${code}`;
+  if (!edits.length) return null;
+  for (const name of split) {
+    if (uses.get(name) === 1) edits.push([imports.get(name), ""]);
+  }
+  for (const [node, text] of edits.sort(([a], [b]) => b.start - a.start)) {
+    code = code.slice(0, node.start) + text + code.slice(node.end);
+  }
+  return { code, map: null };
 };
 
 const exportName = (node) => node.name ?? node.value;
@@ -138,24 +178,8 @@ export default function pursSolid({ compileViews = true, ...options } = {}) {
     name: "purs-solid:lazy",
     enforce: "pre",
     transform: {
-      filter: { id: compiledModule, code: /"purs-solid:lazy:/ },
-      handler(code, id) {
-        return { code: registerLazyModules(code, id), map: null };
-      },
-    },
-  };
-  // Bundled, only registered modules load.
-  const noFallback = {
-    name: "purs-solid:lazy-fallback",
-    enforce: "pre",
-    transform: {
-      filter: { id: /[\\/]Solid\.Internal\.View[\\/]foreign\.js$/ },
-      handler(code) {
-        return {
-          code: code.replace("import(/* @vite-ignore */ specifier)", "Promise.reject(new Error(`purs-solid: ${name} is loaded lazily, but no module names it`))"),
-          map: null,
-        };
-      },
+      filter: { id: compiledModule, code: /\.(?:lazy|clientOnly)(?:Impl|Routes)?\(/ },
+      handler: splitLazyImports,
     },
   };
   // Server-side `lazy` finds a module's client assets, to load them before
@@ -203,5 +227,5 @@ export default function pursSolid({ compileViews = true, ...options } = {}) {
     },
   };
   const views = compileViews ? [pursViews({ hydratable: !!options.ssr })] : [];
-  return [...views, plugin, lazy, noFallback, moduleUrl, reload, solid(solidOptions)];
+  return [...views, plugin, lazy, moduleUrl, reload, solid(solidOptions)];
 }

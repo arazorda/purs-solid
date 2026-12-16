@@ -44,11 +44,12 @@ const edits = {
   [join(example, "Api.purs")]: (code) => code.replace('"hello "', '"hi "'),
   [join(example, "App.purs")]: (code) =>
     code
+      .replace("import Prelude", "import Prelude\nimport Examples.StartMode.Badge as Badge")
       .replace(
-        "    , Control.loading empty (Component.element footer {})\n",
-        "    , Control.loading empty (Component.element footer {})\n    , Control.loading empty (Component.element badge {})\n"
+        "    , Component.element footer { fallback: empty }\n",
+        "    , Component.element footer { fallback: empty }\n    , Component.element badge { fallback: empty }\n"
       )
-      .concat('\nbadge :: Component.Component {}\nbadge = Component.lazy @"Examples.StartMode.Badge.badge"\n'),
+      .concat('\nbadge :: Component.Component { fallback :: JSX }\nbadge = Component.lazy Badge.badge\n'),
 };
 const badge = join(example, "Badge.purs");
 const originals = Object.fromEntries(Object.keys(edits).map((file) => [file, readFileSync(file, "utf8")]));

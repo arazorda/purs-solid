@@ -49,10 +49,6 @@ module Solid.Internal.View
   , provideImpl
   , childrenImpl
   , childrenArrayImpl
-  , LazyModule
-  , loadModule
-  , class LazyName
-  , lazyName
   , lazyImpl
   , clientOnlyImpl
   , preloadImpl
@@ -60,7 +56,6 @@ module Solid.Internal.View
 
 import Prelude
 
-import Control.Promise (Promise)
 import Data.Function.Uncurried (Fn2, Fn3, Fn4, runFn2, runFn3, runFn4)
 import Data.Nullable (Nullable)
 import Effect (Effect)
@@ -68,10 +63,6 @@ import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1)
 import Solid.Internal.Tracked (Accessor, Async)
 import Unsafe.Coerce (unsafeCoerce)
-import Data.String as String
-import Data.Symbol (class IsSymbol, reflectSymbol)
-import Prim.Symbol as Symbol
-import Type.Proxy (Proxy(..))
 import Web.DOM.Element (Element)
 
 foreign import data JSX :: Type
@@ -209,23 +200,8 @@ foreign import childrenImpl :: EffectFn1 (Effect JSX) (Accessor JSX)
 
 foreign import childrenArrayImpl :: EffectFn1 (Effect JSX) (Accessor (Array JSX))
 
--- | A module namespace from a dynamic `import()`.
-foreign import data LazyModule :: Type
+foreign import lazyImpl :: forall props. ComponentRep { | props } -> ComponentRep { fallback :: JSX | props }
 
-foreign import loadModule :: String -> Effect (Promise LazyModule)
-
--- | The name of a lazily loaded module or value. It reaches the compiled call
--- | site as a `"purs-solid:lazy:<name>"` literal, which is how
--- | `purs-solid/vite` finds what to split into chunks.
-class LazyName :: Symbol -> Constraint
-class LazyName name where
-  lazyName :: Proxy name -> String
-
-instance (Symbol.Append "purs-solid:lazy:" name tagged, IsSymbol tagged) => LazyName name where
-  lazyName _ = String.drop 16 (reflectSymbol (Proxy :: Proxy tagged))
-
-foreign import lazyImpl :: forall props. Fn3 String String (Effect (Promise LazyModule)) (ComponentRep props)
-
-foreign import clientOnlyImpl :: forall props. Fn3 String String (Effect (Promise LazyModule)) (ComponentRep props)
+foreign import clientOnlyImpl :: forall props. ComponentRep { | props } -> ComponentRep { fallback :: JSX | props }
 
 foreign import preloadImpl :: forall props. EffectFn1 (ComponentRep props) Unit

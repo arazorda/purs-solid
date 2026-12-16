@@ -62,11 +62,7 @@ export const routeImpl = (spec) => {
   if (Array.isArray(children)) {
     if (children.length > 0) definition.children = children;
   } else {
-    definition.children = () =>
-      children.load().then((module) => {
-        if (!Array.isArray(module.routes)) throw new Error(`purs-solid: ${children.name} is loaded lazily as a layout's routes, but it exports no routes`);
-        return module;
-      });
+    definition.children = children.load;
   }
   return definition;
 };
@@ -137,3 +133,10 @@ export const navigateImpl = (navigate, to, options) => {
 export const goImpl = (navigate, delta) => {
   navigate(delta);
 };
+
+// Vite supplies a loader for a direct module reference.
+export const lazyRoutes = (source) => ({
+  load: Array.isArray(source)
+    ? () => Promise.resolve({ routes: source })
+    : () => source.load().then((module) => ({ ...module, routes: module[source.name] })),
+});

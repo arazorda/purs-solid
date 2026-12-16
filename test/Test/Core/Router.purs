@@ -27,6 +27,7 @@ import Solid.Router.Search (searchParams, setSearch, useSearch)
 import Solid.Start.Response (redirect, reply)
 import Solid.Router.Query as Query
 import Solid.Setup (liftSetup)
+import Test.Core.Router.Admin as Admin
 import Test.Solid (Mounted, click, html, mount, query, settle, solidIt, waitForHtml)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
@@ -241,7 +242,7 @@ spec = describe "Solid.Router" do
     solidIt "lazy layouts load their child routes on first match" do
       r <- withRouter "/"
         [ Router.route @"/" \_ -> pure (text "home")
-        , Router.layoutLazy @"/admin" @"Test.Core.Router.Admin" \props -> pure (H.section {} [ props.children ])
+        , Router.layoutLazy @"/admin" (Router.lazyRoutes Admin.routes) \props -> pure (H.section {} [ props.children ])
         ]
       go r.navigate "/admin/users"
       waitForHtml "<main><section>admin users</section></main>" r.mounted
