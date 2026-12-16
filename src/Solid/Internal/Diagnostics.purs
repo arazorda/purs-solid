@@ -14,4 +14,14 @@ foreign import collectDiagnostics :: Effect (Effect (Array Diagnostic))
 -- | once a test has checked that it was reported.
 foreign import ignoreDiagnostic :: String -> Effect Unit
 
-foreign import monitor :: forall a b. String -> EffectFn1 a b -> EffectFn1 a b
+foreign import traceSignal :: forall options get set. Record options -> { get :: get, set :: set } -> Effect { get :: get, set :: set }
+
+foreign import captureCause :: Effect (Effect Unit -> Effect Unit)
+
+foreign import monitor
+  :: forall options compute a b
+   . Record options
+  -> String
+  -> compute
+  -> EffectFn1 a b
+  -> Effect { compute :: compute, apply :: EffectFn1 a b }

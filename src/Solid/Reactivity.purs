@@ -110,8 +110,9 @@ createEffectWith
   -> f a
   -> (a -> Managed Unit)
   -> Setup Unit
-createEffectWith options compute apply =
-  Setup (runEffectFn3 createEffectImpl options (toAccessor compute) (monitor "createEffect" (mkEffectFn1 (runManaged <<< apply))))
+createEffectWith options compute apply = Setup do
+  observed <- monitor options "createEffect" (toAccessor compute) (mkEffectFn1 (runManaged <<< apply))
+  runEffectFn3 createEffectImpl options observed.compute observed.apply
 
 foreign import createEffectImpl
   :: forall options a
@@ -120,8 +121,9 @@ foreign import createEffectImpl
 -- | Like `createEffect`, but the apply phase runs synchronously during
 -- | rendering, before the DOM is committed.
 createRenderEffect :: forall f a. Tracked f => f a -> (a -> Managed Unit) -> Setup Unit
-createRenderEffect compute apply =
-  Setup (runEffectFn2 createRenderEffectImpl (toAccessor compute) (monitor "createRenderEffect" (mkEffectFn1 (runManaged <<< apply))))
+createRenderEffect compute apply = Setup do
+  observed <- monitor {} "createRenderEffect" (toAccessor compute) (mkEffectFn1 (runManaged <<< apply))
+  runEffectFn2 createRenderEffectImpl observed.compute observed.apply
 
 createRenderEffect_ :: forall f a. Tracked f => f a -> (a -> Sink Unit) -> Setup Unit
 createRenderEffect_ compute apply = createRenderEffect compute \value -> perform (apply value)

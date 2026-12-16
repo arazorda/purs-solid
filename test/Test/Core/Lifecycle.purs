@@ -18,10 +18,10 @@ import Solid.Event as Event
 import Solid.Internal.Scope (runManaged, Cleanup(..), EventFor(..))
 import Solid.Action as Action
 import Solid.Lifecycle (onCleanup, onSettled)
-import Solid.Reactivity (createEffect_)
+import Solid.Reactivity (createEffect_, createEffectWith)
 import Solid.Root as Root
 import Solid.Scope as Scope
-import Solid.Signal (createSignal, getCommitted, set)
+import Solid.Signal (createSignal, createSignalWith, getCommitted, set)
 import Solid.Unsafe as Unsafe
 import Solid.Unsafe (getOwner, runWithOwner, createRoot, withRoot, liftSetup, cleanup)
 import Test.Solid (expectDiagnostic, settle, solidIt)
@@ -33,6 +33,19 @@ logTo ref entry = Ref.modify_ (_ <> [ entry ]) ref
 
 spec :: Spec Unit
 spec = describe "lifecycle and ownership" do
+  solidIt "identifies feedback across asynchronous task delivery" do
+    expectDiagnostic "purs-solid:feedback" do
+      dispose <- liftEffect $ createRoot \dispose -> do
+        lane <- Event.createTask Event.Latest
+        count /\ write <- createSignalWith { name: "count" } 0
+        createEffectWith { name: "schedule" } count \n ->
+          when (n < 2) case Event.send lane (Async.delay (Aff.Milliseconds 1.0)) (const (set write (n + 1))) of
+            Event work -> Scope.perform (Unsafe.sink work)
+        pure dispose
+      settle
+      Aff.delay (Aff.Milliseconds 25.0)
+      liftEffect dispose
+
   solidIt "supersedes stale loads, preserves queue order and allows explicit parallelism" do
     let
       exercise policy = do

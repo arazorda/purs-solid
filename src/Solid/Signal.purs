@@ -28,6 +28,7 @@ import Data.Tuple.Nested ((/\), type (/\))
 import Effect (Effect)
 import Effect.Uncurried (EffectFn2, runEffectFn2)
 import Prim.Row as Row
+import Solid.Internal.Diagnostics (traceSignal)
 import Solid.Internal.Equality (Equality)
 import Solid.Internal.Equality (Equality, alwaysNotify, customEquals, eqEquality) as Exports
 import Solid.Internal.Scope (class CanWrite, Sink, write)
@@ -64,7 +65,7 @@ createSignalWith
   -> a
   -> m (Signal a)
 createSignalWith options initial = liftReactive do
-  parts <- runEffectFn2 createSignalImpl options initial
+  parts <- runEffectFn2 createSignalImpl options initial >>= traceSignal options
   pure (parts.get /\ parts.set)
 
 foreign import createSignalImpl

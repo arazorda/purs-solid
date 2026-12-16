@@ -23,6 +23,7 @@ module Solid.Event
   ) where
 
 import Prelude
+import Solid.Internal.Diagnostics (captureCause)
 import Solid.Internal.Dependency (class Dependency)
 
 import Data.Either (Either)
@@ -84,9 +85,14 @@ foreign import createTaskImpl :: forall s. String -> Setup (TaskFor s)
 foreign import schedule :: forall s a. TaskFor s -> ((a -> Effect Unit) -> Effect (Effect Unit)) -> (a -> EventFor s Unit) -> EventFor s Unit
 
 send :: forall s a. TaskFor s -> Load a -> (Either Error a -> EventFor s Unit) -> EventFor s Unit
-send task (Load work) = schedule task \finish -> do
-  fiber <- runAff finish work
-  pure (launchAff_ (killFiber (error "Event task cancelled") fiber))
+send task (Load work) respond = do
+  resume <- Event captureCause
+  let
+    launch finish = do
+      fiber <- runAff finish work
+      pure (launchAff_ (killFiber (error "Event task cancelled") fiber))
+    deliver outcome = case respond outcome of Event run -> Event (resume run)
+  schedule task launch deliver
 
 -- | Detached completions have no write, DOM, task or arbitrary effect capability.
 newtype Detached a = Detached (Effect a)

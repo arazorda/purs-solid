@@ -22,26 +22,79 @@ export const ignoreDiagnostic = (code) => () => {
   }
 };
 
-// The same harness sees Solid's diagnostics and the binding's own warnings.
-export const monitor = (label) => (apply) => {
-  if (OBSERVE?.diagnostics == null) return apply;
+const warn = (code, message) => {
+  const diagnostic = { code, severity: "warning", message };
+  if (collectors.size === 0) console.warn(message);
+  for (const collected of collectors) collected.push(diagnostic);
+};
+
+// Only carry immutable labels across callbacks, never owners or application data.
+let reading;
+let path = [];
+let serial = 0;
+const within = (next, run) => {
+  const previous = path;
+  path = next;
+  try { return run(); } finally { path = previous; }
+};
+
+export const captureCause = () => {
+  const captured = path;
+  return captured.length ? (run) => () => within(captured, run) : (run) => run;
+};
+
+export const traceSignal = (options) => (parts) => () => {
+  if (OBSERVE?.diagnostics == null) return parts;
+  const signal = { name: options.name || "signal#" + (++serial) };
+  let last;
+  return {
+    get: () => {
+      if (reading && last) reading(last);
+      return parts.get();
+    },
+    set: (update) => {
+      last = { stamp: ++serial, path: path.length ? [...path, signal] : [] };
+      return parts.set(update);
+    },
+  };
+};
+
+// Follow the most recent newly-written input in each computation. Independent
+// event writes break the chain. Keep the burst detector for opaque dependencies.
+export const monitor = (options) => (label) => (compute) => (apply) => () => {
+  if (OBSERVE?.diagnostics == null) return { compute, apply };
+  const self = { name: options.name || label + "#" + (++serial) };
   let count = 0;
   let since = 0;
-  return (value) => {
-    const now = Date.now();
-    if (now - since >= 100) {
-      since = now;
-      count = 0;
-    }
-    if (++count === 100) {
-      const diagnostic = {
-        code: "purs-solid:rapid-effect",
-        severity: "warning",
-        message: label + " applied 100 times in 100 ms. Check for feedback through writes or callbacks.",
+  let stamp = serial;
+  let cause = [];
+  let warned = false;
+  return {
+    compute: () => {
+      const previous = reading;
+      cause = [];
+      reading = (input) => {
+        if (input.stamp > stamp) {
+          stamp = input.stamp;
+          cause = input.path;
+        }
       };
-      if (collectors.size === 0) console.warn(diagnostic.message);
-      for (const collected of collectors) collected.push(diagnostic);
-    }
-    return apply(value);
+      try { return compute(); } finally { reading = previous; }
+    },
+    apply: (value) => {
+      const now = Date.now();
+      if (now - since >= 100) {
+        since = now;
+        count = 0;
+      }
+      if (++count === 100)
+        warn("purs-solid:rapid-effect", self.name + " applied 100 times in 100 ms. Check for feedback through writes or callbacks.");
+      const chain = [...cause.slice(-62), self];
+      if (!warned && cause.includes(self)) {
+        warned = true;
+        warn("purs-solid:feedback", "Possible feedback loop: " + chain.map((item) => item.name).join(" -> "));
+      }
+      return within(chain, () => apply(value));
+    },
   };
 };
