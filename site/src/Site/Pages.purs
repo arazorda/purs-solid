@@ -19,9 +19,6 @@ type Snippets = String -> Array { kind :: String, value :: String }
 repo :: String
 repo = "https://github.com/arazorda/purs-solid"
 
-pursuit :: String
-pursuit = "https://pursuit.purescript.org/packages/purescript-purs-solid/0.2.0"
-
 sample :: Snippets -> String -> JSX
 sample snippets name = H.pre { class: "code" } (H.code {} (map render (snippets name)))
   where
@@ -40,18 +37,18 @@ header root = H.header { class: "top" }
   [ H.a { class: "brand", href: urlOrHash (root <> "./") } [ H.span { class: "mark" } "λ", text "purs-solid" ]
   , H.nav {}
       [ H.a { href: urlOrHash (root <> "docs/") } "Docs"
-      , H.a { href: urlOrHash pursuit } "API"
+      , H.a { href: urlOrHash (root <> "api/") } "API"
       , H.a { href: urlOrHash repo } "GitHub"
       ]
   ]
 
-footer :: JSX
-footer = H.footer { class: "bottom" }
+footer :: String -> JSX
+footer root = H.footer { class: "bottom" }
   [ H.p {}
       [ text "purs-solid · ISC license · "
       , H.a { href: urlOrHash repo } "GitHub"
       , text " · "
-      , H.a { href: urlOrHash pursuit } "API reference on Pursuit"
+      , H.a { href: urlOrHash (root <> "api/") } "API reference"
       ]
   ]
 
@@ -87,7 +84,7 @@ landing snippets demo = H.div { class: "page" }
           , H.a { class: "button primary", href: urlOrHash "docs/" } "Get started"
           ]
       ]
-  , footer
+  , footer ""
   ]
 
 type Feature = { title :: String, body :: String, snippet :: String }
@@ -99,7 +96,7 @@ features =
     , snippet: "feature-props"
     }
   , { title: "Setup can't write"
-    , body: "Components run in Setup, which creates signals, memos and effects. Event handlers capture inputs before writing to signals."
+    , body: "Components run in Setup. Scoped components also tie memos and subscriptions to their owner. Event handlers capture inputs before writing to signals."
     , snippet: "feature-setup"
     }
   , { title: "Async can't be read early"
@@ -107,8 +104,24 @@ features =
     , snippet: "feature-async"
     }
   , { title: "Routes typed by their path"
-    , body: "A route's params come from its pattern, :id<int> arrives as an Int, and href builds links from the same pattern."
+    , body: "The path determines parameter types. Queries, navigation and search require route setup."
     , snippet: "feature-routes"
+    }
+  , { title: "Route queries need a router"
+    , body: "Use a page to load data from reactive parameters. A plain component cannot start a cached route query."
+    , snippet: "route-query"
+    }
+  , { title: "Edits keep their original identity"
+    , body: "An edit carries the user ID and revision from the snapshot. Only fields on that profile can change."
+    , snippet: "revision-edit"
+    }
+  , { title: "Typed render inputs"
+    , body: "Declare feature flags once. Misspelled flags and reads outside application setup fail at compile time."
+    , snippet: "application-flags"
+    }
+  , { title: "Retry only after failure"
+    , body: "Handle all four mutation states. Only a failed, retryable write gives the view a retry handler."
+    , snippet: "mutation-states"
     }
   , { title: "ARIA from the spec"
     , body: "aria-* attributes follow WAI-ARIA 1.2: booleans, numbers, and a type for each set of keywords."
@@ -133,7 +146,7 @@ docs snippets contents = H.div { class: "page" }
       [ H.nav { id: "toc", class: "toc", "aria-label": "Contents" } contents
       , H.main {} (concatMap section sections)
       ]
-  , footer
+  , footer "../"
   ]
   where
   section current =
@@ -148,7 +161,7 @@ docs snippets contents = H.div { class: "page" }
   api [] = []
   api modules =
     [ H.p { class: "api" } $ [ text "API: " ] <> concatMap
-        (\name -> [ H.a { href: urlOrHash (pursuit <> "/docs/" <> name) } (c name), text " " ])
+        (\name -> [ H.a { href: urlOrHash ("../api/" <> name <> ".html") } (c name), text " " ])
         modules
     ]
 
@@ -157,14 +170,15 @@ guide snippets = case _ of
   Install ->
     { modules: []
     , content:
-        [ plain "spago install purs-solid"
-        , H.p {} [ text "For a package set that predates the release, add ", c "purs-solid: 0.2.0", text " under ", c "workspace.extraPackages", text " in ", c "spago.yaml", text ", then run the same command." ]
+        [ H.p {} [ text "This guide covers breaking changes since 0.2.0. Pin the bindings and Vite wrapper to the same Git revision. Add this entry under ", c "workspace.extraPackages", text " in ", c "spago.yaml", text "." ]
+        , sample snippets "install-package"
+        , plain "spago install purs-solid"
         , H.p {} "Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer, 2.0.5 or later."
         , plain "npm install solid-js@2 @solidjs/web@2"
         , H.p {} [ text "Install Router and Meta when using ", c "Solid.Router", text " and ", c "Solid.Meta", text "." ]
         , plain "npm install @solidjs/router@2 @solidjs/meta@2"
         , H.p {} [ text "For compiled views or start mode, install Vite, Solid's Vite plugin and the Git-hosted ", c "purs-solid/vite", text " wrapper." ]
-        , plain ("npm install --save-dev @solidjs/vite-plugin@3 vite@8 \"git+" <> repo <> ".git#v0.2.0\"")
+        , sample snippets "install-vite"
         , H.p {} [ text "Commit ", c "package-lock.json", text " and use ", c "npm ci", text " for repeatable installs." ]
         , H.p {} [ text "Bundle development builds with the ", c "development", text " export condition to get Solid's diagnostics." ]
         ]
@@ -209,10 +223,11 @@ guide snippets = case _ of
         ]
     }
   Stores ->
-    { modules: [ "Solid.Store", "Solid.Collection", "Solid.KeyedArray" ]
+    { modules: [ "Solid.Store", "Solid.Collection", "Solid.KeyedArray", "Solid.Revision" ]
     , content:
         [ H.p {} [ text "Stores hold nested state. Updates are pure ", c "Update", text " values on typed paths, applied to Solid's draft; reads go through cursors, so each row only tracks the fields it shows." ]
         , sample snippets "store"
+        , H.p {} [ text "Use ", c "Store.versionedCollection", text " for full server snapshots. A collection revision belongs to its row and key types. ", c "Store.applyChanges", text " checks for stale revisions and reused IDs at runtime." ]
         ]
     }
   Async ->
@@ -228,7 +243,10 @@ guide snippets = case _ of
     , content:
         [ H.p {} [ c "route @\"/users/:id<int>\"", text " gives its component ", c "params :: Accessor { id :: Int }", text ". Build links from the same pattern with ", c "href", text ". The router handles plain anchors and marks exact pathname and query matches with ", c "aria-current=\"page\"", text ". A row type defines the search parameters." ]
         , sample snippets "router"
-        , H.p {} [ c "Solid.Router.Query", text " caches route data. ", c "Solid.Router.Action", text " supports forms, tracked submissions and revalidation. Router 2 deprecates ", c "useAction", text ". For programmatic mutations, invoke a server function with ", c "call", text " or use ", c "Solid.Action", text "." ]
+        , H.p {} [ c "Router.page", text " passes a reactive parameter record to a leaf page. The router runs its body in ", c "RouteSetup", text ". Queries, navigation, search and router action hooks require this scope. Use ", c "Setup.shared", text " for ordinary setup inside a route." ]
+        , sample snippets "route-query"
+        , H.p {} [ c "Api.greet", text " is the server query in the Start mode section. Pass the loaded data into ordinary components. Use ", c "Router.branch", text " when a keyed child also needs route hooks." ]
+        , H.p {} [ c "Solid.Router.Query", text " caches route data. ", c "Solid.Router.Action", text " supports forms, tracked submissions and revalidation. Router 2 deprecates ", c "useAction", text ". For programmatic mutations, use ", c "Mutation.useMutation", text " or ", c "Solid.Action", text "." ]
         ]
     }
   Ssr ->
@@ -236,11 +254,15 @@ guide snippets = case _ of
     , content:
         [ H.p {} [ text "Render on the server with ", c "renderToString", text ", await server data with ", c "renderToStringAsync", text ", or stream with ", c "renderToReadableStream", text ". Hydrate the same view on the client." ]
         , sample snippets "ssr"
+        , H.h3 {} "Share request inputs"
+        , H.p {} [ c "Application.component", text " gives access to the request clock, locale, time zone, seed and typed flags. ", c "Render.flag", text " requires a Boolean field in the declared schema." ]
+        , sample snippets "application-flags"
+        , H.p {} [ text "Pass the same app to ", c "Application.render", text " and ", c "Application.hydrate", text ". Use ", c "Render.capture { premium: true }", text " with ", c "Application.renderWith", text " to override defaults per request. Embed the returned payload with ", c "Application.scriptData", text ". Keep secrets out of these inputs. Nested components use ", c "Application.element", text " and share the validated snapshot." ]
         , H.p {} [ c "createAsync", text " loads in the browser by default. Supply ", c "ssr: serialized", text " or ", c "ssr: withCodec codec", text " to ", c "createAsyncWith", text " to send the server-loaded value to hydration. Use ", c "renderToStringWithHead", text " to collect ", c "Solid.Meta", text " tags when assembling the document yourself." ]
         ]
     }
   StartMode ->
-    { modules: [ "Solid.Start.ServerFunction", "Solid.Start.Read", "Solid.Start.Mutation", "Solid.Start.UseServer", "Solid.Start.RequestEvent", "Solid.Start.Response", "Solid.Start.Middleware" ]
+    { modules: [ "Solid.Start.ServerFunction", "Solid.Start.Read", "Solid.Start.Mutation", "Solid.Revision", "Solid.Start.UseServer", "Solid.Start.RequestEvent", "Solid.Start.Response", "Solid.Start.Middleware" ]
     , content:
         [ H.p {} [ text "Export an ", c "app", text " component from module ", c "App", text " and run ", c "spago build", text " before starting Vite. The wrapper accepts PureScript module names for ", c "start.app", text " and ", c "start.middleware", text ". A middleware module exports ", c "middleware :: MiddlewareFn", text "." ]
         , plain "import { defineConfig } from \"vite\";\nimport solid from \"purs-solid/vite\";\n\nexport default defineConfig({ plugins: [solid({ start: true, ssr: true })] });"
@@ -248,6 +270,16 @@ guide snippets = case _ of
         , H.p {} [ text "Re-export ", c "Solid.Start.UseServer", text " from a server module and define its functions with ", c "serverQuery", text " or ", c "serverMutation", text ". Use ", c "Serializable", text " arguments and results." ]
         , sample snippets "server-function"
         , H.p {} [ text "Inside a route, use ", c "useQuery Api.greet name", text " for a cached read or ", c "load Api.greet", text " for an uncached loader. Use ", c "useMutation", text " for writes. For redirects or response headers, wrap ", c "serverReply", text " with ", c "serverAction", text "." ]
+        , H.h3 {} "Save an edit against its original revision"
+        , H.p {} [ text "A query can return ", c "Read.snapshot userId version profile", text ". Keep that snapshot when editing starts. ", c "Mutation.edit", text " copies its ID and revision, checks the patch fields and rejects identity edits." ]
+        , sample snippets "revision-edit"
+        , H.p {} [ text "In an event, call ", c "save.submit (rename original name)", text ". On the server, ", c "Mutation.versioned", text " passes the ID, expected revision and change to an adapter. Verify authorization and compare the revision atomically with the database write. A conflict returns ", c "Left { currentRevision }", text "." ]
+        , H.p {} "Pass the endpoint, original snapshot and draft accessor to the button. A conflict reaches the success branch because the server answered. A failed request reaches the failure branch."
+        , sample snippets "revision-save"
+        , H.h3 {} "Handle every mutation state"
+        , H.p {} [ c "Mutation.view", text " requires all four branches. An ordinary write calls ", c "failed", text " with the error alone. A ", c "Mutation.Retryable", text " endpoint also supplies a click handler for that failed attempt." ]
+        , sample snippets "mutation-states"
+        , H.p {} [ c "Mutation.idempotent", text " takes an authentication action and a keyed write. A retry reuses the input and key. The process cache retains successes for five minutes. Persist the key and result with the write for durable retries." ]
         ]
     }
   Testing ->
