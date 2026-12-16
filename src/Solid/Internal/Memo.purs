@@ -1,5 +1,6 @@
 module Solid.Internal.Memo
-  ( MemoOptions
+  ( guardSignal
+  , MemoOptions
   , createMemo
   , createMemoWith
   , createWritableMemo
@@ -16,6 +17,13 @@ import Solid.Internal.Scope (Sink)
 import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
 import Solid.Signal (Setter, Signal)
+
+guardSignal :: forall a. Signal a -> Setup (Signal a)
+guardSignal (get /\ set) = Setup do
+  parts <- runEffectFn2 guardSignalImpl get set
+  pure (parts.get /\ parts.set)
+
+foreign import guardSignalImpl :: forall a. EffectFn2 (Accessor a) (Setter a) { get :: Accessor a, set :: Setter a }
 
 type MemoOptions a =
   ( name :: String

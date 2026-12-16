@@ -8,6 +8,14 @@ const guard = () => {
   };
 };
 
+export const guardSignalImpl = (get, set) => {
+  const check = guard();
+  return {
+    get: () => { check(); return get(); },
+    set: (update) => { check(); return set(update); },
+  };
+};
+
 // Synchronous memos can carry promises or async iterables as ordinary data.
 // Box them so Solid never assimilates the result. Compare original values.
 const boxedOptions = ({ equals, ...options }) => ({

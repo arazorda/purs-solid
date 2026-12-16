@@ -16,6 +16,10 @@ import Effect.Exception (message)
 import Effect.Ref as Ref
 import Partial.Unsafe (unsafeCrashWith)
 import Solid.Async as Async
+import Solid.Internal.Setup (Owned(..))
+import Solid.Internal.Scope (EventFor(..))
+import Solid.Internal.Tracked (Memo(..))
+import Solid.Owned as Owned
 import Solid.Internal.Memo (createMemo, createWritableMemo, createWritableMemoWith)
 import Solid.Reactivity (createEffect, createEffectWith, createEffect_, createReaction, createRenderEffect_, flush, track, withFlush)
 import Solid.Scope as Scope
@@ -38,6 +42,21 @@ spec = describe "Solid.Reactivity" do
     liftEffect parts.dispose
     result <- liftEffect (Exception.try (getCommitted parts.memo))
     isLeft result `shouldEqual` true
+
+  solidIt "guards both sides of a scoped signal if foreign code retains the callbacks" do
+    let Owned setup = Owned.signal 1
+    parts <- liftEffect $ createRoot \dispose -> do
+      state <- setup
+      let
+        Memo read = state.value
+        Event write = state.set 2
+      pure { read, write, dispose }
+    liftEffect parts.write
+    liftEffect flush
+    liftEffect (getCommitted parts.read) >>= flip shouldEqual 2
+    liftEffect parts.dispose
+    liftEffect (Exception.try (getCommitted parts.read)) >>= isLeft >>> shouldEqual true
+    liftEffect (Exception.try parts.write) >>= isLeft >>> shouldEqual true
 
   solidIt "refuses escaped async reads and reaction tracking after disposal" do
     parts <- liftEffect $ createRoot \dispose -> do

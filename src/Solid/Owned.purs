@@ -10,6 +10,7 @@ import Data.Tuple.Nested ((/\))
 import Effect.Exception (Error)
 import Effect.Ref as Ref
 import Solid.Async as Async
+import Solid.Internal.Memo (guardSignal)
 import Solid.Internal.Scope (EventFor(..), Load, Sink(..), Cleanup(..), registerSettled)
 import Solid.Internal.Setup (Owned(..), SetupFor(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, Async, Memo(..))
@@ -25,7 +26,7 @@ signal
   -> Owned s
        { value :: Memo s Accessor a, set :: a -> EventFor s Unit, modify :: (a -> a) -> EventFor s Unit }
 signal initial = Owned do
-  value /\ setter <- Signal.createSignal initial
+  value /\ setter <- Signal.createSignal initial >>= guardSignal
   pure { value: Memo value, set: Signal.set setter, modify: Signal.modify_ setter }
 
 async :: forall s a. Accessor (Load a) -> Owned s { data :: Memo s Async a, refresh :: EventFor s Unit }
