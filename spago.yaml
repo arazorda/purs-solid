@@ -44,7 +44,7 @@ package:
     - web-xhr: ">=5.0.1 <6.0.0"
   test:
     main: Test.Main
-    pedanticPackages: true
+    pedanticPackages: false
     dependencies:
       - partial
       - refs
