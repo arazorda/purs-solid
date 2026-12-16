@@ -1,7 +1,7 @@
 // Public API examples the type checker must accept or reject. Each rejected case is
 // its own module, compiled in one `purs` run against the built library.
 import { execFileSync } from "node:child_process";
-import { cpSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checks, rootDir } from "../support.mjs";
@@ -85,12 +85,12 @@ data Opaque = Opaque String
 `;
 
 const accepted = [
-  ['KeyedArray "id" Refined.UserId { id :: Refined.UserId, name :: String } -> Setup JSX', '\\initial -> do { users <- Store.collection @"id" initial; pure $ Control.forEachRow users \\user -> H.li {} (_.name <$> user) }'],
-  ["Component.Component {}", 'Component.scoped \\_ -> do { n <- Owned.signal 0; double <- Reactivity.deriveMemo ((_ * 2) <$> n.value); pure $ H.button { onClick: Event.handler \\_ -> n.modify (_ + 1) } (show <$> double) }'],
-  ["Component.Component {}", 'Component.scoped \\_ -> do { n <- Owned.signal 0; Owned.onSettled (Scope.interval 1000 (n.modify (_ + 1))); pure $ H.p {} (show <$> n.value) }'],
-  ["Component.Component {}", 'Component.scoped \\_ -> do { n <- Owned.signal 0; run <- Event.latest; pure $ H.button { onClick: Event.handler \\_ -> run (pure 1) (const (n.set 1)) } "Run" }'],
-  ["Server.ServerQuery Int String -> Server.ServerMutation String String -> Component.Component { id :: Accessor Int }", " \\getUser saveUser -> Component.component \\props -> do { user <- Query.useQuery getUser props.id; save <- Mutation.useMutation saveUser; pure $ Control.await empty user.data \\current -> H.button { disabled: save.pending, onClick: Event.handle current save.run } current }"],
-  ["Mutation.Retryable Int Int -> Setup JSX", "\\order -> do { save <- Mutation.useMutation order; pure $ H.button { onClick: Event.handler \\_ -> save.retry } \"Retry\" }"],
+  ['KeyedArray "id" Refined.UserId { id :: Refined.UserId, name :: String } -> Setup JSX', '\\initial -> do\n  users <- Store.collection @"id" initial\n  pure $ Control.forEachRow users \\user -> H.li {} (_.name <$> user)'],
+  ["Component.Component {}", 'Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  double <- Reactivity.deriveMemo ((_ * 2) <$> n.value)\n  pure $ H.button { onClick: Event.handler \\_ -> n.modify (_ + 1) } (show <$> double)'],
+  ["Component.Component {}", 'Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  Owned.onSettled (Scope.interval 1000 (n.modify (_ + 1)))\n  pure $ H.p {} (show <$> n.value)'],
+  ["Component.Component {}", 'Component.scoped \\_ -> do\n  n <- Owned.signal 0\n  run <- Event.latest\n  pure $ H.button { onClick: Event.handler \\_ -> run (pure 1) (const (n.set 1)) } "Run"'],
+  ["Server.ServerQuery Int String -> Server.ServerMutation String String -> Component.Component { id :: Accessor Int }", " \\getUser saveUser -> Component.component \\props -> do\n  user <- Query.useQuery getUser props.id\n  save <- Mutation.useMutation saveUser\n  pure $ Control.await empty user.data \\current -> H.button { disabled: save.pending, onClick: Event.handle current save.run } current"],
+  ["Mutation.Retryable Int Int -> Setup JSX", "\\order -> do\n  save <- Mutation.useMutation order\n  pure $ H.button { onClick: Event.handler \\_ -> save.retry } \"Retry\""],
   ["Accessor Refined.SafeUrl -> JSX", "\\url -> H.a { href: url } \"link\""],
   ["Maybe JSX", 'DOM.customElement "x-number" { "on:number": DOM.customEvent Codec.int (const (pure unit)) } []'],
   ["Accessor Int -> Setup (Int -> Accessor Boolean)", "Store.createSelector identity"],
@@ -135,6 +135,7 @@ const rejected = [
   ["caching a mutation", "Server.ServerMutation Int Int -> Query.Query Int Int", "Query.queryServer", "QueryMode"],
   ["loading a mutation", "Server.ServerMutation Int Int -> Int -> Async.Load Int", "Server.load", "QueryMode"],
   ["coercing a mutation", "Server.ServerMutation Int Int -> Server.ServerQuery Int Int", "coerce", "Coercible"],
+  ["missing revision", "Server.ServerMutation (Mutation.Change String) (Either Mutation.Conflict Int) -> Setup (Event.Event Unit)", "\\save -> do\n  controls <- Mutation.useMutation save\n  pure (controls.submit { change: \"edit\" })", "expectedRevision"],
   ["retrying a plain write", "Server.ServerMutation Int Int -> Setup (Event.Event Unit)", "\\save -> _.retry <$> Mutation.useMutation save", "retry"],
   ["forged URL binding dictionary", "Unit", "unit\nnewtype FakeUrl = FakeUrl String\ninstance DOM.ToBinding FakeUrl Refined.SafeUrl", "Overlapping type class instances"],
   ["forged identity dictionary", "Unit", "unit\ndata FakeKey = FakeKey Int\ninstance Keyed.StableIdentity FakeKey", "Overlapping type class instances"],
@@ -328,21 +329,24 @@ try {
 
   let output = "";
   try {
-    execFileSync(bin("purs"), ["compile", ...sources, join(dir, "*.purs"), "-o", join(dir, "output")], {
+    execFileSync(bin("purs"), ["compile", "--json-errors", ...sources, join(dir, "*.purs"), "-o", join(dir, "output")], {
       cwd: rootDir,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
   } catch (error) {
+    if (!error.stdout) throw error;
     output = error.stdout;
   }
 
   const errors = new Map();
-  for (const block of output.split(/^Error (?:found|\d+ of \d+):$/m).slice(1)) {
-    const module = block.match(/in module (\S+)/)?.[1];
-    if (module) errors.set(module, block.replace(/\s+/g, " "));
+  for (const error of JSON.parse(output || '{"errors":[]}').errors) {
+    if (!error.moduleName?.startsWith("Types.") || error.errorCode === "ErrorParsingModule")
+      throw new Error(error.filename + ": " + error.message);
+    errors.set(error.moduleName, error.message.replace(/\s+/g, " "));
   }
 
+  expect("accepted cases produce code", existsSync(join(dir, "output", "Types.Accepted", "index.js")), true);
   expect("accepted cases compile", errors.get("Types.Accepted") ?? null, null);
   rejected.forEach(([why, , , fragment], i) => {
     const error = errors.get(`Types.Rejected${i}`) ?? "";
