@@ -25,6 +25,9 @@ type Snippets = String -> Array { kind :: String, value :: String }
 repo :: String
 repo = "https://github.com/arazorda/purs-solid"
 
+pursuit :: String
+pursuit = "https://pursuit.purescript.org/packages/purescript-purs-solid"
+
 sample :: Snippets -> String -> JSX
 sample snippets name = H.pre { class: "code" } (H.code {} (map render (snippets name)))
   where
@@ -48,11 +51,11 @@ table headers rows = H.div { class: "table-wrap" }
 
 header :: JSX
 header = H.header { class: "top" }
-  [ H.a { class: "brand", href: href @"/" {} } [ H.span { class: "mark" } "λ", text "purs-solid" ]
-  , H.nav {}
+  [ H.a { class: "brand", "aria-label": "purs-solid home", href: href @"/" {} } [ H.span { class: "mark" } "λ", H.span { class: "wordmark" } "purs-solid" ]
+  , H.nav { "aria-label": "Main" }
       [ H.a { href: href @"/docs" {} } "Docs"
       , H.a { href: href @"/examples" {} } "Examples"
-      , H.a { href: urlOrHash "/api/", rel: "external" } "API"
+      , H.a { href: urlOrHash pursuit, rel: "external" } "API"
       , H.a { href: urlOrHash repo } "GitHub"
       ]
   ]
@@ -63,7 +66,7 @@ footer = H.footer { class: "bottom" }
       [ text "purs-solid · ISC license · "
       , H.a { href: urlOrHash repo } "GitHub"
       , text " · "
-      , H.a { href: urlOrHash "/api/", rel: "external" } "API reference"
+      , H.a { href: urlOrHash pursuit, rel: "external" } "API on Pursuit"
       ]
   ]
 
@@ -76,20 +79,22 @@ landing snippets = fragment
           [ H.p { class: "eyebrow" } "PureScript bindings for Solid 2"
           , H.h1 {} "Fine-grained reactivity, checked by the compiler."
           , H.p { class: "lead" }
-              "Signals, stores, async data, server rendering and hydration, a typed router and start mode, through Solid's public API. Compile-time phases, scoped regions, validated boundaries and a static import checker reject bugs that plain JS only warns about at runtime."
+              "Build Solid 2 apps in PureScript with signals, stores, server rendering and a typed router. Catch mistakes in reactive code before it runs."
           , H.div { class: "actions" }
               [ H.a { class: "button primary", href: href @"/docs" {} } "Read the docs"
               , H.a { class: "button", href: href @"/examples" {} } "Live examples"
-              , H.a { class: "button", href: urlOrHash "/docs#type-safety" } "Type safety model"
-              , H.a { class: "button", href: urlOrHash "/docs#solid-differences" } "Solid 2 + TS vs. purs-solid"
-              , H.a { class: "button", href: urlOrHash repo } "View on GitHub"
+              ]
+          , H.div { class: "guide-links" }
+              [ H.a { href: urlOrHash "/docs#type-safety" } "Type safety model"
+              , H.a { href: urlOrHash "/docs#solid-differences" } "Compare with Solid + TS"
               ]
           ]
       , H.section { class: "demo" }
           [ H.div { class: "demo-code" } (sample snippets "counter")
           , H.div { class: "demo-live" }
-              [ H.p { class: "caption" } "Rendered at build time, hydrated in your browser:"
+              [ H.p { class: "caption" } "Try the counter"
               , H.div { id: "demo" } (Component.element counter {})
+              , H.p { class: "demo-note" } "Rendered at build time and hydrated in your browser."
               ]
           ]
       , H.section { class: "features" }
@@ -181,7 +186,7 @@ docs snippets = fragment
   , Meta.meta { name: "description", content: "A guide to purs-solid: type safety, components, reactivity, stores, async, routing, SSR, start mode and differences from Solid 2." }
   , H.div { class: "docs" }
       [ H.nav { id: "toc", class: "toc", "aria-label": "Contents" } (Component.element toc {})
-      , H.main {} (concatMap section sections)
+      , H.main {} ([ H.h1 { class: "guide-title" } "PureScript guide" ] <> concatMap section sections)
       ]
   ]
   where
@@ -197,7 +202,7 @@ docs snippets = fragment
   api [] = []
   api modules =
     [ H.p { class: "api" } $ [ text "API: " ] <> concatMap
-        (\name -> [ H.a { href: urlOrHash ("/api/" <> name <> ".html"), rel: "external" } (c name), text " " ])
+        (\name -> [ H.a { href: urlOrHash (pursuit <> "/docs/" <> name), rel: "external" } (c name), text " " ])
         modules
     ]
 

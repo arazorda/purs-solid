@@ -4,7 +4,7 @@ PureScript bindings for [Solid 2.0](https://github.com/solidjs/solid): fine-grai
 
 The bindings use Solid's public APIs while moving runtime conventions into the type system: capability-scoped phases (`Setup`, `Owned s`, `RouteSetup`, `AppSetup`, `ServerDecl`, `Managed`, `Settled`, `Event`, `Load`, `Read`, `Action`), rank-2 regions (`Component.scoped`, `Root.withRoot`), validated boundaries (`SafeUrl`, `TrustedHtml`, `Codec`), and a strict static import checker (`purs-solid check --strict`) that isolates escape hatches in the optional `purs-solid-unsafe` package. See [Solid 2 + TypeScript vs. purs-solid](docs/vs-solid-typescript.md), the [type-safety and migration guide](docs/type-safety.md), and [design notes](docs/design.md).
 
-[Guide](https://purs-solid.vercel.app/docs/) · [API reference](https://purs-solid.vercel.app/api/) · [Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid/0.3.0) · [Compiled examples](site/src/Site/Samples/Boundaries.purs)
+[Guide](https://purs-solid.vercel.app/docs/) · [API reference on Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid) · [Compiled examples](site/src/Site/Samples/Boundaries.purs)
 
 > 0.3.0 includes breaking changes since 0.2.0. See the [type-safety and migration guide](docs/type-safety.md) for the new APIs. Use the matching `v0.3.0` Vite wrapper for typed lazy imports.
 
@@ -194,7 +194,7 @@ npm run test:all
 | `npm run test:types` | compiler examples and application import checks |
 | `npm run test:compiled` | a fixture with every field kind, from purs and purs-backend-es output, through the runtime path and through compiled templates (`vite/compile.mjs`): the same server HTML, hydration that claims every element, and the same DOM after each interaction |
 | `npm run test:apps:runtime` | the start-mode and dev suites with `compileViews: false` |
-| `npm run build:site` | the landing page, guide and API reference (`site/`) into `site/dist`; its code samples are compiled regions of `site/src` |
+| `npm run build:site` | the landing page, guide and live examples (`site/`) into `site/dist`; its code samples are compiled regions of `site/src` |
 | `npm run gen:dom` | regenerates `Solid.DOM.HTML`, `Solid.DOM.SVG` and `Solid.Internal.Names` |
 | `npm run format`, `npm run format:check` | purs-tidy over the library, tests, examples and site |
 | `npm run bench`, `npm run bench -- --compiled`, `npm run bench:reference` | the rows benchmark with the runtime renderer, compiled views, and plain Solid JSX |

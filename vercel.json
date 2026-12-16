@@ -3,5 +3,22 @@
   "framework": null,
   "installCommand": "npm ci",
   "buildCommand": "npm run build:site",
-  "outputDirectory": "site/dist"
+  "outputDirectory": "site/dist",
+  "redirects": [
+    {
+      "source": "/api",
+      "destination": "https://pursuit.purescript.org/packages/purescript-purs-solid",
+      "permanent": true
+    },
+    {
+      "source": "/api/index.html",
+      "destination": "https://pursuit.purescript.org/packages/purescript-purs-solid",
+      "permanent": true
+    },
+    {
+      "source": "/api/:module.html",
+      "destination": "https://pursuit.purescript.org/packages/purescript-purs-solid/docs/:module",
+      "permanent": true
+    }
+  ]
 }

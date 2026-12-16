@@ -1,14 +1,14 @@
-// npm run build:site [-- --no-api]
+// npm run build:site
 //
 // Compiles the site's views with `purs-solid/vite` for both SSR and browser
-// hydration, prerenders `/` and `/docs` to static HTML with `Solid.Router` and
-// `Solid.Meta`, and adds the API reference (`spago docs`) under `api/`.
+// hydration, then prerenders the landing page, guide and examples with
+// `Solid.Router` and `Solid.Meta`.
 // Code samples are `-- region name` … `-- endregion` blocks of site/src, so
 // everything the pages show has been compiled.
 
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { argv, env } from "node:process";
+import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 import { rootDir, run } from "../test/support.mjs";
 
@@ -132,14 +132,5 @@ writeRoute(["examples", "sierpinski"], "Sierpinski · Examples · purs-solid", p
 env.SITE_TARGET = "client";
 run("vite", ["build", "--config", viteConfig]);
 delete env.SITE_TARGET;
-
-if (!argv.includes("--no-api")) {
-  run("spago", ["docs"]);
-  cpSync(join(rootDir, "generated-docs", "html"), join(outDir, "api"), { recursive: true });
-  const modules = new Set(readdirSync(join(outDir, "api")));
-  for (const [, file] of pages.docs.html.matchAll(/href="\/api\/([^"]+\.html)"/g)) {
-    if (!modules.has(file)) throw new Error("Missing API documentation for " + file);
-  }
-}
 
 console.log(`[site] ${regions.size} samples, pages written to ${outDir}`);

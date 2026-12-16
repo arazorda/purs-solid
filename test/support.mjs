@@ -24,9 +24,9 @@ export const serve = (routes) =>
     const server = createServer(async (request, response) => {
       const route = routes[request.url.split("?")[0]];
       if (route === undefined) return void response.writeHead(404).end();
-      const isFile = route.endsWith(".js");
-      response.writeHead(200, { "content-type": isFile ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8" });
-      response.end(isFile ? await readFile(route) : route);
+      const mime = route.endsWith(".js") ? "text/javascript" : route.endsWith(".css") ? "text/css" : null;
+      response.writeHead(200, { "content-type": `${mime ?? "text/html"}; charset=utf-8` });
+      response.end(mime ? await readFile(route) : route);
     });
     server.listen(0, "127.0.0.1", () => resolve({ server, origin: `http://127.0.0.1:${server.address().port}` }));
   });

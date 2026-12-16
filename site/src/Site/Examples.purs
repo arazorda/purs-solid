@@ -14,6 +14,7 @@ import Examples.SolidSite.Sierpinski as ExSierpinski
 import Examples.SolidSite.Stores as ExStores
 import Examples.TodoMVC as ExTodo
 import Solid.Component as Component
+import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, fragment, text)
 import Solid.Meta as Meta
@@ -132,7 +133,7 @@ allExamples =
     , pursUrl: repoBase <> "examples/src/SolidSite/Async.purs"
     , tagline: "Dependent async memos with derived writable signals, stale-while-revalidate transitions, and zero sync effects."
     , description: "Two chained async lookups (State → City). Picking a new state disables the city dropdown via isPending while keeping the previous committed selection visible until the new city list resolves, then resets the city automatically."
-    , stageHint: "Pick a city, then switch states. Watch the city select disable while loading while the selection text stays consistent until both settle together."
+    , stageHint: "Pick a city, then switch states. The city menu locks while new cities load. Both selections update together."
     , stageClass: "example-stage-default"
     , safetySummary: "Async a cannot be read outside Control.awaitMemo; derived writable memos stay region-bound in Component.scoped; no reactive reads after await."
     , perfBadge: "Exact DOM & transition parity"
@@ -167,7 +168,7 @@ allExamples =
     , tagline: "Fine-grained nested store updates with composed paths, memoized total, and empty fallback."
     , description: "A shopping cart backed by Solid's store proxy. Incrementing a quantity updates only that single text node without recreating the <li> row; decrementing to 0 removes the item in the same batch."
     , stageHint: "Click + or − on any item, add mugs, or decrement everything to 0 to trigger the empty fallback."
-    , stageClass: "example-stage-default"
+    , stageClass: "example-stage-default stage-stores"
     , safetySummary: "Pure Store.Update paths checked at the field level; Store.update only compiles in Event/Action; focusKey cursors never mutate state."
     , perfBadge: "2.7 ms vs. 2.4 ms (add 50 items)"
     , safety:
@@ -198,7 +199,7 @@ allExamples =
     , tagline: "Keyed selection across 1,000 rows where each click notifies only the 2 affected rows."
     , description: "Renders 1,000 rows and counts how many rows re-ran on the last click. Selecting a new row updates only the old row and the new row (2); clicking the already-selected row updates 0."
     , stageHint: "Click any row in the scrollable 1,000-row list. Watch the counter drop from 1000 to 2 (or 0 when re-clicking the active row)."
-    , stageClass: "example-stage-default"
+    , stageClass: "example-stage-default stage-projections"
     , safetySummary: "No impure side-effects in render accessors; Store.createSelector encapsulates the projection safely; Event.latest cancels superseded timers."
     , perfBadge: "20.2 ms mount · 2 rows notified"
     , safety:
@@ -266,7 +267,7 @@ allExamples =
     , pursUrl: repoBase <> "examples/src/SolidSite/Sierpinski.purs"
     , tagline: "60fps requestAnimationFrame animation running while 364 idle-callback async memos update 729 hoverable dots atomically."
     , description: "Solid 2.0's concurrent rendering stress test: 364 intermediate Triangle components each schedule a 0.8 ms idle-callback async memo (~291 ms total CPU work per tick) while the container scales smoothly at 60fps and all 729 dots stay hover-responsive."
-    , stageHint: "Hover over any dot while the triangle scales and counts 1 → 10. All 729 dots flip atomically on each tick without dropping frames."
+    , stageHint: "Hover over a dot to highlight it. All 729 dots count from 1 to 10 together."
     , stageClass: "example-stage-sierpinski"
     , safetySummary: "Control.loadingScope passes an opaque Boundary token so 729 leaves share one <Loading>; Browser.onAnimationFrame & Browser.idle cancel automatically."
     , perfBadge: "60.2 fps · 16.8 ms max frame · 0.2 ms hover"
@@ -355,7 +356,7 @@ examplesIndex _ = fragment
           [ H.p { class: "eyebrow" } "Solid 2.0 examples · rebuilt in PureScript"
           , H.h1 {} "Live examples, tested head-to-head against Solid 2."
           , H.p { class: "lead" }
-              "Every example below is a faithful rebuild of an official Solid 2.0 demo from solidjs.com or solidjs/solid. Each runs live in your browser, passes 141 Playwright DOM and interaction parity checks against Solid's verbatim TSX across both runtime and compiled views, and clears purs-solid check --strict with zero FFI and zero Solid.Unsafe."
+              "Try six official Solid demos rebuilt in PureScript. Compare the source, see what the compiler catches and explore performance measurements for each example."
           , H.div { class: "actions" }
               [ H.a { class: "button primary", href: href @"/examples/todo" {} } "Try TodoMVC live"
               , H.a { class: "button", href: href @"/examples/sierpinski" {} } "Try 60fps Sierpinski"
@@ -477,6 +478,7 @@ examplePage snippets slug =
   switcherPill active item =
     H.a
       { class: { "switcher-pill": true, active: item.slug == active }
+      , "aria-current": if item.slug == active then Aria.Page else Aria.NotCurrent
       , href: urlOrHash item.path
       }
       item.navLabel

@@ -7,9 +7,10 @@ import { join } from "node:path";
 import { checks, launch, rootDir, serve, watchProblems } from "../support.mjs";
 
 const { expect, report } = checks("site");
+const pursuit = "https://pursuit.purescript.org/packages/purescript-purs-solid";
 const distDir = join(rootDir, "site", "dist");
 if (!existsSync(join(distDir, "index.html"))) {
-  throw new Error("site/dist is missing; run `npm run build:site -- --no-api` first");
+  throw new Error("site/dist is missing; run `npm run build:site` first");
 }
 
 const landingHtml = readFileSync(join(distDir, "index.html"), "utf8");
@@ -47,7 +48,6 @@ const { server, origin } = await serve({
   "/examples/sierpinski/": markSsr(sierpinskiHtml),
   "/client.js": join(distDir, "client.js"),
   "/style.css": join(distDir, "style.css"),
-  "/api/": "<!doctype html><html><head><title>API Docs</title></head><body><h1>API Reference</h1></body></html>",
 });
 
 const browser = await launch();
@@ -86,6 +86,12 @@ try {
   expect("Type safety section rendered", await tab.textContent("#type-safety h2"), "Type safety and enforcement");
   expect("Solid differences section rendered", await tab.textContent("#solid-differences h2"), "Solid 2 + TS vs. purs-solid");
   expect("All 13 comparison cards rendered", await tab.evaluate(() => document.querySelectorAll("#solid-differences .compare").length), 13);
+
+  const modules = await tab.locator(".api a").evaluateAll(links =>
+    links.map(link => ({ name: link.textContent, href: link.href }))
+  );
+  expect("guide links include Solid.Signal", modules.some(link => link.name === "Solid.Signal"), true);
+  expect("every module links to its Pursuit docs", modules.every(link => link.href === `${pursuit}/docs/${link.name}`), true);
 
   // 3. Click brand link -> instant SPA transition back to `/`
   await tab.click("header.top a.brand");
@@ -133,10 +139,13 @@ try {
   await tab.waitForFunction(() => document.querySelector("#example-live p")?.textContent === "Rows that re-ran on the last click: 2");
   expect("live Projections example works inside site", await tab.textContent("#example-live p"), "Rows that re-ran on the last click: 2");
 
-  // 5. External `/api/` link bypasses router and loads static API docs
-  await tab.click('header.top nav a[href="/api/"]');
-  await tab.waitForFunction(() => document.title === "API Docs");
-  expect("API link loaded static page outside router", await tab.textContent("h1"), "API Reference");
+  // 5. Keep tests offline while verifying real external navigation to Pursuit.
+  expect("API docs are hosted externally", existsSync(join(distDir, "api")), false);
+  expect("footer links to Pursuit", await tab.getAttribute('footer.bottom a[rel="external"]', "href"), pursuit);
+  await tab.route(pursuit, route => route.fulfill({ contentType: "text/html", body: "<h1>Pursuit</h1>" }));
+  await tab.click('header.top nav a[rel="external"]');
+  await tab.waitForURL(pursuit);
+  expect("API link bypasses the site router", await tab.evaluate(() => window.__spa), undefined);
 
   expect("no page errors or warnings during landing + SPA tour", problems, []);
   await tab.close();
@@ -196,6 +205,66 @@ try {
   expect("hash filter stays on /examples/todo", await todoTab.evaluate(() => location.pathname + location.hash), "/examples/todo#/active");
   expect("no page errors or warnings on direct /examples/todo load", todoProblems, []);
   await todoTab.close();
+
+  // Verify real styles, including dynamic content after each demo has mounted.
+  const layouts = await browser.newPage({ reducedMotion: "reduce" });
+  const routes = {
+    "/": "#demo button",
+    "/docs": "#toc a.active",
+    "/examples": ".example-card",
+    "/examples/todo": ".new-todo",
+    "/examples/actions": "#example-live form",
+    "/examples/async": "#example-live select",
+    "/examples/stores": "#example-live li",
+    "/examples/projections": "#example-live li",
+    "/examples/sierpinski": "#example-live .dot",
+  };
+  for (const [route, ready] of Object.entries(routes)) {
+    await layouts.goto(origin + route);
+    await layouts.waitForSelector(ready);
+    expect(`${route} stylesheet applied`, await layouts.locator("header.top").evaluate(el => getComputedStyle(el).position), "sticky");
+    for (const width of [1440, 1024, 768, 390, 320]) {
+      await layouts.setViewportSize({ width, height: 800 });
+      const fits = await layouts.evaluate(() => {
+        const header = document.querySelector("header.top");
+        const nav = header.querySelector("nav").getBoundingClientRect();
+        return document.documentElement.scrollWidth <= innerWidth &&
+          header.querySelector(".brand").getBoundingClientRect().right <= nav.left &&
+          nav.right <= innerWidth;
+      });
+      expect(`${route} fits at ${width}px`, fits, true);
+    }
+
+    // Exercise the narrow layout with real controls and changing state.
+    const live = layouts.locator("#example-live");
+    if (route === "/examples/async") {
+      await live.locator("select").first().selectOption("Texas");
+      await layouts.waitForSelector("#example-live select:disabled");
+      await live.getByText("Selection: Houston, Texas").waitFor();
+    } else if (route === "/examples/actions") {
+      await live.getByLabel("Fail the next save").check();
+      const todo = live.getByLabel("Try optimistic actions");
+      await todo.click();
+      await live.getByText("The server rejected that change.").waitFor();
+      expect("failed toggle rolls back on mobile", await todo.isChecked(), false);
+    } else if (route === "/examples/stores") {
+      for (let i = 0; i < 3; i++) await live.getByRole("button", { name: "−" }).first().click();
+      await live.getByText("Your cart is empty.").waitFor();
+      await live.getByRole("button", { name: "Add a mug" }).click();
+      expect("empty cart recovers on mobile", await live.locator("p").textContent(), "Total: $12");
+    } else if (route === "/examples/sierpinski") {
+      const visible = await live.evaluate(stage => {
+        const bounds = stage.getBoundingClientRect();
+        return [...stage.querySelectorAll(".dot")].filter(dot => {
+          const rect = dot.getBoundingClientRect();
+          return rect.left >= bounds.left && rect.right <= bounds.right &&
+            rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+        }).length;
+      });
+      expect("all triangle dots fit on mobile", visible, 729);
+    }
+  }
+  await layouts.close();
 } finally {
   await browser.close();
   server.close();

@@ -30,7 +30,7 @@
     "bench:jfb": "node test/bench/js-framework-benchmark/run.mjs",
     "gen:dom": "node scripts/gen-dom.mjs",
     "build:site": "spago build && node site/build.mjs",
-    "test:site": "npm run build:site -- --no-api && node test/site/run-site.mjs",
+    "test:site": "npm run build:site && node test/site/run-site.mjs",
     "format": "purs-tidy format-in-place \"src/**/*.purs\" \"test/**/*.purs\" \"unsafe/src/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
     "format:check": "purs-tidy check \"src/**/*.purs\" \"test/**/*.purs\" \"unsafe/src/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
     "build:example:hackernews": "spago build && vite build --config examples/src/HackerNews/Host/vite.config.mjs",
