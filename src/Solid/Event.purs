@@ -4,7 +4,11 @@ module Solid.Event
   ( module Exports
   , handler
   , handle
+  , Task
+  , Policy(..)
+  , createTask
   , send
+  , sendDetached
   , preventDefault
   , stopPropagation
   , modifyRef
@@ -17,7 +21,9 @@ import Prelude
 
 import Data.Either (Either)
 import Data.Maybe (Maybe(..))
-import Effect.Aff (launchAff_, try)
+import Effect (Effect)
+import Effect.Aff (launchAff_, try, runAff, killFiber, error)
+import Solid.Internal.Setup (Setup)
 import Effect.Class (liftEffect)
 import Effect.Exception (Error)
 import Effect.Ref (Ref)
@@ -40,8 +46,28 @@ handle input respond e = Dispatch do
   captured <- getCommitted input
   case respond captured e of Event run -> run
 
-send :: forall a. Load a -> (Either Error a -> Event Unit) -> Event Unit
-send (Load work) respond = Event $ launchAff_ do
+-- | One independent lane per createTask, closed on owner disposal.
+foreign import data Task :: Type
+
+data Policy = Latest | Queue | Parallel
+
+createTask :: Policy -> Setup Task
+createTask = case _ of
+  Latest -> createTaskImpl "latest"
+  Queue -> createTaskImpl "queue"
+  Parallel -> createTaskImpl "parallel"
+
+foreign import createTaskImpl :: String -> Setup Task
+foreign import schedule :: forall a. Task -> ((a -> Effect Unit) -> Effect (Effect Unit)) -> (a -> Event Unit) -> Event Unit
+
+send :: forall a. Task -> Load a -> (Either Error a -> Event Unit) -> Event Unit
+send task (Load work) = schedule task \finish -> do
+  fiber <- runAff finish work
+  pure (launchAff_ (killFiber (error "Event task cancelled") fiber))
+
+-- | Explicit opt-in for independent work that must outlive the owner.
+sendDetached :: forall a. Load a -> (Either Error a -> Event Unit) -> Event Unit
+sendDetached (Load work) respond = Event $ launchAff_ do
   outcome <- try work
   case respond outcome of Event run -> liftEffect run
 

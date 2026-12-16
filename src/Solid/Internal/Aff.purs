@@ -1,6 +1,7 @@
 -- | Internal: not part of the public API.
 module Solid.Internal.Aff
   ( AffPromise
+  , start
   , affPromise
   ) where
 

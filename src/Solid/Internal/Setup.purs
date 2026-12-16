@@ -1,6 +1,7 @@
 -- | Internal: not part of the public API.
 module Solid.Internal.Setup
-  ( Setup(..)
+  ( Setup
+  , SetupFor(..)
   , runSetup
   , class MonadReactive
   , liftReactive
@@ -10,21 +11,26 @@ import Prelude
 
 import Control.Monad.Rec.Class (class MonadRec)
 import Effect (Effect)
+import Solid.Internal.View (Universal)
 
 -- | Code that runs inside a reactive owner: a component body, a `createRoot`
 -- | body, a list-item mapper.
-newtype Setup a = Setup (Effect a)
+newtype SetupFor (env :: Type) a = Setup (Effect a)
 
-derive newtype instance Functor Setup
-derive newtype instance Apply Setup
-derive newtype instance Applicative Setup
-derive newtype instance Bind Setup
-derive newtype instance Monad Setup
-derive newtype instance MonadRec Setup
-derive newtype instance Semigroup a => Semigroup (Setup a)
-derive newtype instance Monoid a => Monoid (Setup a)
+type role SetupFor nominal nominal
 
-runSetup :: forall a. Setup a -> Effect a
+type Setup = SetupFor Universal
+
+derive newtype instance Functor (SetupFor env)
+derive newtype instance Apply (SetupFor env)
+derive newtype instance Applicative (SetupFor env)
+derive newtype instance Bind (SetupFor env)
+derive newtype instance Monad (SetupFor env)
+derive newtype instance MonadRec (SetupFor env)
+derive newtype instance Semigroup a => Semigroup (SetupFor env a)
+derive newtype instance Monoid a => Monoid (SetupFor env a)
+
+runSetup :: forall env a. SetupFor env a -> Effect a
 runSetup (Setup effect) = effect
 
 -- | Signals may be allocated during setup, in an event or in ordinary Effect.
@@ -34,5 +40,5 @@ class Monad m <= MonadReactive m where
 instance MonadReactive Effect where
   liftReactive = identity
 
-instance MonadReactive Setup where
+instance MonadReactive (SetupFor env) where
   liftReactive = Setup

@@ -34,7 +34,7 @@ import Solid.Internal.Optimistic (class MonadOptimistic)
 import Solid.Internal.Scope (Event(..), Load(..))
 import Solid.Internal.Serializable (class Serializable, wire)
 import Solid.Internal.ServerFunction (ServerFunction, checked)
-import Solid.Internal.Setup (Setup(..))
+import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Signal (Accessor)
 import Solid.Start.Response (Reply)
 import Web.XHR.FormData (FormData)
@@ -64,10 +64,11 @@ useAction act = Setup do
   pure \input -> toMaybe <$> toAffE (run input)
 
 -- | Submit from a DOM handler and dispatch the result in a fresh event.
-useSubmit :: forall a b. RouterAction a b -> Setup (a -> (Either Error (Maybe b) -> Event Unit) -> Event Unit)
-useSubmit act = do
+useSubmit :: forall a b. Event.Policy -> RouterAction a b -> Setup (a -> (Either Error (Maybe b) -> Event Unit) -> Event Unit)
+useSubmit policy act = do
+  task <- Event.createTask policy
   run <- useAction act
-  pure (Event.send <<< Load <<< run)
+  pure (Event.send task <<< Load <<< run)
 
 -- | A finished run worth showing: one with a result or an error.
 type Submission a b =

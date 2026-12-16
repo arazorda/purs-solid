@@ -32,7 +32,7 @@ import Solid.Internal.Equality (Equality)
 import Solid.Internal.Equality (Equality, alwaysNotify, customEquals, eqEquality) as Exports
 import Solid.Internal.Scope (class CanWrite, Sink, write)
 import Solid.Internal.Scope (class CanWrite) as Exports
-import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive)
+import Solid.Internal.Setup (class MonadReactive, Setup, SetupFor(..), liftReactive)
 import Solid.Internal.Tracked (Accessor, Async, fromAccessor, initialImpl)
 import Solid.Internal.Tracked (class Tracked, Accessor, Async) as Exports
 

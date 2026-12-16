@@ -15,12 +15,13 @@ import Effect.Exception as Exception
 import Effect.Ref as Ref
 import Solid.Async as Async
 import Solid.Event as Event
-import Solid.Internal.Scope (runManaged, Cleanup(..))
+import Solid.Internal.Scope (runManaged, Cleanup(..), Event(..))
+import Solid.Action as Action
 import Solid.Lifecycle (onCleanup, onSettled)
 import Solid.Reactivity (createEffect_)
 import Solid.Root as Root
 import Solid.Scope as Scope
-import Solid.Signal (createSignal, set)
+import Solid.Signal (createSignal, getCommitted, set)
 import Solid.Unsafe as Unsafe
 import Solid.Unsafe (getOwner, runWithOwner, createRoot, withRoot, liftSetup, cleanup)
 import Test.Solid (expectDiagnostic, settle, solidIt)
@@ -32,6 +33,50 @@ logTo ref entry = Ref.modify_ (_ <> [ entry ]) ref
 
 spec :: Spec Unit
 spec = describe "lifecycle and ownership" do
+  solidIt "supersedes stale loads, preserves queue order and allows explicit parallelism" do
+    let
+      exercise policy = do
+        results <- liftEffect (Ref.new [])
+        task <- liftEffect $ createRoot \dispose -> do
+          lane <- Event.createTask policy
+          let
+            run ms value = case Event.send lane (Async.delay (Aff.Milliseconds ms)) (const (void (Event.modifyRef (_ <> [ value ]) results))) of
+              Event work -> work
+          pure { run, dispose }
+        liftEffect (task.run 15.0 1 *> task.run 1.0 2)
+        Aff.delay (Aff.Milliseconds 45.0)
+        liftEffect (task.dispose *> Ref.read results)
+    exercise Event.Latest >>= shouldEqual [ 2 ]
+    exercise Event.Queue >>= shouldEqual [ 1, 2 ]
+    exercise Event.Parallel >>= shouldEqual [ 2, 1 ]
+
+  solidIt "disposal cancels the running load, drops queued work and blocks late delivery" do
+    trace <- liftEffect (Ref.new [])
+    lane <- liftEffect $ createRoot \dispose -> do
+      task <- Event.createTask Event.Queue
+      let
+        work = Unsafe.load $ Aff.finally (liftEffect (logTo trace "released")) do
+          liftEffect (logTo trace "started")
+          Aff.delay (Aff.Milliseconds 20.0)
+        Event submit = Event.send task work (const (void (Event.modifyRef (_ <> [ "done" ]) trace)))
+      pure { submit, dispose }
+    liftEffect (lane.submit *> lane.submit *> lane.dispose)
+    Aff.delay (Aff.Milliseconds 35.0)
+    liftEffect (Ref.read trace) >>= shouldEqual [ "started", "released" ]
+
+  solidIt "a cancelled transaction cannot resume a suspended write" do
+    value /\ setter <- liftEffect (createSignal 0)
+    lane <- liftEffect $ createRoot \dispose -> do
+      task <- Event.createTask Event.Latest
+      let
+        save _ = Action.await (Async.delay (Aff.Milliseconds 10.0)) *> set setter 1
+        Event submit = Action.dispatch task save unit (const (set setter 2))
+      pure { submit, dispose }
+    liftEffect (lane.submit *> lane.dispose)
+    Aff.delay (Aff.Milliseconds 25.0)
+    settle
+    liftEffect (getCommitted value) >>= shouldEqual 0
+
   solidIt "onCleanup runs on dispose, last registered first" do
     log <- liftEffect (Ref.new [])
     dispose <- liftEffect $ createRoot \dispose -> do
@@ -82,7 +127,7 @@ spec = describe "lifecycle and ownership" do
             Scope.timeout 5 tick
             Scope.interval 5 tick
             Scope.subscribe (Async.delay (Aff.Milliseconds 5.0)) (const tick)
-        ) :: Scope.Managed Unit
+        ) :: Scope.Settled Unit
       )
     liftEffect (dispose *> dispose)
     Aff.delay (Aff.Milliseconds 15.0)

@@ -199,12 +199,12 @@ spec = describe "Solid.Router" do
       liftEffect r.mounted.dispose
 
   describe "actions" do
-    solidIt "useAction returns the result, redirects navigate, submissions are listed" do
+    solidIt "useSubmit delivers results while mounted and suppresses callbacks after a redirect" do
       results <- liftEffect (Ref.new [])
       let
         rename = routerAction "rename" \name -> pure (if name == "" then redirect "/done" else reply ("renamed " <> name))
         page = Component.component \_ -> do
-          run <- useSubmit rename
+          run <- useSubmit Event.Queue rename
           submissions <- useSubmissions rename
           let submit name = run name (either (const (pure unit)) \result -> void (Event.modifyRef (_ <> [ result ]) results))
           pure $ H.div {}
@@ -219,7 +219,7 @@ spec = describe "Solid.Router" do
       html r.mounted >>= shouldEqual """<main><div><button id="go">go</button><button id="leave">leave</button>1 [(Just "renamed ada")]</div></main>"""
       query "#leave" r.mounted >>= traverse_ (liftEffect <<< click)
       waitLoad
-      liftEffect (Ref.read results) >>= shouldEqual [ Just "renamed ada", Nothing ]
+      liftEffect (Ref.read results) >>= shouldEqual [ Just "renamed ada" ]
       html r.mounted >>= shouldEqual "<main>done</main>"
 
   describe "route data and navigation" do
@@ -338,7 +338,7 @@ spec = describe "Solid.Router" do
         # onSubmit (\_ -> setOptimistic setSaving true)
         # onSettled (\s -> void (Event.modifyRef (_ <> [ s.result ]) settled))
       page = Component.component \_ -> do
-        run <- useSubmit save
+        run <- useSubmit Event.Queue save
         pure (H.button { id: "save", onClick: Event.handler \_ -> run 21 (const (pure unit)) } (show <$> saving))
     r <- withRouter "/" [ Router.route @"/" \_ -> pure (Component.element page {}) ]
     query "#save" r.mounted >>= traverse_ (liftEffect <<< click)

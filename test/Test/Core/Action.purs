@@ -9,7 +9,7 @@ import Data.Tuple.Nested ((/\))
 import Effect.Aff (Milliseconds(..), delay, forkAff, joinFiber, throwError, try)
 import Effect.Class (liftEffect)
 import Effect.Exception (error)
-import Solid.Action (action, createOptimistic, createOptimisticFrom, liftAff, setOptimistic)
+import Solid.Action (action, createOptimistic, createOptimisticFrom, setOptimistic)
 import Solid.Action as Action
 import Solid.Async as Async
 import Solid.Async (createAsync, isPending, resolve)
@@ -18,7 +18,7 @@ import Solid.Signal (createSignal, getCommitted)
 import Solid.Signal as Signal
 import Solid.Store (createOptimisticStore, createStore, focus, key, value)
 import Solid.Store as Store
-import Solid.Unsafe (createRoot)
+import Solid.Unsafe (createRoot, load)
 import Test.Solid (solidIt)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
@@ -29,7 +29,7 @@ spec = describe "Solid.Action" do
     total /\ setTotal <- liftEffect (createSignal 0)
     let
       addLater = action \n -> do
-        x <- liftAff (delay (Milliseconds 5.0) $> n)
+        x <- Action.await (Async.delay (Milliseconds 5.0) $> n)
         Signal.set setTotal x
         pure (x * 2)
     result <- addLater 21
@@ -46,8 +46,8 @@ spec = describe "Solid.Action" do
     let
       save = action \next -> do
         setOptimistic parts.setSaving true
-        Action.liftEffect (Signal.set parts.setSaved next)
-        liftAff (delay (Milliseconds 20.0))
+        Signal.set parts.setSaved next
+        Action.await (Async.delay (Milliseconds 20.0))
     running <- forkAff (save "new")
     delay (Milliseconds 5.0)
     liftEffect flush
@@ -66,8 +66,8 @@ spec = describe "Solid.Action" do
     let
       save = action \_ -> do
         setOptimistic parts.setSaving true
-        liftAff (delay (Milliseconds 5.0))
-        liftAff (throwError (error "offline")) :: _ Unit
+        Action.await (Async.delay (Milliseconds 5.0))
+        Action.await (load (throwError (error "offline"))) :: _ Unit
     result <- try (save unit)
     liftEffect flush
     after <- liftEffect (getCommitted parts.saving)
@@ -82,8 +82,8 @@ spec = describe "Solid.Action" do
     let
       increment = action \_ -> do
         setOptimistic parts.setShown 2
-        liftAff (delay (Milliseconds 10.0))
-        Action.liftEffect (Signal.set parts.setCount 2)
+        Action.await (Async.delay (Milliseconds 10.0))
+        Signal.set parts.setCount 2
     running <- forkAff (increment unit)
     delay (Milliseconds 3.0)
     liftEffect flush
@@ -102,8 +102,8 @@ spec = describe "Solid.Action" do
     let
       add = action \item -> do
         Store.updateOptimistic parts.setPending (Store.at (key @"items") (Store.push item))
-        liftAff (delay (Milliseconds 10.0))
-        Action.liftEffect (Store.update parts.setSaved (Store.at (key @"items") (Store.push item)))
+        Action.await (Async.delay (Milliseconds 10.0))
+        Store.update parts.setSaved (Store.at (key @"items") (Store.push item))
     running <- forkAff (add "b")
     delay (Milliseconds 3.0)
     liftEffect flush
@@ -124,7 +124,7 @@ spec = describe "Solid.Action" do
     let
       reload = action \_ -> do
         Action.affects parts.refreshUser
-        liftAff (delay (Milliseconds 20.0))
+        Action.await (Async.delay (Milliseconds 20.0))
     running <- forkAff (reload unit)
     delay (Milliseconds 5.0)
     liftEffect flush
@@ -144,7 +144,7 @@ spec = describe "Solid.Action" do
     let
       save = action \_ -> do
         Store.affects parts.profile
-        liftAff (delay (Milliseconds 20.0))
+        Action.await (Async.delay (Milliseconds 20.0))
     running <- forkAff (save unit)
     delay (Milliseconds 5.0)
     liftEffect flush

@@ -3,6 +3,7 @@ module Examples.HackerNews.App
   ) where
 
 import Prelude
+import Solid.Setup as Setup
 import Solid.Refined (urlOrHash)
 
 import DOM.HTML.Indexed.ButtonType (ButtonType(..))
@@ -153,5 +154,5 @@ userPage params = do
 
 notFound :: Component.Component {}
 notFound = Component.component \_ -> do
-  httpStatus 404
+  Setup.onServer (httpStatus 404)
   pure (H.h1 {} "Not found")

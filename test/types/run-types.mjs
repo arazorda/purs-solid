@@ -27,7 +27,8 @@ import Effect.Class (liftEffect)
 import Effect.Aff.Class (liftAff)
 import Solid.Async as Async
 import Solid.Async (createAsync)
-import Solid.Setup (Setup)
+import Solid.Setup (Setup, SetupFor)
+import Solid.Start.Response as Response
 import Solid.Root as Root
 import Solid.Event as Event
 import Solid.Scope as Scope
@@ -103,6 +104,12 @@ const accepted = [
 
 // [why, type, expression, a fragment of the error]
 const rejected = [
+  ["server setup in a browser component", "Component.ComponentFor Component.Browser {}", "Component.browserComponent (\\_ -> Response.httpStatus 404 $> empty)", "Server"],
+  ["coercing server setup to browser setup", "SetupFor Component.Server Unit -> SetupFor Component.Browser Unit", "coerce", "Coercible"],
+  ["unrestricted effects in actions", "Effect Unit -> Action Unit", "liftEffect", "MonadEffect Action"],
+  ["unrestricted Aff in actions", "Aff Unit -> Action Unit", "liftAff", "MonadAff Action"],
+  ["delayed feedback in apply", "Setter Int -> Scope.Managed Unit", "\\s -> Scope.timeout 0 (set s 1)", "Mounted"],
+  ["ownerless send", "Async.Load Int -> Event.Event Unit", "\\job -> Event.send job (const (pure unit))", "Task"],
   ["fabricated cursor instance", "Unit", "unit\nnewtype Fake a = Fake (Effect a)\ninstance Store.StoreCursor Fake Accessor", "Store.StoreCursor"],
   ["a wrapped effect as a cursor", "Effect Int -> Accessor Int", "Store.value", "Cursor"],
   ["coercing an async cursor", "Store.AsyncStore Int -> Store.Store Int", "coerce", "Coercible"],
@@ -190,7 +197,7 @@ const rejected = [
   ["a DOM ref updating state", "Setter Int -> JSX", "\\s -> H.input { ref: \\_ -> set s 1 }", "CanWrite Sink"],
   ["a delayed signal read in a loader", "Accessor Int -> Setup Unit", "\\a -> void (createAsync (pure (Async.delay (Milliseconds 1.0) *> liftEffect (getCommitted a))))", "MonadEffect Load"],
   ["lifting Aff in a loader", "Aff Int -> Setup Unit", "\\job -> void (createAsync (pure (liftAff job)))", "MonadAff Load"],
-  ["lifting an effect into setup", "Setter Int -> Setup Unit", "\\s -> liftEffect (set s 1)", "MonadEffect Setup"],
+  ["lifting an effect into setup", "Setter Int -> Setup Unit", "\\s -> liftEffect (set s 1)", "MonadEffect (SetupFor"],
   ["ownedWrite escape", "Setup (Signal Int)", "createSignalWith { ownedWrite: true } 1", "ownedWrite"],
   ["an attribute the element doesn't have", "JSX", `H.div { href: "/" } []`, "href"],
   ["a value of the wrong type", "JSX", `H.button { disabled: "yes" } []`, "ToBinding String Boolean"],
@@ -214,7 +221,7 @@ const rejected = [
   ["a combined aria-relevant", "JSX", `H.div { "aria-relevant": Aria.Additions <> Aria.Additions } []`, "Semigroup Relevant"],
   ["an on: handler for a specific event type", "JSX", `H.div { "on:ping": Event.handler \\(_ :: MouseEvent) -> pure unit } []`, "MouseEvent"],
   ["text mixed into an array of elements", "JSX", `H.div {} [ "a", H.span {} "b" ]`, "View Universal"],
-  ["a signal write during setup", "Component.Component {}", `Component.component \\_ -> createSignal 0 >>= \\(_ /\\ setCount) -> set setCount 1 *> pure (text "")`, "CanWrite Setup"],
+  ["a signal write during setup", "Component.Component {}", `Component.component \\_ -> createSignal 0 >>= \\(_ /\\ setCount) -> set setCount 1 *> pure (text "")`, "CanWrite (SetupFor"],
   ["reading an Async with getCommitted", "Component.Component {}", `Component.component \\_ -> createAsync (pure (pure 1)) >>= \\(user /\\ _) -> getCommitted user *> pure (text "")`, "Could not match type Async with type Accessor"],
   ["a view that branches on isServer", "Component.Component {}", `Component.component \\_ -> pure (if isServer then text "server" else text "browser")`, "Could not match type Effect Boolean with type Boolean"],
   ["a route param of the wrong type", "JSX", `H.a { href: Refined.urlOrHash (href @"/users/:id<int>" { id: "7" }) } "x"`, "Could not match type Int with type String while matching label id"],

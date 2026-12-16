@@ -10,7 +10,7 @@ module Solid.Context
 import Data.Function.Uncurried (runFn3)
 import Effect (Effect)
 import Effect.Uncurried (EffectFn2, runEffectFn2, EffectFn1, runEffectFn1)
-import Solid.Internal.Setup (Setup(..), runSetup)
+import Solid.Internal.Setup (Setup, SetupFor(..), runSetup)
 import Solid.Internal.View (JSX, provideImpl)
 
 foreign import data Context :: Type -> Type

@@ -29,7 +29,7 @@ import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, mkEffectFn1, runEffect
 import Prim.Row as Row
 import Solid.Internal.Equality (Equality)
 import Solid.Internal.Scope (runManaged, Sink(..), Cleanup)
-import Solid.Internal.Setup (Setup(..))
+import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
 import Solid.Scope (Managed, perform)
 import Solid.Signal (Setter, Signal)

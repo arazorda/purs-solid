@@ -57,10 +57,10 @@ import Solid.Internal.Identity (KeyedArray(..), Entry)
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
 import Solid.Internal.Optimistic (class MonadOptimistic) as Exports
 import Solid.Internal.Scope (class CanWrite, write, Load)
-import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive)
+import Solid.Internal.Setup (class MonadReactive, Setup, SetupFor(..), liftReactive)
 import Solid.Internal.Store (class StoreValue, Cursor, AsyncStore, Preparer, Store, preparer)
 import Solid.Internal.Store (Cursor, Store, AsyncStore, class StoreValue, class StoreFields) as Exports
-import Solid.Internal.Tracked (class Tracked, Accessor, Async, fromAccessor, toAccessor)
+import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
 import Type.Proxy (Proxy(..))
 
 foreign import data StoreSetter :: Type -> Type
@@ -187,7 +187,7 @@ foreign import eachWhere :: forall a. (a -> Boolean) -> Update a -> Update (Arra
 
 -- | A keyed store has no general-purpose setter. Apply patches to the checked
 -- | collection with Solid.KeyedArray.update before reconciling.
-newtype KeyedSetter (field :: Symbol) k a = KeyedSetter (StoreSetter (Array a))
+newtype KeyedSetter (field :: Symbol) (k :: Type) a = KeyedSetter (StoreSetter (Array a))
 
 type role KeyedSetter nominal nominal nominal
 

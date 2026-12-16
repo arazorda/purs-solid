@@ -59,7 +59,7 @@ import Effect (Effect)
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, runEffectFn1, runEffectFn2, runEffectFn3)
 import Prim.Row as Row
 import Solid.Internal.Scope (class CanWrite, write)
-import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive, runSetup)
+import Solid.Internal.Setup (class MonadReactive, Setup, SetupFor(..), liftReactive, runSetup)
 import Solid.Internal.View (JSX, Realized, realize)
 import Solid.Router.Path (class PathParams, RoutePattern, href, routePattern)
 import Solid.Router.Path (href) as Exports

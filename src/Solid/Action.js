@@ -4,22 +4,34 @@ export const affectsImpl = ({ target }) => {
   solidAffects(target);
 };
 
-export const actionImpl = (eliminate) => (toPromise) => (steps) => {
+export const actionImpl = (eliminate) => (start) => (steps) => {
   const done = (value) => ({ tag: "done", value });
   const write = (effect) => ({ tag: "write", effect });
   const wait = (aff) => ({ tag: "await", aff });
 
-  const run = solidAction(function* (input) {
+  const run = solidAction(function* ({ input, state }) {
     let step = steps(input);
     for (;;) {
+      if (state.cancelled) throw state.cancelled;
       const next = eliminate(done)(write)(wait)(step);
       if (next.tag === "done") return next.value;
       if (next.tag === "write") step = next.effect();
-      else step = yield toPromise(next.aff)();
+      else step = yield new Promise((resolve, reject) => {
+        state.reject = reject;
+        state.stop = start(next.aff)((value) => () => resolve(value))((error) => () => reject(error))();
+      });
     }
   });
 
-  return (input) => run(input);
+  return (input) => (success) => (failure) => () => {
+    const state = {};
+    run({ input, state }).then((value) => success(value)(), (error) => failure(error)());
+    return () => {
+      state.cancelled = new Error("Transaction cancelled");
+      state.reject?.(state.cancelled);
+      state.stop?.();
+    };
+  };
 };
 
 // Boxed so Solid doesn't treat function values as compute/updater functions.

@@ -24,20 +24,21 @@ import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, runEffectFn1, runEffec
 import Prim.Row as Row
 import Solid.Internal.Reply (Reply)
 import Solid.Internal.Reply (Reply) as Exports
-import Solid.Internal.Setup (Setup(..))
+import Solid.Internal.Setup (SetupFor(..))
+import Solid.Internal.View (Server)
 import Solid.Router.Query (QueryKey)
 import Unsafe.Coerce (unsafeCoerce)
 
-httpStatus :: Int -> Setup Unit
+httpStatus :: Int -> SetupFor Server Unit
 httpStatus code = Setup (runEffectFn1 httpStatusImpl code)
 
-httpStatusText :: Int -> String -> Setup Unit
+httpStatusText :: Int -> String -> SetupFor Server Unit
 httpStatusText code text = Setup (runEffectFn2 httpStatusTextImpl code text)
 
-httpHeader :: String -> String -> Setup Unit
+httpHeader :: String -> String -> SetupFor Server Unit
 httpHeader name value = Setup (runEffectFn3 httpHeaderImpl name value false)
 
-appendHttpHeader :: String -> String -> Setup Unit
+appendHttpHeader :: String -> String -> SetupFor Server Unit
 appendHttpHeader name value = Setup (runEffectFn3 httpHeaderImpl name value true)
 
 foreign import httpStatusImpl :: EffectFn1 Int Unit

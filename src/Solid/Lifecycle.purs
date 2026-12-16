@@ -9,7 +9,7 @@ import Prelude
 import Effect (Effect)
 import Effect.Uncurried (EffectFn1, runEffectFn1)
 import Solid.Internal.Scope (runManaged, Cleanup(..))
-import Solid.Internal.Setup (Setup(..))
+import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Scope (Settled)
 
 -- | Runs when the current owner is disposed or re-runs. Cleanups run in reverse

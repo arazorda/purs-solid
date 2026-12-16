@@ -22,6 +22,7 @@ import Solid.Start.ServerFunction (load)
 app :: Component.Component {}
 app = Component.component \_ -> do
   greeting /\ _ <- createAsyncWith { ssr: serialized } (pure (load Api.greet "page"))
+  task <- Event.createTask Event.Latest
   reply /\ setReply <- createSignal "not asked"
   pure $ H.main {}
     [ H.h1 {} "start mode"
@@ -29,7 +30,7 @@ app = Component.component \_ -> do
     , H.button
         { id: "ask"
         , type: ButtonButton
-        , onClick: Event.handler \_ -> Event.send (load Api.greet "button") (set setReply <<< either message identity)
+        , onClick: Event.handler \_ -> Event.send task (load Api.greet "button") (set setReply <<< either message identity)
         }
         "ask the server"
     , H.p { id: "reply" } reply

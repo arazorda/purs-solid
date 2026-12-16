@@ -3,6 +3,7 @@ module Test.Server.Start
   ) where
 
 import Prelude
+import Solid.Setup as Setup
 
 import Control.Promise (Promise, toAffE)
 import Data.Argonaut.Core (Json, fromString)
@@ -199,8 +200,8 @@ spec = describe "Solid.Start" do
     request <- liftEffect (newRequest "https://app.test/missing" "")
     let
       notFound = Component.component \_ -> do
-        httpStatus 404
-        httpHeader "cache-control" "no-store"
+        Setup.onServer (httpStatus 404)
+        Setup.onServer (httpHeader "cache-control" "no-store")
         pure (text "not found")
     scoped <- liftEffect $ withRequestEventImpl request (SSR.renderToString (Component.element notFound {}))
     render scoped.result >>= shouldEqual true

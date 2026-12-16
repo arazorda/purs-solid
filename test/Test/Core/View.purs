@@ -3,6 +3,7 @@ module Test.Core.View
   ) where
 
 import Prelude
+import Solid.Lifecycle as Life
 
 import DOM.HTML.Indexed.InputType (InputType(..))
 import Data.Either (isLeft)
@@ -35,7 +36,6 @@ import Solid.Event as Event
 import Solid.JSX (text)
 import Solid.JSX as JSX
 import Solid.Meta as Meta
-import Solid.Reactivity (createEffect)
 import Solid.Sanitize (sanitize)
 import Solid.Scope as Scope
 import Solid.Signal (Accessor, Setter, createSignal, set)
@@ -84,12 +84,12 @@ spec = describe "views" do
     liftEffect mounted.dispose
 
   describe "elements and props" do
-    solidIt "an effect listener may write on dispatch and is removed on disposal" do
+    solidIt "a mounted listener may write on dispatch and is removed on disposal" do
       count /\ setter <- liftEffect (createSignal 0)
       mounted <- mount $ H.button {} "increment"
       button <- expectElement "button" mounted
       dispose <- liftEffect $ createRoot \dispose -> do
-        createEffect (pure unit :: Accessor Unit) \_ ->
+        Life.onSettled do
           Scope.listen (Element.toEventTarget button) (EventType "click") \_ ->
             Signal.modify_ setter (_ + 1)
         pure dispose

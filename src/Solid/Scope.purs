@@ -80,19 +80,19 @@ release (Cleanup cleanup) = Internal.Managed (ReaderT \register -> register clea
 acquire :: forall phase. Effect (Effect Unit) -> Internal.Managed phase Unit
 acquire install = Internal.Managed (ReaderT \register -> install >>= register)
 
-listen :: forall phase. EventTarget -> EventType -> (DOM.Event -> Event Unit) -> Internal.Managed phase Unit
+listen :: EventTarget -> EventType -> (DOM.Event -> Event Unit) -> Settled Unit
 listen target name callback = acquire do
   listener <- eventListener (\event -> case callback event of Event run -> run)
   addEventListener name listener false target
   pure (removeEventListener name listener false target)
 
-interval :: forall phase. Int -> Event Unit -> Internal.Managed phase Unit
+interval :: Int -> Event Unit -> Settled Unit
 interval ms (Event tick) = acquire (timerImpl true ms tick)
 
-timeout :: forall phase. Int -> Event Unit -> Internal.Managed phase Unit
+timeout :: Int -> Event Unit -> Settled Unit
 timeout ms (Event tick) = acquire (timerImpl false ms tick)
 
-observeSize :: forall phase. Element -> ({ width :: Number, height :: Number } -> Event Unit) -> Internal.Managed phase Unit
+observeSize :: Element -> ({ width :: Number, height :: Number } -> Event Unit) -> Settled Unit
 observeSize element callback = acquire (observeImpl element callback)
 
 foreign import timerImpl :: Boolean -> Int -> Effect Unit -> Effect (Effect Unit)
@@ -113,7 +113,7 @@ abortSignal = Internal.Managed $ ReaderT \register -> do
 
 -- | Tie a cancellable load to this installation. A stale completion cannot
 -- | dispatch after release, even while its asynchronous canceler is running.
-subscribe :: forall phase a. Internal.Load a -> (Either Error a -> Event Unit) -> Internal.Managed phase Unit
+subscribe :: forall a. Internal.Load a -> (Either Error a -> Event Unit) -> Settled Unit
 subscribe (Internal.Load work) respond = acquire do
   live <- Ref.new true
   fiber <- launchAff do

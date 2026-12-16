@@ -15,7 +15,7 @@ import Prelude
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, mkEffectFn1, mkEffectFn2, runEffectFn3)
 import Solid.Internal.Identity (class StableIdentity, KeyedArray, Reference(..), entries)
 import Solid.Internal.Identity (class StableIdentity) as Exports
-import Solid.Internal.Setup (Setup(..), runSetup)
+import Solid.Internal.Setup (Setup, SetupFor(..), runSetup)
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
 import Solid.Internal.View (Keyed, keyedBy, keyedByIdentity, keyedByPosition)
 

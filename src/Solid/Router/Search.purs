@@ -37,7 +37,7 @@ import Prim.RowList (class RowToList, RowList)
 import Prim.RowList as RL
 import Prim.TypeError (class Fail, Beside, Quote, Text)
 import Solid.Internal.Scope (class CanWrite, write)
-import Solid.Internal.Setup (Setup(..))
+import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Router (NavigateOptions)
 import Solid.Signal (Accessor)
 import Type.Proxy (Proxy(..))

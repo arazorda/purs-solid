@@ -22,7 +22,7 @@ import Data.Function.Uncurried (runFn2)
 import Effect (Effect)
 import Effect.Uncurried (runEffectFn1)
 import Prim.Row as Row
-import Solid.Internal.Setup (Setup(..), runSetup)
+import Solid.Internal.Setup (Setup, SetupFor(..), runSetup)
 import Solid.Internal.View (View, Browser, Server, Universal, ComponentRep, JSX, childrenArrayImpl, childrenImpl, clientOnlyImpl, componentElement, componentRep, lazyImpl, preloadImpl)
 import Solid.Internal.View (View, Browser, Server, Universal) as Environments
 import Solid.Signal (Accessor)
@@ -30,10 +30,10 @@ import Solid.Signal (Accessor)
 type ComponentFor env props = ComponentRep env props
 type Component props = ComponentFor Universal props
 
-browserComponent :: forall props. ({ | props } -> Setup JSX) -> ComponentFor Browser { | props }
+browserComponent :: forall props. ({ | props } -> SetupFor Browser JSX) -> ComponentFor Browser { | props }
 browserComponent render = componentRep (runSetup <<< render)
 
-serverComponent :: forall props. ({ | props } -> Setup JSX) -> ComponentFor Server { | props }
+serverComponent :: forall props. ({ | props } -> SetupFor Server JSX) -> ComponentFor Server { | props }
 serverComponent render = componentRep (runSetup <<< render)
 
 component :: forall props. ({ | props } -> Setup JSX) -> Component { | props }

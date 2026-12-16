@@ -11,7 +11,7 @@ import Data.Maybe (Maybe)
 import Data.Nullable (Nullable, toMaybe)
 import Effect (Effect)
 import Effect.Uncurried (EffectFn2, runEffectFn2)
-import Solid.Internal.Setup (Setup(..), runSetup)
+import Solid.Internal.Setup (Setup, SetupFor(..), runSetup)
 
 foreign import data Owner :: Type
 

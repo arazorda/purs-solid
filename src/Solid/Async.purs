@@ -53,7 +53,7 @@ import Solid.Internal.Scope (Load) as Exports
 import Solid.Internal.Serializable (codec) as Wire
 import Solid.Internal.Serializable (class Serializable)
 import Solid.Internal.Serializable (class Serializable) as Exports
-import Solid.Internal.Setup (Setup(..))
+import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, Async, fromAccessor, toAccessor)
 
 -- | A cancellable delay, with no access to reactive state.
