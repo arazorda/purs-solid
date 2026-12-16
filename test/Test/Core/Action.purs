@@ -9,12 +9,14 @@ import Data.Tuple.Nested ((/\))
 import Effect.Aff (Milliseconds(..), delay, forkAff, joinFiber, throwError, try)
 import Effect.Class (liftEffect)
 import Effect.Exception (error)
+import Effect.Ref as Ref
 import Solid.Action (action, createOptimistic, createOptimisticFrom, setOptimistic)
 import Solid.Action as Action
 import Solid.Async as Async
 import Solid.Async (createAsync, isPending, resolve)
 import Solid.Internal.Memo (createMemo)
 import Solid.Reactivity (createEffect_, flush)
+import Solid.Scope as Scope
 import Solid.Signal (createSignal, getCommitted)
 import Solid.Signal as Signal
 import Solid.Store (createOptimisticStore, createStore, focus, key, value)
@@ -154,5 +156,56 @@ spec = describe "Solid.Action" do
     liftEffect flush
     after <- liftEffect (getCommitted parts.pending)
     { during, after } `shouldEqual` { during: true, after: false }
+
+  solidIt "createOptimisticProjectionAsync overlays optimistic writes and reverts on failure" do
+    saved <- liftEffect (Ref.new [ { id: 1, done: false } ])
+    failNext <- liftEffect (Ref.new true)
+    parts <- liftEffect $ createRoot \_ -> do
+      todos <- Store.createOptimisticProjectionAsync
+        ( pure do
+            Async.delay (Milliseconds 5.0)
+            list <- Async.perform (Scope.readRef saved)
+            pure (Store.set list)
+        )
+        []
+      createEffect_ (value todos.store) \_ -> pure unit
+      pure todos
+    initial <- resolve (value parts.store)
+    let
+      toggle = action \id -> do
+        Store.updateOptimistic parts.setter $
+          Store.eachWhere (\t -> t.id == id) (Store.atKey @"done" (Store.modify not))
+        Action.await do
+          Async.delay (Milliseconds 15.0)
+          shouldFail <- Async.perform (Scope.readRef failNext)
+          if shouldFail then do
+            Async.perform (Scope.writeRef false failNext)
+            Async.fail (error "rejected")
+          else
+            Async.perform (Scope.modifyRef (map (\t -> if t.id == id then t { done = not t.done } else t)) saved)
+        Async.refresh parts.refresh
+    failedFiber <- forkAff (try (toggle 1))
+    delay (Milliseconds 5.0)
+    liftEffect flush
+    duringFail <- resolve (value parts.store)
+    failedOutcome <- joinFiber failedFiber
+    liftEffect flush
+    afterFail <- resolve (value parts.store)
+    okFiber <- forkAff (toggle 1)
+    delay (Milliseconds 5.0)
+    liftEffect flush
+    duringOk <- resolve (value parts.store)
+    joinFiber okFiber
+    delay (Milliseconds 15.0)
+    liftEffect flush
+    afterOk <- resolve (value parts.store)
+    { initial, duringFail, failed: isLeft failedOutcome, afterFail, duringOk, afterOk } `shouldEqual`
+      { initial: [ { id: 1, done: false } ]
+      , duringFail: [ { id: 1, done: true } ]
+      , failed: true
+      , afterFail: [ { id: 1, done: false } ]
+      , duringOk: [ { id: 1, done: true } ]
+      , afterOk: [ { id: 1, done: true } ]
+      }
 
 data Tuple' a b = Tuple' a b

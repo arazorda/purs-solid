@@ -12,6 +12,7 @@ module Solid.Reactivity
   , createMemoWith
   , createWritableMemo
   , createWritableMemoWith
+  , deriveWritableMemo
   , EffectOptions
   , createEffect
   , createEffect_
@@ -75,18 +76,23 @@ type role MemoWriter nominal nominal
 setMemo :: forall s a. MemoWriter s a -> a -> EventFor s Unit
 setMemo (MemoWriter setter) = set setter
 
-createWritableMemo :: forall s a. Accessor a -> Owned s (Memo s Accessor a /\ MemoWriter s a)
+createWritableMemo :: forall s f a. Tracked f => f a -> Owned s (Memo s f a /\ MemoWriter s a)
 createWritableMemo = createWritableMemoWith {}
 
 createWritableMemoWith
-  :: forall s a given missing
-   . Row.Union given missing (MemoOptions a)
+  :: forall s f a given missing
+   . Tracked f
+  => Row.Union given missing (MemoOptions a)
   => { | given }
-  -> Accessor a
-  -> Owned s (Memo s Accessor a /\ MemoWriter s a)
+  -> f a
+  -> Owned s (Memo s f a /\ MemoWriter s a)
 createWritableMemoWith options compute = Owned do
   input /\ setter <- Raw.createWritableMemoWith options compute
   pure (Memo input /\ MemoWriter setter)
+
+-- | Derive a writable memo from another memo in the same region.
+deriveWritableMemo :: forall s f a. Tracked f => Memo s f a -> Owned s (Memo s f a /\ MemoWriter s a)
+deriveWritableMemo (Memo input) = createWritableMemo input
 
 type EffectOptions =
   ( name :: String

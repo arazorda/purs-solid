@@ -15,6 +15,7 @@ module Solid.Scope
   , subscribe
   , observeSize
   , listen
+  , readRef
   , writeRef
   , modifyRef
   , cleanupRef
@@ -52,6 +53,9 @@ import Web.HTML.Window as Window
 
 log :: String -> Sink Unit
 log = Sink <<< Console.log
+
+readRef :: forall a. Dependency a => Ref a -> Sink a
+readRef = Sink <<< Ref.read
 
 writeRef :: forall a. Dependency a => a -> Ref a -> Sink Unit
 writeRef value = Sink <<< Ref.write value

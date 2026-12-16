@@ -39,37 +39,63 @@ const counter = async (tab) => {
 };
 
 const todomvc = async (tab) => {
+  await tab.evaluate(() => {
+    window.__rand = 0.9;
+    Math.random = () => window.__rand;
+  });
   const add = async (title) => {
     await tab.fill(".new-todo", title);
     await tab.press(".new-todo", "Enter");
   };
-  const titles = () => tab.$$eval(".todo-list .todo .todo-title", (nodes) => nodes.map((n) => n.textContent));
+  const waitSettled = () => tab.waitForFunction(() => document.querySelectorAll(".todo.pending").length === 0);
+  const titles = () => tab.$$eval(".todo-list .todo label", (nodes) => nodes.map((n) => n.textContent));
+
   await tab.waitForSelector(".new-todo");
+  await tab.waitForFunction(() => !document.querySelector(".loading"));
+
   await add("write bindings");
+  await tab.waitForSelector(".todo.pending");
+  expect("draft cleared immediately", await tab.inputValue(".new-todo"), "");
+  await waitSettled();
+
   await add("ship solid 2");
+  await tab.waitForSelector(".todo.pending");
+  await waitSettled();
   expect("todos added", await titles(), ["write bindings", "ship solid 2"]);
-  expect("draft cleared", await tab.inputValue(".new-todo"), "");
   expect("count", await tab.textContent(".todo-count"), "2 items left");
 
   const firstRow = tab.locator(".todo").first();
   const firstRowHandle = await firstRow.elementHandle();
-  await firstRow.locator(".todo-toggle").check();
+  await firstRow.locator(".toggle").check();
+  await tab.waitForSelector(".todo.pending");
+  await waitSettled();
   expect("toggle marks completed", await firstRow.getAttribute("class"), "todo completed");
   expect("count after toggle", await tab.textContent(".todo-count"), "1 item left");
-  expect("row DOM reused after update", await tab.evaluate((el) => el.isConnected, firstRowHandle), true);
+  expect("row DOM reused after refresh", await tab.evaluate((el) => el.isConnected, firstRowHandle), true);
 
-  await tab.click("text=Active");
+  await tab.click(".filters a[href='#/active']");
+  await tab.waitForFunction(() => document.querySelectorAll(".todo").length === 1);
   expect("active filter", await titles(), ["ship solid 2"]);
-  expect("selected filter class", await tab.getAttribute(".filters button:nth-child(2)", "class"), "filter-btn selected");
-  await tab.click("text=Completed");
+  expect("selected filter class", await tab.getAttribute(".filters a[href='#/active']", "class"), "selected");
+  await tab.click(".filters a[href='#/completed']");
+  await tab.waitForFunction(() => document.querySelector(".todo label")?.textContent === "write bindings");
   expect("completed filter", await titles(), ["write bindings"]);
-  await tab.click(".filters >> text=All");
-  await tab.click("text=Clear completed");
-  expect("clear completed", await titles(), ["ship solid 2"]);
-  await tab.check(".toggle-all");
-  expect("toggle all", await tab.textContent(".todo-count"), "0 items left");
-  await tab.click(".destroy");
-  expect("delete last todo shows empty state", await tab.textContent(".empty-state"), "Add your first task to get started.");
+  await tab.click(".filters a[href='#/']");
+  await tab.waitForFunction(() => document.querySelectorAll(".todo").length === 2);
+
+  // Exercise failure + per-item retry.
+  await tab.evaluate(() => { window.__rand = 0.1; });
+  await tab.locator(".todo").nth(1).locator(".toggle").check();
+  await tab.waitForSelector(".todo.errored .retry");
+  expect("failed toggle reverts checked state", await tab.locator(".todo").nth(1).locator(".toggle").isChecked(), false);
+  await tab.evaluate(() => { window.__rand = 0.9; });
+  await tab.locator(".todo.errored .retry").click();
+  await tab.waitForFunction(() => document.querySelectorAll(".todo.errored, .todo.pending").length === 0);
+  expect("retry completes toggle", await tab.locator(".todo").nth(1).locator(".toggle").isChecked(), true);
+
+  await tab.click(".clear-completed");
+  await tab.waitForFunction(() => document.querySelectorAll(".todo").length === 0);
+  expect("clear completed hides main and footer", await tab.locator(".main, .footer").count(), 0);
 };
 
 const browser = await launch();

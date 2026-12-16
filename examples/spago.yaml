@@ -19,6 +19,7 @@ package:
     - prelude
     - purs-solid
     - refs
+    - strings
     - tuples
     - web-dom
     - web-uievents

@@ -38,6 +38,7 @@ const collectRegions = (files, lang, startRe, endRe) => {
 };
 
 collectRegions(sources(join(siteDir, "src"), ".purs"), "purs", /^\s*-- region (\S+)$/, /^\s*-- endregion$/);
+collectRegions(sources(join(rootDir, "examples", "src"), ".purs"), "purs", /^\s*-- region (\S+)$/, /^\s*-- endregion$/);
 collectRegions(sources(join(siteDir, "samples"), ".tsx"), "tsx", /^\s*\/\/ region (\S+)$/, /^\s*\/\/ endregion$/);
 
 const dedent = (lines) => {
@@ -101,27 +102,31 @@ ${hydration}
 };
 
 rmSync(outDir, { recursive: true, force: true });
-mkdirSync(join(outDir, "docs"), { recursive: true });
 cpSync(join(siteDir, "style.css"), join(outDir, "style.css"));
 
-writeFileSync(
-  join(outDir, "index.html"),
-  document({
-    fallbackTitle: "purs-solid: Solid 2 for PureScript",
-    route: pages.landing,
-    hydration: pages.hydration,
-    snippetsScript: pages.snippetsScript,
-  })
-);
-writeFileSync(
-  join(outDir, "docs", "index.html"),
-  document({
-    fallbackTitle: "Docs · purs-solid",
-    route: pages.docs,
-    hydration: pages.hydration,
-    snippetsScript: pages.snippetsScript,
-  })
-);
+const writeRoute = (segments, fallbackTitle, route) => {
+  const dir = segments.length ? join(outDir, ...segments) : outDir;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "index.html"),
+    document({
+      fallbackTitle,
+      route,
+      hydration: pages.hydration,
+      snippetsScript: pages.snippetsScript,
+    })
+  );
+};
+
+writeRoute([], "purs-solid: Solid 2 for PureScript", pages.landing);
+writeRoute(["docs"], "Docs · purs-solid", pages.docs);
+writeRoute(["examples"], "Examples · purs-solid", pages.examples);
+writeRoute(["examples", "todo"], "TodoMVC · Examples · purs-solid", pages.exTodo);
+writeRoute(["examples", "async"], "Async · Examples · purs-solid", pages.exAsync);
+writeRoute(["examples", "stores"], "Draft Stores · Examples · purs-solid", pages.exStores);
+writeRoute(["examples", "projections"], "Projections · Examples · purs-solid", pages.exProjections);
+writeRoute(["examples", "actions"], "Optimistic Actions · Examples · purs-solid", pages.exActions);
+writeRoute(["examples", "sierpinski"], "Sierpinski · Examples · purs-solid", pages.exSierpinski);
 
 // Compile hydrated client bundle with Solid's compiled-view transform.
 env.SITE_TARGET = "client";

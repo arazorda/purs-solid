@@ -18,14 +18,19 @@ import Effect.Ref as Ref
 import Solid.Async (createAsync, createAsyncFrom, createAsyncWith, isPending, refreshAff, resolve, until, untilWith)
 import Solid.Async as Async
 import Solid.Boundary as Boundary
+import Solid.Browser as Browser
 import Solid.Codec as Codec
+import Solid.Component as Component
+import Solid.Control as Control
+import Solid.DOM.HTML as H
+import Solid.JSX (text)
 import Solid.KeyedArray as Keyed
 import Solid.Refined as Refined
 import Solid.Signal (Accessor, createSignal, getCommitted, set)
 import Solid.Store as Store
 import Solid.Unsafe (createRoot, createRootWith)
 import Solid.Unsafe as Unsafe
-import Test.Solid (settle, solidIt)
+import Test.Solid (mountFirstText, settle, solidIt, waitForHtml)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
 
@@ -120,6 +125,36 @@ spec = describe "Solid.Async" do
     liftEffect (set parts.setUserId 2)
     delay (Milliseconds 30.0)
     resolve parts.posts >>= shouldEqual [ "user-2/post" ]
+
+  solidIt "loadingScope lets nested components suspend under one shared Loading boundary" do
+    let
+      leaf = Component.component \props ->
+        pure (H.span {} (show <$> Control.suspend props.boundary props.value))
+      parent = Component.component \_ -> do
+        a /\ _ <- createAsync (pure (Async.delay (Milliseconds 5.0) $> 10))
+        b /\ _ <- createAsync (pure (Async.delay (Milliseconds 10.0) $> 20))
+        pure $ Control.loadingScope (text "waiting") \boundary ->
+          H.div {}
+            [ Component.element leaf { boundary, value: a }
+            , Component.element leaf { boundary, value: b }
+            ]
+    { mounted, first } <- mountFirstText (Component.element parent {})
+    first `shouldEqual` "waiting"
+    waitForHtml "<div><span>10</span><span>20</span></div>" mounted
+    liftEffect mounted.dispose
+
+  solidIt "Browser.idle and Browser.now compose inside Load" do
+    elapsed <-
+      liftEffect
+        ( createRoot \_ -> createAsync
+            ( pure do
+                t0 <- Async.perform Browser.now
+                Browser.idle
+                t1 <- Async.perform Browser.now
+                pure (t1 >= t0)
+            )
+        ) >>= \(res /\ _) -> resolve res
+    elapsed `shouldEqual` true
 
   solidIt "isPending is true while a change is in flight" do
     finished <- liftEffect (Ref.new [])

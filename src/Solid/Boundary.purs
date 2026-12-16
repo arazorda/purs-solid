@@ -1,5 +1,5 @@
 -- | Decode JSON at the point where text enters from JS or local storage.
-module Solid.Boundary (parse, stringify, readStorage, writeStorage) where
+module Solid.Boundary (parse, stringify, readStorage, writeStorage, readStorageSink, writeStorageSink) where
 
 import Prelude
 
@@ -12,6 +12,7 @@ import Data.Traversable (traverse)
 import Effect (Effect)
 import Effect.Exception (try, message)
 import Solid.Codec (Codec, decode, encode)
+import Solid.Internal.Scope (Sink(..))
 
 parse :: forall a. Codec a -> String -> Either String a
 parse codec input = jsonParser input >>= decode codec
@@ -32,6 +33,12 @@ writeStorage codec key value = do
   pure case result of
     Left err -> Left (message err)
     Right _ -> Right unit
+
+readStorageSink :: forall a. Codec a -> String -> Sink (Either String (Maybe a))
+readStorageSink codec key = Sink (readStorage codec key)
+
+writeStorageSink :: forall a. Codec a -> String -> a -> Sink (Either String Unit)
+writeStorageSink codec key value = Sink (writeStorage codec key value)
 
 foreign import readImpl :: String -> Effect (Nullable String)
 foreign import writeImpl :: String -> String -> Effect Unit

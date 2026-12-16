@@ -14,6 +14,7 @@ package:
     - maybe
     - prelude
     - purs-solid
+    - purs-solid-examples
     - spec
     - strings
     - tuples

@@ -12,6 +12,7 @@ import Prelude
 import Data.Array (find)
 import Data.Maybe (maybe)
 import Effect (Effect)
+import Site.Examples (ExampleSlug(..), examplePage, examplesIndex)
 import Site.Pages (docs, footer, header, landing)
 import Solid.Codec as Codec
 import Solid.DOM.HTML as H
@@ -41,6 +42,20 @@ siteRouter snippetMap =
           [ Router.route @"/" \_ -> pure (landing snippets)
           , Router.route @"/docs" \_ -> pure (docs snippets)
           , Router.route @"/docs/" \_ -> pure (docs snippets)
+          , Router.route @"/examples" \_ -> pure (examplesIndex snippets)
+          , Router.route @"/examples/" \_ -> pure (examplesIndex snippets)
+          , Router.route @"/examples/todo" \_ -> pure (examplePage snippets ExTodo)
+          , Router.route @"/examples/todo/" \_ -> pure (examplePage snippets ExTodo)
+          , Router.route @"/examples/async" \_ -> pure (examplePage snippets ExAsync)
+          , Router.route @"/examples/async/" \_ -> pure (examplePage snippets ExAsync)
+          , Router.route @"/examples/stores" \_ -> pure (examplePage snippets ExStores)
+          , Router.route @"/examples/stores/" \_ -> pure (examplePage snippets ExStores)
+          , Router.route @"/examples/projections" \_ -> pure (examplePage snippets ExProjections)
+          , Router.route @"/examples/projections/" \_ -> pure (examplePage snippets ExProjections)
+          , Router.route @"/examples/actions" \_ -> pure (examplePage snippets ExActions)
+          , Router.route @"/examples/actions/" \_ -> pure (examplePage snippets ExActions)
+          , Router.route @"/examples/sierpinski" \_ -> pure (examplePage snippets ExSierpinski)
+          , Router.route @"/examples/sierpinski/" \_ -> pure (examplePage snippets ExSierpinski)
           ]
       }
 

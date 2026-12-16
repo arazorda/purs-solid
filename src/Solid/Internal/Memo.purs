@@ -9,7 +9,7 @@ module Solid.Internal.Memo
 
 import Prelude
 
-import Data.Tuple.Nested ((/\))
+import Data.Tuple.Nested ((/\), type (/\))
 import Effect.Uncurried (EffectFn2, runEffectFn2)
 import Prim.Row as Row
 import Solid.Internal.Equality (Equality)
@@ -57,19 +57,20 @@ foreign import createMemoImpl :: forall options a. EffectFn2 { | options } (Acce
 
 -- | A signal derived from `compute` that can also be written locally. A write
 -- | wins until a dependency of `compute` changes, which re-derives it.
-createWritableMemo :: forall a. Accessor a -> Setup (Signal a)
+createWritableMemo :: forall f a. Tracked f => f a -> Setup (f a /\ Setter a)
 createWritableMemo = createWritableMemoWith {}
 
 -- | Takes any subset of `MemoOptions`.
 createWritableMemoWith
-  :: forall a given missing
-   . Row.Union given missing (MemoOptions a)
+  :: forall f a given missing
+   . Tracked f
+  => Row.Union given missing (MemoOptions a)
   => { | given }
-  -> Accessor a
-  -> Setup (Signal a)
+  -> f a
+  -> Setup (f a /\ Setter a)
 createWritableMemoWith options compute = Setup do
-  parts <- runEffectFn2 createWritableMemoImpl options compute
-  pure (parts.get /\ parts.set)
+  parts <- runEffectFn2 createWritableMemoImpl options (toAccessor compute)
+  pure (fromAccessor parts.get /\ parts.set)
 
 foreign import createWritableMemoImpl
   :: forall options a

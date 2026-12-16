@@ -157,6 +157,7 @@
             "prelude",
             "purs-solid",
             "refs",
+            "strings",
             "tuples",
             "web-dom",
             "web-uievents"
@@ -181,6 +182,7 @@
             "maybe",
             "prelude",
             "purs-solid",
+            "purs-solid-examples",
             "spec",
             "strings",
             "tuples",
