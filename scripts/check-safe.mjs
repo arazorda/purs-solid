@@ -2,7 +2,8 @@
 // Run after spago build. Inspect source imports and declarations separately.
 // Generated dictionaries can legitimately refer to Solid.Internal modules.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -50,7 +51,15 @@ function instanceDeclarations(core) {
   return found;
 }
 
-export function checkApplications(graph, roots, readCore, exists = existsSync) {
+// Pin both halves of a reviewed adapter. A changed declaration or JS
+// implementation needs a new review, even if its exported names stay the same.
+export function adapterDigest(path) {
+  const js = path.replace(/\.purs$/, ".js");
+  return createHash("sha256").update(readFileSync(path)).update("\0")
+    .update(existsSync(js) ? readFileSync(js) : "").digest("hex");
+}
+
+export function checkApplications(graph, roots, readCore, exists = existsSync, audit = null) {
   const violations = [];
   const declared = new Map();
   const covered = new Set();
@@ -58,23 +67,41 @@ export function checkApplications(graph, roots, readCore, exists = existsSync) {
 
   function visit(name, entry = false) {
     const mod = graph[name];
-    if (!mod || visited.has(name)) return;
+    if (visited.has(name)) return;
+    if (!mod) {
+      if (audit && !/^Prim(?:\.|$)/.test(name)) violations.push("Missing module " + name);
+      return;
+    }
     const { path, depends } = mod;
     if (!entry && inside(path, library) && name.startsWith("Solid.")) return;
     visited.add(name);
 
     // Installed dependencies have their own private FFI. Follow their public
     // re-exports without treating all of their implementation as app code.
-    const external = !entry && /(?:^|[\\/])\.spago[\\/]p[\\/]/.test(path);
+    const pkg = /(?:^|[\\/])\.spago[\\/]p[\\/]([^\\/]+)[\\/]/.exec(path)?.[1];
+    const external = !entry && !!pkg && (!audit || (audit.packages?.includes(pkg)
+      && inside(realpathSync(path), join(".spago", "p", pkg))));
     const core = readCore(name);
     const edges = new Set(Object.keys(core.reExports ?? {}));
-    if (!external) for (const dep of depends) edges.add(dep);
+    const adapter = audit?.adapters?.[name];
+    const reviewed = adapter && adapter.reason?.trim() && adapter.sha256 === adapterDigest(path);
+    if (adapter && !reviewed) violations.push(name + " needs adapter review");
+    if (!external) {
+      for (const dep of depends) edges.add(dep);
+      if (audit && core.modulePath && resolve(core.modulePath) !== resolve(path))
+        violations.push(name + " has mismatched compiler output");
+    }
     for (const dep of edges) {
+      if (reviewed && dep === "Solid.Unsafe" && adapter.unsafe && !core.reExports?.[dep]) continue;
       if (forbidden(dep)) violations.push(name + " -> " + dep);
       else visit(dep);
     }
     if (external) return;
-    if (exists(path.replace(/\.purs$/, ".js")) || core.foreign?.length) violations.push(name + " -> FFI");
+    if (exists(path.replace(/\.purs$/, ".js")) || core.foreign?.length) {
+      const names = JSON.stringify([...(core.foreign ?? [])].sort());
+      if (!reviewed || JSON.stringify([...(adapter.foreign ?? [])].sort()) !== names)
+        violations.push(name + " -> FFI");
+    }
     for (const instance of instanceDeclarations(core)) violations.push(name + " defines protected instance " + instance);
     for (const key of registryNames(core)) {
       if (key === null) violations.push(name + " must declare a literal registry namespace");
@@ -101,9 +128,16 @@ export function workspaceGraph() {
 
 export const readCore = (name) => JSON.parse(readFileSync(join("output", name, "corefn.json"), "utf8"));
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const roots = process.argv.slice(2);
-  const failures = checkApplications(workspaceGraph(), roots.length ? roots : ["src"], readCore);
+if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
+  const args = process.argv.slice(2);
+  if (args[0] === "check") args.shift();
+  const strict = args.includes("--strict");
+  const roots = args.filter((arg) => arg !== "--strict");
+  const file = "purs-solid.audit.json";
+  const audit = strict ? (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}) : null;
+  if (strict && (!audit || typeof audit !== "object" || !Array.isArray(audit.packages ?? [])))
+    throw new Error("Invalid " + file);
+  const failures = checkApplications(workspaceGraph(), roots.length ? roots : ["src"], readCore, existsSync, audit);
   if (failures.length) {
     console.error(failures.join("\n"));
     process.exitCode = 1;

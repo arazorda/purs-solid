@@ -4,6 +4,7 @@
   "private": true,
   "description": "PureScript bindings for Solid 2.0",
   "type": "module",
+  "bin": { "purs-solid": "./scripts/check-safe.mjs" },
   "exports": {
     "./check-safe": "./scripts/check-safe.mjs",
     "./vite": "./vite/index.mjs"
@@ -19,7 +20,7 @@
     "test:dev": "spago build && node test/dev/run-dev.mjs",
     "test:apps:runtime": "spago build && PURS_SOLID_COMPILE_VIEWS=0 node test/start/run-start-mode.mjs && PURS_SOLID_COMPILE_VIEWS=0 node test/dev/run-dev.mjs",
     "test:vite": "node test/vite/run-plugin.mjs",
-    "check:safe": "spago build && node scripts/check-safe.mjs examples/src site/src",
+    "check:safe": "spago build && node scripts/check-safe.mjs check --strict examples/src site/src",
     "test:types": "spago build && node test/types/run-types.mjs",
     "test:compiled": "spago build && node test/compiled/run-compiled.mjs",
     "test:all": "npm test && npm run test:browser-smoke && npm run test:hydration && npm run test:start && npm run test:dev && npm run test:vite && npm run test:types && npm run test:compiled && npm run test:apps:runtime",

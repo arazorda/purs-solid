@@ -1,12 +1,12 @@
 // Public API examples the type checker must accept or reject. Each rejected case is
 // its own module, compiled in one `purs` run against the built library.
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checks, rootDir } from "../support.mjs";
 
-import { checkApplications, readCore, workspaceGraph } from "../../scripts/check-safe.mjs";
+import { adapterDigest, checkApplications, readCore, workspaceGraph } from "../../scripts/check-safe.mjs";
 
 const { expect, report } = checks("types");
 
@@ -275,6 +275,12 @@ const bin = (name) => join(rootDir, "node_modules", ".bin", name);
 const graph = workspaceGraph();
 const apps = ["examples/src", "site/src"];
 expect("applications have no unsafe imports, FFI or duplicate registries", checkApplications(graph, apps, readCore), []);
+const audit = JSON.parse(readFileSync("purs-solid.audit.json", "utf8"));
+expect("strict package audit", checkApplications(graph, apps, readCore, undefined, audit), []);
+expect("unlisted packages cannot hide an unsafe implementation", checkApplications({
+  App: { path: "app/App.purs", depends: ["ThirdParty"] },
+  ThirdParty: { path: ".spago/p/helper-1.0.0/src/ThirdParty.purs", depends: ["Solid.Unsafe"] },
+}, ["app"], () => ({ decls: [] }), () => false, audit), ["ThirdParty -> Solid.Unsafe"]);
 const fixture = graph["Examples.StartMode.Middleware"];
 expect("a second declaration of the same namespace fails even through an import alias",
   checkApplications({ A: fixture, B: fixture }, ["examples/src"], () => readCore("Examples.StartMode.Middleware")),
@@ -300,6 +306,19 @@ const sources = JSON.parse(execFileSync(bin("spago"), ["sources", "-p", "purs-so
 
 const dir = mkdtempSync(join(tmpdir(), "purs-solid-types-"));
 try {
+  const path = join(dir, "Adapter.purs");
+  const js = join(dir, "Adapter.js");
+  writeFileSync(path, "module Adapter where\nforeign import get :: Int");
+  writeFileSync(js, "export const get = 1;");
+  const adapter = { reason: "Test read-only adapter", foreign: ["get"], sha256: adapterDigest(path) };
+  const runAudit = (foreign) => checkApplications({ Adapter: { path, depends: [] } }, [dir],
+    () => ({ foreign, decls: [] }), undefined, { adapters: { Adapter: adapter } });
+  expect("reviewed adapter", runAudit(["get"]), []);
+  expect("new foreign declarations need review", runAudit(["get", "save"]), ["Adapter -> FFI"]);
+  writeFileSync(js, "export const get = 2;");
+  expect("changed foreign body needs review", runAudit(["get"]), ["Adapter -> FFI", "Adapter needs adapter review"]);
+  rmSync(path);
+  rmSync(js);
   cpSync(join(rootDir, "output"), join(dir, "output"), { recursive: true });
   writeFileSync(join(dir, "Accepted.purs"), moduleSource("Types.Accepted", accepted));
   rejected.forEach(([, type, expression], i) => writeFileSync(join(dir, `Rejected${i}.purs`), moduleSource(`Types.Rejected${i}`, [[type, expression]])));
