@@ -1,7 +1,7 @@
-// Element props the type checker must accept or reject. Each rejected case is
+// Public API examples the type checker must accept or reject. Each rejected case is
 // its own module, compiled in one `purs` run against the built library.
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checks, rootDir } from "../support.mjs";
@@ -10,41 +10,145 @@ const { expect, report } = checks("types");
 
 const imports = `import Prelude
 import Data.Tuple.Nested ((/\\))
+import Data.Maybe (Maybe)
+import Data.Either (Either)
+import Data.Generic.Rep (class Generic)
+import Solid.KeyedArray (KeyedArray, DuplicateKey)
+import Solid.KeyedArray as Keyed
+import Solid.Codec as Codec
+import Solid.Start.RequestEvent as Request
+import Data.Newtype (class Newtype)
+import Safe.Coerce (coerce)
+import Effect (Effect)
+import Effect.Aff (Aff, Milliseconds(..))
+import Effect.Class (liftEffect)
+import Effect.Aff.Class (liftAff)
+import Solid.Async as Async
 import Solid.Async (createAsync)
+import Solid.Setup (Setup)
+import Solid.Root (createRoot)
+import Solid.Action (Action)
+import Solid.Control as Control
+import Solid.Store as Store
+import Solid.Utility as Utility
+import Solid.Start.RequestEvent (LocalKey)
+import Solid.Reactivity (createEffect_, createRenderEffect_, flush)
+import Solid.Lifecycle (onCleanup)
+import Solid.Component.JS as JS
+import Solid.DOM as DOM
+import Solid.DOM (TrustedHtml)
 import Solid.Component as Component
 import Solid.Router.Path (href)
-import Solid.Signal (createSignal, get, set)
+import Solid.Signal (createSignal, createSignalWith, getCommitted, set, modify_)
 import Solid.Web (isServer)
 import DOM.HTML.Indexed.InputType (InputType(..))
 import Solid.DOM (element)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
-import Solid.JSX (JSX, text)
+import Solid.JSX (JSX, text, empty)
 import Solid.Meta as Meta
-import Solid.Signal (Accessor, Signal)
+import Solid.Signal (Accessor, Async, Binding, Setter, Signal)
 import Web.HTML.HTMLInputElement (HTMLInputElement)
-import Web.HTML.HTMLInputElement as Input
 import Web.UIEvent.KeyboardEvent (KeyboardEvent)
 import Web.UIEvent.KeyboardEvent as KeyboardEvent
 import Web.UIEvent.MouseEvent (MouseEvent)
+
+newtype RowId = RowId Int
+derive instance Newtype RowId _
+derive instance Generic RowId _
+data Filter = All | User RowId (Maybe String)
+derive instance Generic Filter _
+data Hidden = Done | Waiting (Accessor Int)
+derive instance Generic Hidden _
+newtype Suspended = Suspended (Async Int)
+derive instance Generic Suspended _
+data Opaque = Opaque String
 `;
 
 const accepted = [
+  ["Accessor Int -> Setup (Int -> Accessor Boolean)", "Store.createSelector identity"],
+  ["Async Int -> Setup (Int -> Async Boolean)", "Store.createSelector identity"],
+  ["Accessor Int -> Accessor String -> JSX", "\\a b -> Control.loadingOn ({ a: _, b: _ } <$> a <*> b) empty empty"],
+  ["JS.JsComponent (required :: Int, optional :: Maybe String) -> JSX", "\\widget -> JS.jsElement widget { required: 4 }"],
+  ["Array { id :: RowId } -> Either (DuplicateKey RowId) (KeyedArray RowId { id :: RowId })", "Keyed.keyedBy _.id"],
+  ["Accessor (KeyedArray RowId { id :: RowId }) -> JSX", "\\xs -> Control.forEachBy xs (\\_ -> pure empty)"],
+  ["Accessor Filter -> JSX", "\\key -> Control.loadingOn key empty empty"],
+  ["Codec.Codec { ids :: Array RowId }", "Codec.record { ids: Codec.array (Codec.wrapped Codec.int) }"],
+  ["Request.RequestEvent -> Effect (Maybe Int)", "Request.readLocal @\"count\" (Request.registry \"test\" { count: Codec.int })"],
+  ["Async String -> JSX", "\\source -> Control.await empty source text"],
+  ["TrustedHtml -> JSX", "\\safe -> H.section {} (DOM.html safe)"],
+  ["Signal Int -> Action Unit", "\\(_ /\\ s) -> set s 3"],
+  ["Accessor (Array { id :: Int }) -> JSX", "\\xs -> Control.forEachByReference xs (\\_ -> pure empty)"],
   ["Accessor String -> Accessor Boolean -> JSX", `\\label disabled -> H.div { "data-id": label, role: "group", "aria-label": label, "aria-hidden": disabled, "aria-level": 2, "aria-valuenow": 0.5, "aria-checked": Aria.Mixed, "aria-live": Aria.Polite, "aria-relevant": Aria.All }
-  [ H.input { ref: \\input -> void (Input.value input), type: InputText, value: label, disabled, onKeyDown: \\event -> void (pure (KeyboardEvent.key event)) }
+  [ H.input { ref: \\input -> pure unit, type: InputText, value: label, disabled, onKeyDown: \\event -> void (pure (KeyboardEvent.key event)) }
   , H.label { for: "name", class: { active: disabled, static: true }, style: { color: label } } label
   , H.td { colSpan: 2, "on:custom": \\_ -> pure unit } []
   , S.svg { viewBox: "0 0 1 1" } (S.path { d: "M0", strokeWidth: "2" } [])
   , element "x-widget" { count: 2, onPing: \\_ -> pure unit } [ text "a", H.br {} ]
   ]`],
-  ["Signal String -> Signal Boolean -> JSX", `\\name done -> H.div {}
+  ["Binding String -> Binding Boolean -> JSX", `\\name done -> H.div {}
   [ H.input { bindValue: name }, H.textarea { bindValue: name } [], H.input { type: InputCheckbox, bindChecked: done } ]`],
   ["JSX", `Meta.meta { key: "image-1", name: "og:image", content: "a.png" }`],
 ];
 
 // [why, type, expression, a fragment of the error]
 const rejected = [
+  ["a binding with an explicit value", "Binding String -> JSX", "\\s -> H.input { bindValue: s, value: \"wrong\" }", "Lacks \"value\""],
+  ["a binding clobbering onInput", "Binding String -> JSX", "\\s -> H.input { bindValue: s, onInput: \\_ -> pure unit }", "Lacks \"onInput\""],
+  ["two checked writers", "Binding Boolean -> JSX", "\\s -> H.input { bindChecked: s, onCheckedChange: \\_ -> pure unit }", "Lacks \"onCheckedChange\""],
+  ["a checked binding with checked", "Binding Boolean -> JSX", "\\s -> H.input { bindChecked: s, checked: true }", "Lacks \"checked\""],
+  ["a binding assembled from arbitrary signals", "Signal String -> Signal String -> JSX", "\\(a /\\ _) (_ /\\ s) -> H.input { bindValue: a /\\ s }", "Binding String"],
+  ["raw HTML with children", "JSX", "H.div { innerHTML: \"a\" } \"b\"", "innerHTML"],
+  ["a replacement prop on a void element", "JSX", "H.input { textContent: \"a\" }", "textContent"],
+  ["untrusted HTML as content", "String -> JSX", "\\s -> H.div {} (DOM.html s)", "TrustedHtml"],
+  ["competing HTML and JSX children", "TrustedHtml -> JSX", "\\s -> H.p {} [ text \"x\", DOM.html s ]", "Html"],
+  ["checked change on a div", "JSX", "H.div { onCheckedChange: \\_ -> pure unit } []", "checked"],
+  ["unchecked generic event extraction", "JSX", "H.div { onInput: \\e -> void (DOM.targetChecked e :: Effect Boolean) } []", "Maybe Boolean"],
+  ["unstable projected row key", "Array Int -> Either (DuplicateKey { id :: Int }) (KeyedArray { id :: Int } Int)", "Keyed.keyedBy (\\id -> { id })", "Rows keyed"],
+  ["unchecked rendered rows", "Accessor (Array Int) -> JSX", "\\xs -> Control.forEachBy xs (\\_ -> pure empty)", "KeyedArray"],
+  ["unchecked mapped rows", "Accessor (Array Int) -> Setup (Accessor (Array Int))", "\\xs -> Utility.mapArrayBy xs (\\_ _ -> pure 0)", "KeyedArray"],
+  ["unchecked reconcile rows", "Array Int -> Store.Update (Array Int)", "Store.reconcileBy", "KeyedArray"],
+  ["forged checked rows", "KeyedArray Int Int", "Keyed.KeyedArray identity []", "Unknown data constructor"],
+  ["key coercion", "KeyedArray Int Int -> KeyedArray RowId Int", "coerce", "Coercible"],
+  ["an accessor in an alternate constructor", "Accessor Hidden -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Accessor"],
+  ["an async inside a newtype", "Accessor Suspended -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Async"],
+  ["uninspectable dependency", "Accessor Opaque -> JSX", "\\key -> Control.loadingOn key empty empty", "Generic"],
+  ["missing request label", "Request.RequestEvent -> Effect (Maybe String)", "Request.readLocal @\"other\" (Request.registry \"test\" { user: Codec.string })", "other"],
+  ["wrong request value", "Request.RequestEvent -> Effect Unit", "Request.writeLocal @\"user\" (Request.registry \"test\" { user: Codec.string }) 1", "String"],
+  ["registry coercion", "Request.Registry (user :: Codec.Codec Int) -> Request.Registry (user :: Codec.Codec RowId)", "coerce", "Coercible"],
+  ["forged codec", "Codec.Codec String", "Codec.Codec { encode: identity, decode: identity }", "Unknown data constructor"],
+  ["SSR codec coercion", "Async.AsyncSsr Int -> Async.AsyncSsr RowId", "coerce", "Coercible"],
+  ["codec coercion", "Codec.Codec Int -> Codec.Codec RowId", "coerce", "Coercible"],
+  ["mismatched codec schema", "Async.AsyncSsr { id :: String }", "Async.withCodec (Codec.record { id: Codec.int })", "String"],
+  ["unpaired wire functions", "Async.AsyncSsr String", "Async.withCodec identity identity", "Codec"],
+  ["a hidden dependency in awaitOn", "Accessor Hidden -> Async String -> JSX", "\\key source -> Control.awaitOn key empty source text", "nested Accessor"],
+  ["unchecked indexed rows", "Accessor (Array Int) -> JSX", "\\xs -> Control.forEachByWithIndex xs (\\_ index -> pure (text (show <$> index)))", "KeyedArray"],
+  ["raw effect in a load hook", "Effect Unit -> Async.Load String -> Async.Load String", "Async.onLoad", "Sink"],
+  ["nested loading dependency", "Accessor (Accessor String) -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Accessor"],
+  ["optional nested dependency", "Accessor (Maybe (Accessor Int)) -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Accessor"],
+  ["nested async dependency", "Accessor { source :: Async Int } -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Async"],
+  ["loading dependency returning a function", "Accessor (Int -> Int) -> JSX", "\\key -> Control.loadingOn key empty empty", "computed dependency"],
+  ["omitted JS component prop", "JS.JsComponent (label :: String) -> JSX", "\\widget -> JS.jsElement widget {}", "OptionalFields"],
+  ["invented lazy props", "Component.Component { name :: String } -> Component.Component { fallback :: JSX, id :: Int }", "Component.lazy", "name"],
+  ["reserved fallback prop", "Component.Component { fallback :: String } -> Component.Component { fallback :: JSX, fallback :: String }", "Component.lazy", "fallback"],
+  ["lazy non-component export", "Component.Component { fallback :: JSX }", "Component.lazy 42", "ComponentRep"],
+  ["local key coercion", "LocalKey String -> LocalKey Int", "coerce", "Coercible"],
+  ["path result coercion", "Store.Path { id :: Int } Int -> Store.Path { id :: Int } String", "coerce", "Coercible"],
+  ["path root coercion", "Store.Path { id :: Int } Int -> Store.Path { age :: Int } Int", "coerce", "Coercible"],
+  ["an early selector read", "Async Int -> Setup (Effect Boolean)", "\\a -> Store.createSelector identity a >>= \\selected -> pure (getCommitted (selected 0))", "Async"],
+  ["an unbounded async text node", "Async String -> JSX", "text", "Async String"],
+  ["an unbounded async list", "Async (Array Int) -> JSX", "\\a -> Control.forEach a (\\_ -> pure empty)", "Async"],
+  ["an effect writing its own input", "Signal Int -> Setup Unit", "\\(a /\\ s) -> createEffect_ a (\\_ -> modify_ s (_ + 1))", "CanWrite Sink"],
+  ["an effect flushing", "Accessor Int -> Setup Unit", "\\a -> createEffect_ a (\\_ -> flush)", "Sink"],
+  ["a nested root in apply", "Accessor Int -> Setup Unit", "\\a -> createEffect_ a (\\_ -> createRoot (\\_ -> pure unit))", "MonadReactive Sink"],
+  ["a render effect updating state", "Signal Int -> Setup Unit", "\\(a /\\ s) -> createRenderEffect_ a (set s)", "CanWrite Sink"],
+  ["an owned cleanup writing state", "Setter Int -> Setup Unit", "\\s -> onCleanup (set s 1)", "CanWrite Cleanup"],
+  ["a DOM ref updating state", "Setter Int -> JSX", "\\s -> H.input { ref: \\_ -> set s 1 }", "CanWrite Sink"],
+  ["a delayed signal read in a loader", "Accessor Int -> Setup Unit", "\\a -> void (createAsync (pure (Async.delay (Milliseconds 1.0) *> liftEffect (getCommitted a))))", "MonadEffect Load"],
+  ["lifting Aff in a loader", "Aff Int -> Setup Unit", "\\job -> void (createAsync (pure (liftAff job)))", "MonadAff Load"],
+  ["lifting an effect into setup", "Setter Int -> Setup Unit", "\\s -> liftEffect (set s 1)", "MonadEffect Setup"],
+  ["ownedWrite escape", "Setup (Signal Int)", "createSignalWith { ownedWrite: true } 1", "ownedWrite"],
   ["an attribute the element doesn't have", "JSX", `H.div { href: "/" } []`, "href"],
   ["a value of the wrong type", "JSX", `H.button { disabled: "yes" } []`, "ToBinding String Boolean"],
   ["a string where the row has a value type", "JSX", `H.input { type: "text" }`, "ToBinding String InputType"],
@@ -53,8 +157,8 @@ const rejected = [
   ["a handler for another event type", "JSX", `H.button { onClick: \\(_ :: KeyboardEvent) -> pure unit } []`, "MouseEvent"],
   ["a ref typed as another element", "JSX", `H.div { ref: \\(_ :: HTMLInputElement) -> pure unit } []`, "HTMLDivElement"],
   ["a ref on a tag without an element", "JSX", `Meta.meta { ref: \\_ -> pure unit }`, "$element"],
-  ["bindValue on an element without a value", "Signal String -> JSX", `\\s -> H.div { bindValue: s } []`, "value"],
-  ["bindValue with a non-string signal", "Signal Int -> JSX", `\\s -> H.input { bindValue: s }`, "Int"],
+  ["bindValue on an element without a value", "Binding String -> JSX", `\\s -> H.div { bindValue: s } []`, "value"],
+  ["bindValue with a non-string signal", "Binding Int -> JSX", `\\s -> H.input { bindValue: s }`, "Int"],
   ["a class toggle that isn't a boolean", "JSX", `H.div { class: { active: "yes" } } []`, "ToBinding String Boolean"],
   ["a data attribute that isn't a string", "JSX", `H.div { "data-count": 1 } []`, "ToBinding Int String"],
   ["an aria attribute that doesn't exist", "JSX", `H.div { "aria-labeled": "x" } []`, "aria-labeled"],
@@ -67,8 +171,8 @@ const rejected = [
   ["a combined aria-relevant", "JSX", `H.div { "aria-relevant": Aria.Additions <> Aria.Additions } []`, "Semigroup Relevant"],
   ["an on: handler for a specific event type", "JSX", `H.div { "on:ping": \\(_ :: MouseEvent) -> pure unit } []`, "MouseEvent"],
   ["text mixed into an array of elements", "JSX", `H.div {} [ "a", H.span {} "b" ]`, "JSX"],
-  ["a signal write during setup", "Component.Component {}", `Component.component \\_ -> createSignal 0 >>= \\(_ /\\ setCount) -> set setCount 1 *> pure (text "")`, "Could not match type Effect with type Setup"],
-  ["reading an Async with get", "Component.Component {}", `Component.component \\_ -> createAsync (pure (pure 1)) >>= \\(user /\\ _) -> get user *> pure (text "")`, "Could not match type Async with type Accessor"],
+  ["a signal write during setup", "Component.Component {}", `Component.component \\_ -> createSignal 0 >>= \\(_ /\\ setCount) -> set setCount 1 *> pure (text "")`, "CanWrite Setup"],
+  ["reading an Async with getCommitted", "Component.Component {}", `Component.component \\_ -> createAsync (pure (pure 1)) >>= \\(user /\\ _) -> getCommitted user *> pure (text "")`, "Could not match type Async with type Accessor"],
   ["a view that branches on isServer", "Component.Component {}", `Component.component \\_ -> pure (if isServer then text "server" else text "browser")`, "Could not match type Effect Boolean with type Boolean"],
   ["a route param of the wrong type", "JSX", `H.a { href: href @"/users/:id<int>" { id: "7" } } "x"`, "Could not match type Int with type String while matching label id"],
 ];
@@ -77,8 +181,26 @@ const moduleSource = (name, cases) =>
   `module ${name} where\n\n${imports}\n${cases.map(([type, expression], i) => `x${i} :: ${type}\nx${i} = ${expression}\n`).join("\n")}`;
 
 const bin = (name) => join(rootDir, "node_modules", ".bin", name);
+// Check source imports with the compiler. CoreFn also lists implementation
+// modules pulled in by type class dictionaries, which are safe to consume.
+const workspace = JSON.parse(execFileSync(bin("spago"), ["sources", "--json"], { cwd: rootDir, stdio: ["ignore", "pipe", "ignore"] }));
+const graph = JSON.parse(execFileSync(bin("purs"), ["graph", ...workspace], { cwd: rootDir, maxBuffer: 4_000_000 }));
+const escapes = [];
+for (const [name, { path, depends }] of Object.entries(graph)) {
+  if (!/^(examples|site)\/src\//.test(path)) continue;
+  for (const dep of depends) {
+    if (/^Solid\.Internal(?:\.|$)|(?:^|\.)Unsafe(?:\.|$)/.test(dep)) escapes.push(name + " -> " + dep);
+  }
+  if (existsSync(join(rootDir, path.replace(/\.purs$/, ".js")))) escapes.push(name + " -> FFI");
+}
+expect("the application import check covers the site and examples",
+  ["site", "examples"].every((dir) => Object.values(graph).some(({ path }) => path.startsWith(dir + "/src/"))), true);
+expect("applications have no unsafe imports or FFI", escapes.sort(), []);
+expect("core does not depend on the optional unsafe package",
+  Object.entries(graph).filter(([, mod]) => mod.path.startsWith("src/") && mod.depends.includes("Solid.Unsafe")).map(([name]) => name), []);
+
 const sources = JSON.parse(execFileSync(bin("spago"), ["sources", "-p", "purs-solid", "--json"], { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
-  .filter((glob) => !glob.startsWith("test/"));
+  .filter((glob) => !glob.startsWith("test/") && !glob.startsWith("unsafe/"));
 
 const dir = mkdtempSync(join(tmpdir(), "purs-solid-types-"));
 try {
