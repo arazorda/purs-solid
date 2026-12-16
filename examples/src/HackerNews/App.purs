@@ -11,7 +11,6 @@ import Data.Array as Array
 import Data.Either (hush)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
-import Data.Nullable (toMaybe)
 import Data.Tuple.Nested ((/\))
 import Effect.Exception (message)
 import Examples.HackerNews.Api (Comment, Feed(..), Story, feedLabel, feedPath, parseFeed)
@@ -94,10 +93,10 @@ storyRow :: Accessor Story -> JSX
 storyRow row = H.li { class: "news-item" }
   [ H.span { class: "score" } (show <<< _.points <$> row)
   , H.span { class: "title" }
-      [ H.a { href: row <#> \s -> fromMaybe (urlOrHash $ href @"/stories/:id<int>" { id: s.id }) (toMaybe s.url) } (_.title <$> row) ]
+      [ H.a { href: row <#> \s -> fromMaybe (urlOrHash $ href @"/stories/:id<int>" { id: s.id }) (s.url) } (_.title <$> row) ]
   , H.br {}
   , H.span { class: "meta" }
-      [ text (row <#> \s -> "by " <> fromMaybe "anonymous" (toMaybe s.by) <> " | ")
+      [ text (row <#> \s -> "by " <> fromMaybe "anonymous" (s.by) <> " | ")
       , H.a { href: row <#> \s -> urlOrHash $ href @"/stories/:id<int>" { id: s.id } } (row <#> \s -> show s.comments <> " comments")
       ]
   ]
@@ -105,11 +104,11 @@ storyRow row = H.li { class: "news-item" }
 storyPage :: Accessor { id :: Int } -> Setup JSX
 storyPage params = do
   page /\ _ <- createQueryWith serverData Api.storyQuery (_.id <$> params)
-  pure $ Control.await (H.p {} "Loading…") page \ready -> Control.showMaybeElse (toMaybe <$> ready)
+  pure $ Control.await (H.p {} "Loading…") page \ready -> Control.showMaybeElse ready
     ( \found -> pure $ H.div { class: "item-view" }
         [ Meta.title (("Hacker News | " <> _) <<< _.story.title <$> found)
         , H.h1 {} (_.story.title <$> found)
-        , H.p { class: "meta" } (found <#> \p -> show p.story.points <> " points | by " <> fromMaybe "anonymous" (toMaybe p.story.by))
+        , H.p { class: "meta" } (found <#> \p -> show p.story.points <> " points | by " <> fromMaybe "anonymous" (p.story.by))
         , JSX.reactive (found <#> \p -> commentTree (childrenOf p.comments) p.story.id)
         ]
     )
@@ -128,7 +127,7 @@ commentView = Component.component \{ comment, tree } -> do
   open /\ setOpen <- createSignal true
   pure $ H.li { class: "comment" }
     [ H.div { class: "by" }
-        [ H.a { href: urlOrHash (href @"/users/:id" { id: fromMaybe "" (toMaybe comment.by) }) } (fromMaybe "anonymous" (toMaybe comment.by)) ]
+        [ H.a { href: urlOrHash (href @"/users/:id" { id: fromMaybe "" (comment.by) }) } (fromMaybe "anonymous" (comment.by)) ]
     , H.div { class: "text" } (html (sanitize comment.html))
     , if Map.member comment.id tree then
         H.div {}
@@ -142,12 +141,12 @@ commentView = Component.component \{ comment, tree } -> do
 userPage :: Accessor { id :: String } -> Setup JSX
 userPage params = do
   found /\ _ <- createQueryWith serverData Api.userQuery (_.id <$> params)
-  pure $ Control.await (H.p {} "Loading…") found \ready -> Control.showMaybeElse (toMaybe <$> ready)
+  pure $ Control.await (H.p {} "Loading…") found \ready -> Control.showMaybeElse ready
     ( \u -> pure $ H.section { class: "user-view" }
         [ Meta.title (("Hacker News | " <> _) <<< _.id <$> u)
         , H.h1 {} (("User: " <> _) <<< _.id <$> u)
         , H.p {} (u <#> \x -> "Karma: " <> show x.karma)
-        , H.div {} (html (sanitize <<< fromMaybe "" <<< toMaybe <<< _.about <$> u))
+        , H.div {} (html (sanitize <<< fromMaybe "" <<< _.about <$> u))
         ]
     )
     (Component.element notFound {})

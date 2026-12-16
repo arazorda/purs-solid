@@ -18,7 +18,6 @@ import Data.Array as Array
 import Data.Either as Either
 import Data.Either (either)
 import Data.Maybe (Maybe, fromMaybe)
-import Data.Nullable (Nullable, toNullable)
 import Data.Traversable (traverse)
 import Effect.Aff (Aff)
 import Effect.Exception (error)
@@ -31,9 +30,9 @@ import Solid.Start.UseServer (useServer)
 type Story =
   { id :: Int
   , title :: String
-  , url :: Nullable Refined.SafeUrl
+  , url :: Maybe Refined.SafeUrl
   , points :: Int
-  , by :: Nullable String
+  , by :: Maybe String
   , time :: Int
   , comments :: Int
   }
@@ -41,14 +40,14 @@ type Story =
 type Comment =
   { id :: Int
   , parent :: Int
-  , by :: Nullable String
+  , by :: Maybe String
   , html :: String
   , time :: Int
   }
 
 type StoryPage = { story :: Story, comments :: Array Comment }
 
-type User = { id :: String, created :: Int, karma :: Int, about :: Nullable String }
+type User = { id :: String, created :: Int, karma :: Int, about :: Maybe String }
 
 type Item =
   { id :: Int
@@ -87,9 +86,9 @@ toStory :: Item -> Story
 toStory found =
   { id: found.id
   , title: fromMaybe "" found.title
-  , url: toNullable (found.url >>= Either.hush <<< Refined.safeUrl)
+  , url: (found.url >>= Either.hush <<< Refined.safeUrl)
   , points: fromMaybe 0 found.score
-  , by: toNullable found.by
+  , by: found.by
   , time: fromMaybe 0 found.time
   , comments: fromMaybe 0 found.descendants
   }
@@ -103,8 +102,8 @@ stories = serverFunction \{ feed, page } -> do
   items <- parTraverse item (Array.slice ((page - 1) * pageSize) (page * pageSize) ids)
   pure (toStory <$> Array.filter (not <<< fromMaybe false <<< _.deleted) (Array.catMaybes items))
 
-story :: ServerFunction Int (Nullable StoryPage)
-story = serverFunction \id -> item id >>= map toNullable <<< traverse \found -> do
+story :: ServerFunction Int (Maybe StoryPage)
+story = serverFunction \id -> item id >>= traverse \found -> do
   comments <- loadComments (replies found) []
   pure { story: toStory found, comments }
   where
@@ -115,11 +114,11 @@ story = serverFunction \id -> item id >>= map toNullable <<< traverse \found -> 
         items <- parTraverse (item <<< _.kid) batch
         let kept = Array.filter (live <<< _.found) (Array.catMaybes (Array.zipWith (\{ parent } -> map { parent, found: _ }) batch items))
         loadComments (kept >>= replies <<< _.found) $ loaded <> map toComment kept
-  toComment { parent, found } = { id: found.id, parent, by: toNullable found.by, html: fromMaybe "" found.text, time: fromMaybe 0 found.time }
+  toComment { parent, found } = { id: found.id, parent, by: found.by, html: fromMaybe "" found.text, time: fromMaybe 0 found.time }
 
-user :: ServerFunction String (Nullable User)
+user :: ServerFunction String (Maybe User)
 user = serverFunction \id -> do
   found :: Maybe { id :: String, created :: Maybe Int, karma :: Maybe Int, about :: Maybe String } <-
     getJson ("user/" <> fromMaybe id (encodeURIComponent id))
-  pure $ toNullable $ found <#> \u ->
-    { id: u.id, created: fromMaybe 0 u.created, karma: fromMaybe 0 u.karma, about: toNullable u.about }
+  pure $ found <#> \u ->
+    { id: u.id, created: fromMaybe 0 u.created, karma: fromMaybe 0 u.karma, about: u.about }

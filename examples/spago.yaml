@@ -15,7 +15,6 @@ package:
     - foldable-traversable
     - js-uri
     - maybe
-    - nullable
     - ordered-collections
     - parallel
     - prelude

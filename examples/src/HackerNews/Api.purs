@@ -13,7 +13,6 @@ module Examples.HackerNews.Api
 import Prelude
 
 import Data.Maybe (Maybe(..))
-import Data.Nullable (Nullable)
 import Examples.HackerNews.Server (Story, StoryPage, User)
 import Examples.HackerNews.Server (Comment, Story, StoryPage, User) as Exports
 import Examples.HackerNews.Server as Server
@@ -58,8 +57,8 @@ apiFeed = case _ of
 storiesQuery :: Query { feed :: String, page :: Int } (Array Story)
 storiesQuery = queryServer Server.stories
 
-storyQuery :: Query Int (Nullable StoryPage)
+storyQuery :: Query Int (Maybe StoryPage)
 storyQuery = queryServer Server.story
 
-userQuery :: Query String (Nullable User)
+userQuery :: Query String (Maybe User)
 userQuery = queryServer Server.user

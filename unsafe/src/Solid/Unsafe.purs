@@ -9,7 +9,8 @@ import Data.Either (Either)
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
 import Effect.Aff (Aff)
-import Solid.Internal.Codec (Codec(..))
+import Solid.Internal.Codec (Codec(..), problem)
+import Data.Bifunctor (lmap)
 import Solid.Internal.Html (TrustedHtml(..))
 import Solid.Internal.Owner (Owner, getOwner, runWithOwner) as Owners
 import Solid.Internal.Props (class Children, class UntypedProps, untypedElement)
@@ -46,7 +47,7 @@ trustHtml = TrustedHtml
 
 -- | The caller is responsible for round trips and validating untrusted input.
 codec :: forall a. (a -> Json) -> (Json -> Either String a) -> Codec a
-codec encode decode = Codec { encode, decode }
+codec encode decode = Codec { encode, decode: lmap problem <<< decode }
 
 customBinding :: forall a. Accessor a -> Setter a -> Binding a
 

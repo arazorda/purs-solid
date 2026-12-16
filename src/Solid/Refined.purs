@@ -1,7 +1,11 @@
 -- | Checked values for external data. There are no public constructors or
 -- | Newtype instances, including for values decoded from a server.
 module Solid.Refined
-  ( PositiveInt
+  ( FiniteNumber
+  , finiteNumber
+  , toNumber
+  , finiteNumberCodec
+  , PositiveInt
   , positiveInt
   , toInt
   , positiveIntCodec
@@ -26,17 +30,36 @@ module Solid.Refined
 
 import Prelude
 
-import Data.Either (Either(..))
+import Data.Either (Either(..), note)
 import Data.String as String
 import Solid.Codec as C
-import Solid.Internal.Codec (Codec(..))
+import Solid.Internal.Codec (Codec(..), problem)
+import Data.Argonaut.Core as Json
+import Data.Bifunctor (lmap)
 import Solid.Internal.Serializable (class Serializable)
 
-refined :: forall a b. Codec a -> (a -> Either String b) -> (b -> a) -> Codec b
-refined codec check unwrap = Codec
-  { encode: C.encode codec <<< unwrap
-  , decode: \raw -> C.decode codec raw >>= check
+newtype FiniteNumber = FiniteNumber Number
+
+derive newtype instance Eq FiniteNumber
+derive newtype instance Ord FiniteNumber
+derive newtype instance Show FiniteNumber
+
+foreign import finite :: Number -> Boolean
+
+finiteNumber :: Number -> Either String FiniteNumber
+finiteNumber n = if finite n then Right (FiniteNumber n) else Left "expected a finite number"
+
+toNumber :: FiniteNumber -> Number
+toNumber (FiniteNumber n) = n
+
+finiteNumberCodec :: Codec FiniteNumber
+finiteNumberCodec = Codec
+  { encode: Json.fromNumber <<< toNumber
+  , decode: \json -> lmap problem (note "expected number" (Json.toNumber json) >>= finiteNumber)
   }
+
+instance Serializable FiniteNumber where
+  wire = case finiteNumberCodec of Codec c -> c
 
 newtype PositiveInt = PositiveInt Int
 
@@ -51,7 +74,7 @@ toInt :: PositiveInt -> Int
 toInt (PositiveInt n) = n
 
 positiveIntCodec :: Codec PositiveInt
-positiveIntCodec = refined C.int positiveInt toInt
+positiveIntCodec = C.refined C.int positiveInt toInt
 
 instance Serializable PositiveInt where
   wire = case positiveIntCodec of Codec c -> c
@@ -68,7 +91,7 @@ toString :: NonEmptyString -> String
 toString (NonEmptyString s) = s
 
 nonEmptyStringCodec :: Codec NonEmptyString
-nonEmptyStringCodec = refined C.string nonEmptyString toString
+nonEmptyStringCodec = C.refined C.string nonEmptyString toString
 
 instance Serializable NonEmptyString where
   wire = case nonEmptyStringCodec of Codec c -> c
@@ -85,7 +108,7 @@ userIdValue :: UserId -> Int
 userIdValue (UserId value) = toInt value
 
 userIdCodec :: Codec UserId
-userIdCodec = refined C.int userId userIdValue
+userIdCodec = C.refined C.int userId userIdValue
 
 instance Serializable UserId where
   wire = case userIdCodec of Codec c -> c
@@ -103,7 +126,7 @@ emailAddress :: Email -> String
 emailAddress (Email value) = value
 
 emailCodec :: Codec Email
-emailCodec = refined C.string email emailAddress
+emailCodec = C.refined C.string email emailAddress
 
 instance Serializable Email where
   wire = case emailCodec of Codec c -> c
@@ -128,7 +151,7 @@ href :: SafeUrl -> String
 href (SafeUrl url) = url
 
 safeUrlCodec :: Codec SafeUrl
-safeUrlCodec = refined C.string safeUrl href
+safeUrlCodec = C.refined C.string safeUrl href
 
 instance Serializable SafeUrl where
   wire = case safeUrlCodec of Codec c -> c

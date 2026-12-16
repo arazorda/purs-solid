@@ -15,3 +15,5 @@ export const validEmail = (address) => {
   return local.split(".").every((part) => /^[a-z\d_!#$%&'*+/=?^{}|~-]+$/i.test(part)) &&
     domain.includes(".") && domain.split(".").every((part) => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(part));
 };
+
+export const finite = Number.isFinite;

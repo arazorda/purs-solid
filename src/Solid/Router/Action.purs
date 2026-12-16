@@ -30,6 +30,7 @@ import Effect.Aff (Aff)
 import Effect.Exception as Exception
 import Effect.Exception (Error)
 import Solid.Event as Event
+import Solid.Internal.Codec (describe)
 import Solid.Internal.Optimistic (class MonadOptimistic)
 import Solid.Internal.Scope (Event(..), Load(..))
 import Solid.Internal.Serializable (class Serializable, wire)
@@ -50,7 +51,7 @@ routerAction name run = runFn2 routerActionImpl name (fromAff <<< run)
 -- | its `Reply` travels in the response.
 serverAction :: forall a b. Serializable a => Serializable b => ServerFunction a (Reply b) -> RouterAction a b
 serverAction fn = serverActionImpl (checked fn) wire.encode
-  (either (Exception.throw <<< ("Invalid action result: " <> _)) pure <<< wire.decode)
+  (either (Exception.throw <<< ("Invalid action result: " <> _) <<< describe) pure <<< wire.decode)
 
 -- | The URL a `<form method="post">` posts to. The router submits the form's
 -- | `FormData`.

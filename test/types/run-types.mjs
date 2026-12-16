@@ -13,6 +13,8 @@ const { expect, report } = checks("types");
 const imports = `import Prelude
 import Data.Tuple.Nested ((/\\), type (/\\))
 import Data.Maybe (Maybe)
+import Data.Nullable (Nullable)
+import Data.Argonaut.Core (Json)
 import Data.Either (Either)
 import Data.Generic.Rep (class Generic)
 import Solid.KeyedArray (KeyedArray, DuplicateKey)
@@ -168,6 +170,9 @@ const rejected = [
   ["effect in settled", "Effect Unit -> Setup Unit", "Life.onSettled", "Managed"],
   ["forged url", "String -> Refined.SafeUrl", "coerce", "Coercible"],
   ["registry coercion", "Request.Registry \"app\" (user :: Codec.Codec Int) -> Request.Registry \"app\" (user :: Codec.Codec RowId)", "coerce", "Coercible"],
+  ["lossy number", "Codec.Codec Number", "Codec.derived", "FiniteNumber"],
+  ["ambiguous nullable", "Codec.Codec (Nullable Unit)", "Codec.derived", "Use Maybe"],
+  ["unvalidated JSON", "Codec.Codec Json", "Codec.derived", "explicit schema"],
   ["forged codec", "Codec.Codec String", "Codec.Codec { encode: identity, decode: identity }", "Unknown data constructor"],
   ["SSR codec coercion", "Async.AsyncSsr Int -> Async.AsyncSsr RowId", "coerce", "Coercible"],
   ["codec coercion", "Codec.Codec Int -> Codec.Codec RowId", "coerce", "Coercible"],

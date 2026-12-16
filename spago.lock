@@ -147,7 +147,6 @@
             "foldable-traversable",
             "js-uri",
             "maybe",
-            "nullable",
             "ordered-collections",
             "parallel",
             "prelude",
@@ -195,6 +194,7 @@
           "dependencies": [
             "aff",
             "argonaut-core",
+            "bifunctors",
             "effect",
             "either",
             "prelude",

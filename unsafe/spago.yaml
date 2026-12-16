@@ -3,6 +3,7 @@ package:
   dependencies:
     - aff
     - argonaut-core
+    - bifunctors
     - either
     - effect
     - prelude

@@ -6,10 +6,13 @@ import Prelude
 import Solid.Setup as Setup
 
 import Control.Promise (Promise, toAffE)
-import Data.Argonaut.Core (Json, fromString)
+import Data.Argonaut.Core (Json, fromString, fromNumber)
+import Data.Array (range)
+import Data.Foldable (for_)
+import Data.Int as Int
 import Data.Either (Either(..), isLeft)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
-import Data.Nullable (Nullable, notNull, null, toMaybe, toNullable)
+import Data.Nullable (Nullable, notNull, null)
 import Effect (Effect)
 import Effect.Aff as Aff
 import Effect.Aff (Aff)
@@ -32,9 +35,9 @@ import Test.Spec.Assertions (shouldEqual)
 import Web.Fetch.Request (Request)
 import Web.Fetch.Response (Response)
 
-echo :: ServerFunction { name :: String, tag :: Nullable String } { greeting :: String }
+echo :: ServerFunction { name :: String, tag :: Maybe String } { greeting :: String }
 echo = serverFunction \{ name, tag } ->
-  pure { greeting: "hello " <> name <> maybe "" (\t -> " (" <> t <> ")") (toMaybe tag) }
+  pure { greeting: "hello " <> name <> maybe "" (\t -> " (" <> t <> ")") tag }
 
 newtype UserId = UserId String
 
@@ -45,8 +48,8 @@ derive newtype instance Show UserId
 echoId :: ServerFunction UserId UserId
 echoId = serverFunction pure
 
-session :: ServerFunction String (Nullable String)
-session = serverFunctionWithEvent \event name -> pure (toNullable (Request.cookie name event))
+session :: ServerFunction String (Maybe String)
+session = serverFunctionWithEvent \event name -> pure (Request.cookie name event)
 
 foreign import queryName :: Query.QueryKey -> String
 foreign import newRequest :: String -> String -> Effect Request
@@ -62,12 +65,27 @@ foreign import responseText :: Response -> Effect (Promise String)
 foreign import replyInfo
   :: forall a. Reply a -> { status :: Int, location :: String, revalidate :: String, value :: Nullable a }
 
+foreign import roundTrip :: Json -> Json
 foreign import rawCall :: forall a b. ServerFunction a b -> Json -> Effect (Promise Json)
 foreign import runMutation :: ServerFunction Int (Reply Int) -> Effect (Promise (Reply Int))
 foreign import invalidResult :: ServerFunction Int Int
 
 spec :: Spec Unit
 spec = describe "Solid.Start" do
+  solidIt "round trips nested absences and finite values through JSON" do
+    let schema = Codec.derived :: Codec.Codec { price :: Refined.FiniteNumber, note :: Maybe (Maybe Unit) }
+    for_ (range (-100) 100) \n -> do
+      let value = Refined.finiteNumber (Int.toNumber n / 3.0)
+      for_ [ Nothing, Just Nothing, Just (Just unit) ] \note -> do
+        let input = { price: _, note } <$> value
+        shouldEqual (input >>= Codec.decode schema <<< roundTrip <<< Codec.encode schema) input
+    for_ [ 0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0 ] \n -> do
+      shouldEqual (isLeft (Refined.finiteNumber n)) true
+      shouldEqual (isLeft (Codec.decode Refined.finiteNumberCodec (fromNumber n))) true
+    let bad = Codec.encode (Codec.array (Codec.record { id: Codec.string })) [ { id: "bad" } ]
+    shouldEqual (Codec.decodeDetailed (Codec.array (Codec.record { id: Codec.int })) bad)
+      (Left { path: [ Codec.Index 0, Codec.Field "id" ], message: "expected 32-bit integer" })
+
   solidIt "rejects malformed requests before running a server function and invalid responses before returning" do
     bad <- Aff.try (toAffE (rawCall echo (fromString "not a record")))
     shouldEqual (isLeft bad) true
@@ -83,9 +101,9 @@ spec = describe "Solid.Start" do
     shouldEqual (isLeft zero) true
 
   solidIt "server functions called on the server run directly" do
-    result <- call echo { name: "ada", tag: notNull "x" }
+    result <- call echo { name: "ada", tag: Just "x" }
     result `shouldEqual` { greeting: "hello ada (x)" }
-    result' <- call echo { name: "bob", tag: null }
+    result' <- call echo { name: "bob", tag: Nothing }
     result' `shouldEqual` { greeting: "hello bob" }
     call echoId (UserId "7") >>= shouldEqual (UserId "7")
 
@@ -113,7 +131,7 @@ spec = describe "Solid.Start" do
     let
       check = middleware \event _ next -> do
         found <- call session "session"
-        let seen = fromMaybe "" (toMaybe found) <> "-" <> fromMaybe "" (Request.cookie "session" event)
+        let seen = fromMaybe "" found <> "-" <> fromMaybe "" (Request.cookie "session" event)
         next =<< liftEffect (newRequest ("https://app.test/" <> seen) "")
     response <- toAffE (runMiddleware check request)
     toAffE (responseText response) >>= shouldEqual "ok https://app.test/abc-abc"
