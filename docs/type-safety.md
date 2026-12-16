@@ -6,10 +6,11 @@ These changes break the 0.2.0 API. Use the PureScript library and the Vite wrapp
 
 | Where the code runs | Type | What belongs there |
 | --- | --- | --- |
-| Component body | `Setup` | Allocate signals and memos, register lifecycle callbacks |
+| Component body | `Setup` | Allocate signals and register lifecycle callbacks |
+| Scoped component | `Component.Owned s` | Cache computations tied to this mount |
 | Detached root | `Root.Region s` | Create and consume sources and writers scoped to `s` |
 | Tracked computation | `Accessor a` or `Async a` | Read dependencies and derive a value |
-| External operation or ref callback | `Sink` | Log, update an external ref or change a DOM attribute |
+| External operation or ref callback | `Sink` | Log, update an external ref or set a data attribute |
 | Effect apply step | `Managed` | Acquire resources, register cleanup, perform sink operations |
 | Effect teardown or `onCleanup` | `Cleanup` | Release resources or update a bookkeeping ref |
 | Cancellable asynchronous work | `Load` | Run a server read or wait with `Solid.Async.delay` |
@@ -21,20 +22,23 @@ These phases have no general `MonadEffect` lift. `Load` also excludes `MonadAff`
 Use an accessor for a derived value. Use `createMemo` to cache it or `createWritableMemo` to allow a local override until a dependency changes. [Solid explains the risks of copying state with effects](https://docs.solidjs.com/guides/avoid-unnecessary-effects/).
 
 ```purescript
-count /\ setCount <- createSignal 0
-doubled <- createMemo ((_ * 2) <$> count)
-createEffect_ (show <$> doubled) Scope.setTitle
-pure $ H.button { onClick: Event.handler \_ -> modify_ setCount (_ + 1) } (show <$> doubled)
+counter = Component.scoped \_ -> do
+  count /\ setCount <- createSignal 0
+  doubled <- createMemo ((_ * 2) <$> count)
+  observeMemo doubled (Scope.perform <<< Scope.setTitle <<< show)
+  pure $ H.button { onClick: Event.handler \_ -> modify_ setCount (_ + 1) } (show <$> doubled)
 ```
 
-`Scope.listen` registers its own teardown. `interval`, `timeout`, `observeSize`, `abortSignal` and `subscribe` follow the same rule. Resources release in reverse order before the next installation, on disposal and after partial acquisition failure. Use `Scope.perform` for a sink operation and `Scope.release` for extra cleanup. For a single sink operation, `createEffect_` remains available.
+`Component.scoped` introduces a fresh region `s`. A `Memo s Accessor a` can feed text, attributes, `Control.whenMemo` and `observeMemo`. Use `deriveMemo` after mapping for another cached computation, `setMemo` for local overrides and `Control.awaitMemo` for async memos. Lift ordinary setup with `Component.setup`. Inside an existing branch use `Component.region do ...` to return JSX from a fresh region. There is no public conversion from a memo to a general accessor.
+
+Install event-producing work with `Lifecycle.onSettled`. This includes `listen`, `interval`, `timeout`, `observeSize` and `subscribe`. A reactive apply step cannot schedule an event to write its input back through a timer. Both phases support `abortSignal`. Resources release in reverse order before the next installation, on disposal and after partial acquisition failure. Use `Scope.perform` for a sink operation and `Scope.release` for extra cleanup. For a single sink operation, `createEffect_` remains available.
 
 ```purescript
-createEffect target \node ->
+Lifecycle.onSettled do
   Scope.listen node (EventType "click") \_ -> modify_ setCount (_ + 1)
 ```
 
-Use `Setup.newRef` in place of `liftSetup (Ref.new value)`. Use `Scope.writeRef`, `Scope.modifyRef` and `Scope.cleanupRef` for nonreactive bookkeeping. For a detached graph, `Root.withRoot` brackets a fresh region on success, exception and cancellation. No public operation converts its values to ordinary accessors or setters.
+Use `Setup.newRef` in place of `liftSetup (Ref.new value)`. Use `Scope.writeRef`, `Scope.modifyRef` and `Scope.cleanupRef` for nonreactive bookkeeping. Safe ref writes accept the same inspectable data as `loadingOn`. A nested accessor, memo or callback cannot be stashed in an external ref through these helpers. For a detached graph, `Root.withRoot` brackets a fresh region on success, exception and cancellation. No public operation converts its values to ordinary accessors or setters.
 
 ```purescript
 result <- Root.withRoot do
@@ -45,9 +49,11 @@ result <- Root.withRoot do
   Root.read doubled
 ```
 
-Returning `doubled`, `writer` or an owner for use in another root fails to type-check. The rank-2 guarantee covers detached graphs created through this API. Component setup and third-party callbacks still depend on Solid to enforce disposal. The old unscoped root and owner operations live in `Solid.Unsafe`.
+Returning `doubled`, `writer` or an owner for use in another root fails to type-check. Component memo handles are scoped separately. Closures can still capture a handle, so memo reads and writes also check for a disposed owner at runtime. Other handles such as store projections and third-party callbacks still rely on Solid for disposal. The old unscoped root and owner operations live in `Solid.Unsafe`.
 
 ## Keep reads reactive
+
+`Control.caseOn _.id rows \id latest -> ...` passes the discriminator and the current accessor. Render `_.title <$> latest` to reflect title changes even when the ID stays the same.
 
 Pass an `Accessor` straight to a view or map over it. For an independent signal seeded once from a reactive input, use `createSignalFrom`. The old `sample` and `untrack` live in `Solid.Unsafe`.
 
@@ -59,7 +65,20 @@ H.button
   "Add step"
 ```
 
-`modify` returns the latest value, including earlier writes in the same batch. Ordinary `Effect` still allows `getCommitted`. Use `Event.send` for a load, `Action.dispatch` for a transaction or `Router.Action.useSubmit` for a router action. Each delivers a result in a fresh event. For work that must stop with a component, use `Scope.subscribe` inside a managed scope.
+`modify` returns the latest value, including earlier writes in the same batch. Ordinary `Effect` still allows `getCommitted`. Choose the concurrency policy once during setup. A task belongs to its setup owner and each result is delivered in a fresh event.
+
+```purescript
+task <- Event.createTask Event.Latest
+pure $ H.button
+  { onClick: Event.handler \_ -> Event.send task loadProfile receiveProfile }
+  "Reload"
+```
+
+- `Latest` cancels earlier work and ignores superseded results. Use a separate task for each independent input.
+- `Queue` starts each submission after its predecessor finishes. `Parallel` allows responses in completion order.
+- `Action.dispatch task steps input receive` uses the same policy. Use `Action.await` with a `Load` and call typed setters directly. Arbitrary `liftEffect` and `liftAff` are unavailable inside an action.
+- `Router.Action.useSubmit Event.Queue rename` allocates its own task. A redirect that disposes the page suppresses its callback. Cancellation stops delivery and requests cancellation of the running fiber. It cannot undo external work already accepted by a server or force an uncancellable promise to stop.
+- `Event.sendDetached` explicitly lets a load and its callback outlive the component. Keep owner-bound handles out of that callback.
 
 ## Load before rendering
 
@@ -135,6 +154,8 @@ case Keyed.fromArray @"id" incoming of
 Control.forEachBy rows \row -> pure (H.li {} (_.title <$> row))
 ```
 
+Create a keyed store with `store /\ writer <- Store.createKeyedStore rows`. Pass the next checked collection to `Store.reconcileBy writer nextRows`. The writer retains the identity field, so ordinary `Store.update` and collections keyed by a different field fail to type-check. Use `Store.createStore` for arrays intended for unrestricted updates. `Store.Cursor` also carries readiness. A custom instance can no longer turn an effect or an async cursor into a ready reader.
+
 Validation returns the first duplicate in every build. `Keyed.insert` checks only the new key, and `Keyed.update 42 { title: "Edited" }` accepts only fields other than the key. `filter`, `remove` and `sortBy` preserve checked identities. `Codec.decodeKeyedArray @"id" rowCodec` checks the wire shape before validating keys. `forEachByReference` and `mapArrayByReference` require opaque handles from `Keyed.reference`. Allocate each handle once and reuse it when moving a row. The compiler cannot tell whether a fresh server snapshot reuses an ID for the same real-world entity.
 
 ## Construct one consistent element
@@ -147,6 +168,8 @@ pure $ H.div {}
   ]
 ```
 
+- URL properties including `href`, `src`, `action` and `poster` require `SafeUrl` or a reactive equivalent. Handle the result of `Refined.safeUrl` for external values. `Refined.urlOrHash` is an explicit navigation fallback. `Router.Action.formAction` returns `Either String SafeUrl`. Apply your own origin policy for scripts, frames and form submissions.
+- `DOM.customElement` returns `Maybe JSX` and checks a conservative subset of hyphenated tag names. Use standard typed DOM events, `data-*` fields and `"on:pick": DOM.customEvent Codec.int receive` for a validated detail payload. `receive` gets an `Either String Int`. Use `Scope.setDataAttribute "state"` for imperative updates to `data-state`. Arbitrary tags and attribute setters moved to `Solid.Unsafe`.
 - `createBinding` pairs the read and write sides. `bindingSetter` supports programmatic updates. `Unsafe.customBinding` joins independent sources at an explicit interop boundary. A plain signal tuple cannot be passed to `bindValue` or `bindChecked`.
 - `bindValue` reserves `value`, `onInput` and `onValueInput`. `bindChecked` reserves `checked`, `onChange` and `onCheckedChange`. For manual control, use `onValueInput` or `onCheckedChange` to receive the captured value. Generic `targetValue` and `targetChecked` return `Maybe` because the current target can be missing or unsuitable.
 - Give a non-void element one child form. Use `H.div {} message` for escaped text. For rich content install `sanitize-html` and use `H.div {} (html (sanitize source))` from `Solid.DOM` and `Solid.Sanitize`. [Solid writes raw HTML verbatim](https://docs.solidjs.com/reference/solid-web/jsx-properties/inner-html/). The SSR stream writers in `onCompleteShell` and `onCompleteAll` also require trusted content and run in `Sink`. The sanitizer allows a small set of formatting tags and links. The `html` form occupies the entire child slot. Ordinary props cannot include `children`, `innerHTML` or `textContent`.
@@ -154,7 +177,7 @@ pure $ H.div {}
 
 ## Share a rendering contract
 
-`JSX` is `View Universal`. `browserComponent` and `serverComponent` produce components for one environment. Render those views through `Web.renderBrowser` and `SSR.renderServer` respectively. `Component.clientOnly` adapts a browser component to a universal one with a required fallback. Hydration requires a universal view.
+`JSX` is `View Universal`. `browserComponent` and `serverComponent` use `SetupFor Browser` and `SetupFor Server` respectively. Use `Setup.shared` to lift universal setup into either. Response headers and statuses require server setup. In universal components use `Setup.onServer (httpStatus 404)`, which skips that work in the browser and returns only `Unit`. Render those views through `Web.renderBrowser` and `SSR.renderServer` respectively. `Component.clientOnly` adapts a browser component to a universal one with a required fallback. Hydration requires a universal view.
 
 ```purescript
 app = Application.application @"profile-v2" userCodec
@@ -178,6 +201,6 @@ view = Component.element settings { user, fallback: text "Loading settings…" }
 
 The core package does not include `Solid.Unsafe`. Add the optional `purs-solid-unsafe` workspace package only to integrations that need it. `Unsafe.load` adapts an existing `Aff`, `Unsafe.trustHtml` bypasses sanitization, and `Unsafe.codec` accepts a handwritten encoder and decoder. Test custom round trips and malformed inputs. The documentation site renders highlighted tokens as text and embeds independently rendered roots with `SSR.renderChild`.
 
-`npm run check:safe` checks the site and examples. In another workspace, run `spago build` with CoreFn output enabled, then run `node path/to/scripts/check-safe.mjs src` with `purs` and `spago` on PATH. Supply all application source directories together. The check rejects direct unsafe and internal imports, adjacent JavaScript FFI, duplicate static registry namespaces and registry declarations it cannot resolve. It checks the specified source roots, so audit dependencies and external integrations separately. PureScript does not make internal modules private.
+`npm run check:safe` checks the site and examples. In another workspace, run `spago build` with CoreFn output enabled, then run `node path/to/scripts/check-safe.mjs src` with `purs` and `spago` on PATH. Supply all application source directories together. The check follows reachable workspace modules and installed package re-exports. It rejects unsafe and internal imports, JavaScript FFI in application modules, protected Solid dictionary construction, duplicate static registry namespaces and registry declarations it cannot resolve. The bindings and private implementation of installed dependencies remain trusted. Audit those separately. PureScript does not make internal modules private.
 
-The compiler cannot prove that external callbacks never trigger events, that a codec round-trips, or that server and browser data agree. Keep development diagnostics enabled. [Compiler examples](../test/types/run-types.mjs) cover accepted and rejected programs. Run `npm run test:all` for the compiler checks, runtime tests, SSR, hydration and Vite integration, and `npm run test:purescript:es` for the alternate backend.
+The compiler cannot prove that external callbacks never trigger events, that a codec round-trips, or that server and browser data agree. Keep development diagnostics enabled. `Testing.collectDiagnostics` includes `purs-solid:rapid-effect` when one effect runs 100 times within a 100 ms window. This heuristic can flag intentional bursts and miss slower cycles. [Compiler examples](../test/types/run-types.mjs) cover accepted and rejected programs. Run `npm run test:all` for the compiler checks, runtime tests, SSR, hydration and Vite integration, and `npm run test:purescript:es` for the alternate backend.

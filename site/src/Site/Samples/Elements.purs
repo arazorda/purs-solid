@@ -22,8 +22,8 @@ card :: Accessor String -> Accessor Boolean -> JSX
 card title selected =
   H.article { class: { card: true, selected }, "data-testid": "card" }
     [ H.h2 {} title
-    , H.a { href: urlOrHash ("/docs"), title } "Read more"
-    , H.img { src: urlOrHash ("/logo.svg"), alt: "" }
+    , H.a { href: urlOrHash "/docs", title } "Read more"
+    , H.img { src: urlOrHash "/logo.svg", alt: "" }
     ]
 
 -- endregion
@@ -46,7 +46,7 @@ search query submit =
 
 -- endregion
 
--- region untyped
+-- region custom-element
 widget :: JSX
 widget =
   Maybe.fromMaybe View.empty $ customElement "my-widget" { "data-label": "Hi", onClick: Event.handler \_ -> pure unit }

@@ -20,10 +20,10 @@ import Solid.Signal (Accessor, createSignal, modify_)
 link :: Accessor Boolean -> Accessor String -> JSX
 link isActive label =
   -- no: a div has no href
-  --   H.div { href: urlOrHash ("/docs") } []
+  --   H.div { href: urlOrHash "/docs" } []
   -- no: disabled is a Boolean
   --   H.button { disabled: "yes" } []
-  H.a { href: urlOrHash ("/docs"), class: { active: isActive } } label
+  H.a { href: urlOrHash "/docs", class: { active: isActive } } label
 
 -- endregion
 

@@ -2,7 +2,7 @@
 
 PureScript bindings for [Solid 2.0](https://github.com/solidjs/solid): fine-grained reactivity, rendering, SSR and hydration, the router, head tags and start mode.
 
-The bindings use Solid's public APIs. Components create reactive state in `Setup`, and event handlers capture inputs before writing state in `Event`. The compiler checks props against each element and derives route parameter types from the path. See [design notes](docs/design.md).
+The bindings use Solid's public APIs. Components use `Setup` for shared operations and `Component.scoped` for owner-bound memos, and event handlers capture inputs before writing state in `Event`. The compiler checks props against each element and derives route parameter types from the path. See [design notes](docs/design.md).
 
 [Guide](https://purs-solid.vercel.app/docs/) · [API reference on Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid/0.2.0)
 
@@ -25,7 +25,7 @@ import Solid.Signal (createSignal, modify_)
 import Solid.Web (mount)
 
 counter :: Component.Component {}
-counter = Component.component \_ -> do
+counter = Component.scoped \_ -> do
   count /\ setCount <- createSignal 0
   doubled <- createMemo ((_ * 2) <$> count)
   pure $ H.div { class: "counter" }

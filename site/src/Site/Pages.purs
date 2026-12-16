@@ -40,8 +40,8 @@ header root = H.header { class: "top" }
   [ H.a { class: "brand", href: urlOrHash (root <> "./") } [ H.span { class: "mark" } "λ", text "purs-solid" ]
   , H.nav {}
       [ H.a { href: urlOrHash (root <> "docs/") } "Docs"
-      , H.a { href: urlOrHash (pursuit) } "API"
-      , H.a { href: urlOrHash (repo) } "GitHub"
+      , H.a { href: urlOrHash pursuit } "API"
+      , H.a { href: urlOrHash repo } "GitHub"
       ]
   ]
 
@@ -49,9 +49,9 @@ footer :: JSX
 footer = H.footer { class: "bottom" }
   [ H.p {}
       [ text "purs-solid · ISC license · "
-      , H.a { href: urlOrHash (repo) } "GitHub"
+      , H.a { href: urlOrHash repo } "GitHub"
       , text " · "
-      , H.a { href: urlOrHash (pursuit) } "API reference on Pursuit"
+      , H.a { href: urlOrHash pursuit } "API reference on Pursuit"
       ]
   ]
 
@@ -65,8 +65,8 @@ landing snippets demo = H.div { class: "page" }
           , H.p { class: "lead" }
               "Signals, stores, async data, server rendering and hydration, a typed router and start mode, through Solid's public API. The types reject code that would misbehave at runtime."
           , H.div { class: "actions" }
-              [ H.a { class: "button primary", href: urlOrHash ("docs/") } "Read the docs"
-              , H.a { class: "button", href: urlOrHash (repo) } "View on GitHub"
+              [ H.a { class: "button primary", href: urlOrHash "docs/" } "Read the docs"
+              , H.a { class: "button", href: urlOrHash repo } "View on GitHub"
               ]
           ]
       , H.section { class: "demo" }
@@ -84,7 +84,7 @@ landing snippets demo = H.div { class: "page" }
           [ H.h2 {} "Solid underneath"
           , H.p {}
               "The Vite wrapper compiles eligible views into the same templates as Solid JSX. The runtime renderer clones templates and applies props when it creates the view."
-          , H.a { class: "button primary", href: urlOrHash ("docs/") } "Get started"
+          , H.a { class: "button primary", href: urlOrHash "docs/" } "Get started"
           ]
       ]
   , footer
@@ -186,17 +186,17 @@ guide snippets = case _ of
             , H.li {} [ c "data-*", text " attributes, case-sensitive ", c "on:name", text " listeners, and rich content via ", c "html (sanitize source)", text " as the entire child. Install sanitize-html to use Solid.Sanitize." ]
             ]
         , sample snippets "fields"
-        , H.p {} [ text "SVG elements live in ", c "Solid.DOM.SVG", text ". Use ", c "element", text " for a custom tag. Name handlers like ", c "onClick", text " or ", c "on:customEvent", text ". Attribute names are passed through as written." ]
+        , H.p {} [ text "SVG elements live in ", c "Solid.DOM.SVG", text ". URL fields take ", c "SafeUrl", text ". Use ", c "customElement", text " for a hyphenated tag and ", c "customEvent", text " to decode its event detail." ]
         , sample snippets "svg"
-        , sample snippets "untyped"
+        , sample snippets "custom-element"
         ]
     }
   Reactivity ->
     { modules: [ "Solid.Signal", "Solid.Reactivity", "Solid.Setup", "Solid.Scope", "Solid.Lifecycle", "Solid.Context" ]
     , content:
-        [ H.p {} [ text "Component bodies create signals, memos and effects in ", c "Setup", text ". Pass an ", c "Accessor", text " to keep values reactive. Use ", c "createSignalFrom", text " to seed independent state once. In an event handler, ", c "getCommitted", text " reads the last committed value and ", c "modify", text " returns the latest update." ]
+        [ H.p {} [ text "Use ", c "Component.scoped", text " for memos and ", c "Component.setup", text " for shared setup inside it. Pass an ", c "Accessor", text " to keep values reactive. Use ", c "Event.handle", text " to capture committed inputs before writing." ]
         , sample snippets "signals"
-        , H.p {} [ text "An effect splits into a tracked computation and an untracked ", c "Sink", text " that can return a ", c "Cleanup", text ". Use ", c "Setup.newRef", text " to create a ref and ", c "Scope.writeRef", text " to update it." ]
+        , H.p {} [ text "An effect splits into a tracked computation and an untracked ", c "Managed", text " step. Install timers and listeners during ", c "onSettled", text ". Use ", c "Setup.newRef", text " to create a ref and ", c "Scope.writeRef", text " to update it." ]
         ]
     }
   ControlFlow ->
