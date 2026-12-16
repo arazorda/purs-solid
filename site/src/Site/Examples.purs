@@ -87,7 +87,7 @@ allExamples =
     , title: "TodoMVC (Three-Layer Async & Optimistic)"
     , sourceLabel: "solidjs/solid · examples/todos"
     , solidUrl: "https://github.com/solidjs/solid/tree/main/examples/todos"
-    , pursUrl: repoBase <> "examples/src/TodoMVC.purs"
+    , pursUrl: "https://github.com/arazorda/purs-solid/tree/main/examples/src/TodoMVC"
     , tagline: "Persistent localStorage, ~33% simulated write failures, per-item retry, optimistic actions, hash routing."
     , description: "Rebuilds Solid 2.0's canonical three-layer TodoMVC: a durable localStorage backend with 400 ms latency and ~33% random failures, an ephemeral per-item error/retry overlay underneath, and optimistic action transitions on top."
     , stageHint: "Press Enter to add tasks. Saves take 400 ms and fail ~33% of the time—failed rows stay visible with a retry button (↻). Filters update the URL hash."
