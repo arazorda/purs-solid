@@ -4,9 +4,10 @@ export const timerImpl = (repeat) => (ms) => (tick) => () => {
 };
 
 export const observeImpl = (element) => (callback) => () => {
+  let active = true;
   const observer = new ResizeObserver(([entry]) => {
-    if (entry) callback({ width: entry.contentRect.width, height: entry.contentRect.height })();
+    if (active && entry) callback({ width: entry.contentRect.width, height: entry.contentRect.height })();
   });
   observer.observe(element);
-  return () => observer.disconnect();
+  return () => { active = false; observer.disconnect(); };
 };

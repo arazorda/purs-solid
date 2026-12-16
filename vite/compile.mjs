@@ -11,7 +11,7 @@ import { DOMWithState, SVGElements, VoidElements } from "@solidjs/web";
 
 const generate = generateModule.default;
 
-const helpers = ["childValue", "childValues", "readValue", "fieldValue", "fieldProps", "fieldPart", "listen"];
+const helpers = ["childValue", "childValues", "readValue", "fieldValue", "fieldProps", "fieldPart", "listen", "ownedHandler"];
 const helper = (name) => t.identifier(`$$${name}`);
 
 // Module names, with purs (`_`) and purs-backend-es (`$d`) escapes undone.
@@ -281,7 +281,7 @@ export const compileViews = ({ attributeName, eventName }) => {
   const runHandler = (value, arg) => t.callExpression(t.callExpression(value, [arg]), []);
   const eventHandler = (value) => {
     const event = t.identifier("$$event");
-    return t.arrowFunctionExpression([event], runHandler(value, event));
+    return call("ownedHandler", t.arrowFunctionExpression([event], runHandler(value, event)));
   };
   const isPlainRecord = (node) => t.isObjectExpression(node) && node.properties.every((p) => t.isObjectProperty(p) && !p.computed);
   const record = (node) =>

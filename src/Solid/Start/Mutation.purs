@@ -13,7 +13,7 @@ import Effect.Aff (Aff)
 import Effect.Exception (Error)
 import Effect.Ref as Ref
 import Solid.Event as Event
-import Solid.Internal.Scope (Event(..), Load(..))
+import Solid.Internal.Scope (Event, EventFor(..), Load(..))
 import Solid.Internal.Serializable (class Serializable, decodeAff, wire)
 import Solid.Internal.ServerFunction (Attempt(..), Endpoint, Retryable, RetryMode, WriteMode)
 import Solid.Internal.ServerFunction (Retryable) as Exports

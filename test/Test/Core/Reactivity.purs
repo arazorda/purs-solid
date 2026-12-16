@@ -10,6 +10,7 @@ import Data.Foldable (for_)
 import Effect.Exception as Exception
 import Data.Either (isLeft)
 import Data.Tuple.Nested ((/\))
+import Effect.Aff as Aff
 import Effect.Class (liftEffect)
 import Effect.Exception (message)
 import Effect.Ref as Ref
@@ -37,6 +38,15 @@ spec = describe "Solid.Reactivity" do
     liftEffect parts.dispose
     result <- liftEffect (Exception.try (getCommitted parts.memo))
     isLeft result `shouldEqual` true
+
+  solidIt "refuses escaped async reads and reaction tracking after disposal" do
+    parts <- liftEffect $ createRoot \dispose -> do
+      source /\ _ <- Async.createAsync (pure (pure 1))
+      reaction <- createReaction (pure unit)
+      pure { source, reaction, dispose }
+    liftEffect parts.dispose
+    liftEffect (Exception.try (track parts.reaction (pure 1 :: Accessor Int))) >>= isLeft >>> shouldEqual true
+    Aff.try (Async.resolve parts.source) >>= isLeft >>> shouldEqual true
 
   solidIt "reports a sustained burst of effect applications in development" do
     expectDiagnostic "purs-solid:rapid-effect" do

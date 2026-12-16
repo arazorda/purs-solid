@@ -1,5 +1,7 @@
 import {
   $PROXY,
+  getOwner,
+  isDisposed,
   affects as solidAffects,
   createOptimisticStore as solidCreateOptimisticStore,
   createProjection as solidCreateProjection,
@@ -169,12 +171,20 @@ export const reconcileByImpl = (prepare) => (project) => (rows) => {
   return reconcileWith(prepare, next, (item) => keys.has(item) ? keys.get(item) : project(item));
 };
 
+const lifetime = () => {
+  const owner = getOwner();
+  return () => {
+    if (owner && isDisposed(owner)) throw new Error("purs-solid: projection used after disposal");
+  };
+};
+
 export const createProjectionImpl = (prepare, compute, seed) => {
   runPreparer(prepare, seed);
   const store = solidCreateProjection((draft) => {
     compute()(rootRef(draft));
   }, seed);
-  return () => store;
+  const check = lifetime();
+  return () => { check(); return store; };
 };
 
 export const createSelectorImpl = (toKey, source) => {
@@ -202,7 +212,8 @@ export const createOptimisticProjectionImpl = (prepare, compute, seed) => {
   const [store, setter] = solidCreateOptimisticStore((draft) => {
     compute()(rootRef(draft));
   }, seed);
-  return { store: () => store, setter };
+  const check = lifetime();
+  return { store: () => { check(); return store; }, setter: (f) => { check(); setter(f); } };
 };
 
 export const updateOptimisticImpl = updateImpl;
@@ -216,7 +227,8 @@ export const createDerivedStoreImpl = (prepare, compute, seed) => {
   const [store, setter] = solidCreateStore((draft) => {
     compute()(rootRef(draft));
   }, seed);
-  return { store: () => store, setter };
+  const check = lifetime();
+  return { store: () => { check(); return store; }, setter: (f) => { check(); setter(f); } };
 };
 
 // The derive function resolves after the Aff's update is applied to the draft.
@@ -229,5 +241,6 @@ export const createProjectionAsyncImpl = (affPromise, prepare, compute, seed) =>
       }),
     seed
   );
-  return { store: () => store, refresh: { target: store, read: plain } };
+  const check = lifetime();
+  return { store: () => { check(); return store; }, refresh: { check, target: store, read: plain } };
 };

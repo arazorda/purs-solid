@@ -32,7 +32,7 @@ import Effect.Exception (Error)
 import Solid.Event as Event
 import Solid.Internal.Codec (describe)
 import Solid.Internal.Optimistic (class MonadOptimistic)
-import Solid.Internal.Scope (Event(..), Load(..))
+import Solid.Internal.Scope (Event, EventFor(..), Load(..))
 import Solid.Internal.Serializable (class Serializable, wire)
 import Solid.Internal.ServerFunction (ServerReply, checked)
 import Solid.Internal.Setup (Setup, SetupFor(..))

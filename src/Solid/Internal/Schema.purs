@@ -137,7 +137,7 @@ instance
   fields _ schema =
     { encode: \value -> Object.insert name (encode item (Record.get label value)) (others.encode (Record.delete label value))
     , decode: \obj -> do
-        raw <- note (at (Field name) (problem ("missing field " <> name))) (Object.lookup name obj)
+        raw <- note (at (Field name) (problem "missing field")) (Object.lookup name obj)
         value <- lmap (at (Field name)) (decodeDetailed item raw)
         Record.insert label value <$> others.decode obj
     }

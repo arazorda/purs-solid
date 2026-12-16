@@ -58,7 +58,7 @@ customElement tag attrs children
   | otherwise = Nothing
 
 -- | Decode CustomEvent.detail before delivering it to application code.
-customEvent :: forall a. Codec a -> (Either String a -> Event.Event Unit) -> DOM.Event -> Event.Dispatch
+customEvent :: forall s a. Codec a -> (Either String a -> Event.EventFor s Unit) -> DOM.Event -> Event.DispatchFor s
 customEvent codec respond = Event.handler (respond <<< decode codec <<< detail)
 
 foreign import validTag :: String -> Boolean

@@ -15,7 +15,7 @@ import Effect.Exception as Exception
 import Effect.Ref as Ref
 import Solid.Async as Async
 import Solid.Event as Event
-import Solid.Internal.Scope (runManaged, Cleanup(..), Event(..))
+import Solid.Internal.Scope (runManaged, Cleanup(..), EventFor(..))
 import Solid.Action as Action
 import Solid.Lifecycle (onCleanup, onSettled)
 import Solid.Reactivity (createEffect_)

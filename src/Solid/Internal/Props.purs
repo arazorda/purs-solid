@@ -65,7 +65,7 @@ import Solid.DOM.Aria (Aria, class AriaValue, ariaValue)
 import Solid.DOM.AttrValue (class AttrValue, toAttrValue)
 import Solid.Internal.Html (TrustedHtml(..))
 import Solid.Internal.Names (attributeName, eventName)
-import Solid.Internal.Scope (Dispatch(..), Sink, class CanWrite, write)
+import Solid.Internal.Scope (DispatchFor(..), Sink, class CanWrite, write)
 import Solid.Internal.View (class ToBinding, JSX, Namespace, Prop, bindingProp, elementWith, eventProp, propsProp, refProp, textBinding)
 import Solid.Refined (SafeUrl, href)
 import Solid.Signal (Binding, bindingValue, bindingSetter, set)
@@ -93,10 +93,10 @@ targetChecked event = toMaybe <$> write (targetCheckedImpl event)
 foreign import targetValueImpl :: Event -> Effect (Nullable String)
 foreign import targetCheckedImpl :: Event -> Effect (Nullable Boolean)
 
-valueInput :: (String -> Dispatch) -> Prop ()
+valueInput :: forall s. (String -> DispatchFor s) -> Prop ()
 valueInput callback = eventProp "onInput" \event -> targetValue event >>= maybe (pure unit) (dispatch <<< callback)
 
-checkedChange :: (Boolean -> Dispatch) -> Prop ()
+checkedChange :: forall s. (Boolean -> DispatchFor s) -> Prop ()
 checkedChange callback = eventProp "onChange" \event -> targetChecked event >>= maybe (pure unit) (dispatch <<< callback)
 
 -- | Fields checked against an element's row.
@@ -229,9 +229,9 @@ else instance entryBindChecked :: (Supports kind "checked", Supports kind "onCha
     [ bindingProp "checked" identity (bindingValue (to signal :: Binding Boolean))
     , checkedChange (Dispatch <<< set (bindingSetter (to signal)))
     ]
-else instance entryValueInput :: (Supports kind "value", Supports kind "onInput", TypeEquals value (String -> Dispatch)) => Entry kind "onValueInput" value where
+else instance entryValueInput :: (Supports kind "value", Supports kind "onInput", TypeEquals value (String -> DispatchFor s)) => Entry kind "onValueInput" value where
   entry = valueInput <<< to
-else instance entryCheckedChange :: (Supports kind "checked", Supports kind "onChange", TypeEquals value (Boolean -> Dispatch)) => Entry kind "onCheckedChange" value where
+else instance entryCheckedChange :: (Supports kind "checked", Supports kind "onChange", TypeEquals value (Boolean -> DispatchFor s)) => Entry kind "onCheckedChange" value where
   entry = checkedChange <<< to
 else instance entryRole :: ToBinding value String => Entry kind "role" value where
   entry = bindingProp "role" identity
@@ -256,7 +256,7 @@ instance prefixedData :: (IsSymbol label, ToBinding value String) => Prefixed Tr
 instance prefixedAria :: (IsSymbol label, Row.Cons label type_ rest Aria, ToBinding value type_, AriaValue type_) => Prefixed False True isEvent kind label value where
   prefixed = bindingProp (reflectSymbol (Proxy @label)) ariaValue
 
-instance prefixedEvent :: (IsSymbol label, TypeEquals value (Event -> Dispatch)) => Prefixed False False True kind label value where
+instance prefixedEvent :: (IsSymbol label, TypeEquals value (Event -> DispatchFor s)) => Prefixed False False True kind label value where
   prefixed callback = eventProp (reflectSymbol (Proxy @label)) (dispatch <<< to callback)
 
 instance prefixedAttribute :: Attribute kind label value => Prefixed False False False kind label value where
@@ -310,28 +310,28 @@ class RowField :: Type -> Type -> Constraint
 class RowField type_ value where
   field :: String -> value -> Prop ()
 
-instance rowFieldEvent :: TypeEquals value (Event -> Dispatch) => RowField Event value where
+instance rowFieldEvent :: TypeEquals value (Event -> DispatchFor s) => RowField Event value where
   field label = handler label <<< to
-else instance rowFieldMouseEvent :: TypeEquals value (MouseEvent -> Dispatch) => RowField MouseEvent value where
+else instance rowFieldMouseEvent :: TypeEquals value (MouseEvent -> DispatchFor s) => RowField MouseEvent value where
   field label = handler label <<< to
-else instance rowFieldKeyboardEvent :: TypeEquals value (KeyboardEvent -> Dispatch) => RowField KeyboardEvent value where
+else instance rowFieldKeyboardEvent :: TypeEquals value (KeyboardEvent -> DispatchFor s) => RowField KeyboardEvent value where
   field label = handler label <<< to
-else instance rowFieldFocusEvent :: TypeEquals value (FocusEvent -> Dispatch) => RowField FocusEvent value where
+else instance rowFieldFocusEvent :: TypeEquals value (FocusEvent -> DispatchFor s) => RowField FocusEvent value where
   field label = handler label <<< to
-else instance rowFieldPointerEvent :: TypeEquals value (PointerEvent -> Dispatch) => RowField PointerEvent value where
+else instance rowFieldPointerEvent :: TypeEquals value (PointerEvent -> DispatchFor s) => RowField PointerEvent value where
   field label = handler label <<< to
-else instance rowFieldDragEvent :: TypeEquals value (DragEvent -> Dispatch) => RowField DragEvent value where
+else instance rowFieldDragEvent :: TypeEquals value (DragEvent -> DispatchFor s) => RowField DragEvent value where
   field label = handler label <<< to
-else instance rowFieldTouchEvent :: TypeEquals value (TouchEvent -> Dispatch) => RowField TouchEvent value where
+else instance rowFieldTouchEvent :: TypeEquals value (TouchEvent -> DispatchFor s) => RowField TouchEvent value where
   field label = handler label <<< to
-else instance rowFieldClipboardEvent :: TypeEquals value (ClipboardEvent -> Dispatch) => RowField ClipboardEvent value where
+else instance rowFieldClipboardEvent :: TypeEquals value (ClipboardEvent -> DispatchFor s) => RowField ClipboardEvent value where
   field label = handler label <<< to
-else instance rowFieldWheelEvent :: TypeEquals value (WheelEvent -> Dispatch) => RowField WheelEvent value where
+else instance rowFieldWheelEvent :: TypeEquals value (WheelEvent -> DispatchFor s) => RowField WheelEvent value where
   field label = handler label <<< to
 else instance rowFieldAttribute :: (ToBinding value type_, AttrValue type_) => RowField type_ value where
   field label = bindingProp (attributeName label) toAttrValue
 
-handler :: forall event. String -> (event -> Dispatch) -> Prop ()
+handler :: forall s event. String -> (event -> DispatchFor s) -> Prop ()
 handler label callback = eventProp (eventName label) (dispatch <<< callback)
 
 -- | On an untyped element, functions are event handlers (label them `onX`)
@@ -340,7 +340,7 @@ class UntypedField :: Type -> Constraint
 class UntypedField value where
   untypedField :: String -> value -> Prop ()
 
-instance untypedFieldEvent :: TypeEquals result Dispatch => UntypedField (event -> result) where
+instance untypedFieldEvent :: TypeEquals result (DispatchFor s) => UntypedField (event -> result) where
   untypedField label = eventProp label <<< map (dispatch <<< to)
 else instance untypedFieldAttribute :: (ToBinding value a, AttrValue a) => UntypedField value where
   untypedField label = bindingProp label toAttrValue
@@ -413,5 +413,5 @@ class StartsWithChar prefixHead prefixTail symbolHead symbolTail result | prefix
 instance StartsWith prefixTail symbolTail result => StartsWithChar char prefixTail char symbolTail result
 else instance StartsWithChar prefixHead prefixTail symbolHead symbolTail False
 
-dispatch :: Dispatch -> Effect Unit
+dispatch :: forall s. DispatchFor s -> Effect Unit
 dispatch (Dispatch action) = action

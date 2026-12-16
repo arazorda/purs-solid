@@ -18,7 +18,7 @@ import Solid.Internal.Props (class Children, class UntypedProps, untypedElement)
 import Solid.Internal.View (JSX, htmlNamespace)
 import Web.DOM.Element as Element
 import Solid.Internal.Root (RootOptions, createRoot, createRootWith, withRoot) as Roots
-import Solid.Internal.Scope (Sink(..), Cleanup(..), Load(..), Event(..))
+import Solid.Internal.Scope (Sink(..), Cleanup(..), Load(..), Event, EventFor(..))
 import Solid.Internal.Setup (Setup, SetupFor(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
 import Solid.Signal (getCommitted, Setter, Binding, Signal)

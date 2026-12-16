@@ -3,6 +3,8 @@ import {
   createReaction as solidCreateReaction,
   createRenderEffect as solidCreateRenderEffect,
   flush as solidFlush,
+  getOwner,
+  isDisposed,
 } from "solid-js";
 
 const toError = (error) =>
@@ -22,10 +24,14 @@ export const createRenderEffectImpl = (compute, apply) => {
   solidCreateRenderEffect(() => compute(), (value) => apply(value));
 };
 
-export const createReactionImpl = (onInvalidate) =>
-  solidCreateReaction(() => {
-    onInvalidate();
-  });
+export const createReactionImpl = (onInvalidate) => {
+  const owner = getOwner();
+  const track = solidCreateReaction(() => onInvalidate());
+  return (source) => {
+    if (owner && isDisposed(owner)) throw new Error("purs-solid: reaction used after disposal");
+    track(source);
+  };
+};
 
 export const trackImpl = (reaction, accessor) => {
   reaction(() => {

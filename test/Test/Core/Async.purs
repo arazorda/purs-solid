@@ -74,7 +74,7 @@ spec = describe "Solid.Async" do
     shouldEqual (Keyed.keys <$> checked (Codec.encode rows values)) (Right [ 1, 2 ])
     shouldEqual (Keyed.keys <$> checked (Codec.encode rows (values <> values))) (Left "duplicate key")
     shouldEqual (Codec.decode rows (Codec.encode malformed [ { id: 1, active: "yes" } ])) (Left "[0] active: expected boolean")
-    shouldEqual (Codec.decode row (Codec.encode (Codec.record { active: Codec.boolean }) { active: true })) (Left "missing field id")
+    shouldEqual (Codec.decode row (Codec.encode (Codec.record { active: Codec.boolean }) { active: true })) (Left "id: missing field")
     shouldEqual (Codec.decode Codec.int (Json.fromNumber 3.5)) (Left "expected 32-bit integer")
     shouldEqual (Codec.decode Codec.int (Json.fromNumber 2147483648.0)) (Left "expected 32-bit integer")
 

@@ -43,21 +43,28 @@ derive newtype instance Bind Load
 derive newtype instance Monad Load
 
 -- Only dispatchers can execute this monad. Dispatch itself has no Bind.
-newtype Event a = Event (Effect a)
+data Global
+type Event = EventFor Global
+newtype EventFor (s :: Type) a = Event (Effect a)
 
-derive newtype instance Functor Event
-derive newtype instance Apply Event
-derive newtype instance Applicative Event
-derive newtype instance Bind Event
-derive newtype instance Monad Event
+type role EventFor nominal nominal
 
-instance CanWrite Event where
+derive newtype instance Functor (EventFor s)
+derive newtype instance Apply (EventFor s)
+derive newtype instance Applicative (EventFor s)
+derive newtype instance Bind (EventFor s)
+derive newtype instance Monad (EventFor s)
+
+instance CanWrite (EventFor s) where
   write = Event
 
-instance MonadReactive Event where
+instance MonadReactive (EventFor s) where
   liftReactive = Event
 
-newtype Dispatch = Dispatch (Effect Unit)
+type Dispatch = DispatchFor Global
+newtype DispatchFor (s :: Type) = Dispatch (Effect Unit)
+
+type role DispatchFor nominal
 
 data Applying
 data Mounted

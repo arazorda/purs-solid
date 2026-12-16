@@ -1,6 +1,7 @@
 import { action as solidAction, affects as solidAffects, createOptimistic as solidCreateOptimistic } from "solid-js";
 
-export const affectsImpl = ({ target }) => {
+export const affectsImpl = ({ target, check }) => {
+  check();
   solidAffects(target);
 };
 

@@ -6,6 +6,8 @@ import {
   For,
   Hydration,
   isHydrating,
+  getOwner,
+  isDisposed,
   lazy as solidLazy,
   Loading,
   Match,
@@ -105,7 +107,7 @@ export const fieldProps = (entry, value) => propsObject(0, "", [entry(value)], n
 export const fieldPart = (entry, value, k) => {
   const find = (prop) => (prop.m === PROPS ? prop.v.map(find).find((part) => part !== undefined) : prop.k === k ? prop : undefined);
   const part = find(entry(value));
-  return part.m === REACTIVE ? part.v() : part.v;
+  return part.m === REACTIVE ? part.v() : part.m === EVENT ? ownedHandler(part.v) : part.v;
 };
 
 export const textJsx = (value) => value;
@@ -128,6 +130,12 @@ export const bindingPropImpl = (k, convert, v) =>
   typeof v === "function" ? { k, m: REACTIVE, v: () => convert(v()) } : { k, m: STATIC, v: convert(v) };
 
 export const eventPropImpl = (k, handler) => ({ k, m: EVENT, v: (event) => handler(event)() });
+
+// Capture on realization. A JSX description can be reused by several owners.
+export const ownedHandler = (run) => {
+  const owner = getOwner();
+  return owner ? (arg) => { if (!isDisposed(owner)) return run(arg); } : run;
+};
 
 export const listen = (node, name, handler) => {
   addEvent(node, name, handler, false);
@@ -191,7 +199,7 @@ const propsObject = (namespace, tag, props, children) => {
     for (let i = 0; i < props.length; i += 1) {
       const prop = props[i];
       if (prop.m === PROPS) add(prop.v);
-      else if (prop.m === REF) (refs ??= []).push(prop.v);
+      else if (prop.m === REF) (refs ??= []).push(ownedHandler(prop.v));
       else if (prop.k === "class") (classes ??= []).push(prop);
       else if (prop.k === "style") (styles ??= []).push(prop);
       else if (prop.m === REACTIVE) {
@@ -200,9 +208,10 @@ const propsObject = (namespace, tag, props, children) => {
       }
       else if (prop.m === EVENT && isServer) continue;
       else if (prop.m === EVENT && prop.k.startsWith("on:")) {
-        (refs ??= []).push((node) => listen(node, prop.k.slice(3), prop.v));
+        const callback = ownedHandler(prop.v);
+        (refs ??= []).push((node) => listen(node, prop.k.slice(3), callback));
       }
-      else object[prop.k] = prop.v;
+      else object[prop.k] = prop.m === EVENT ? ownedHandler(prop.v) : prop.v;
     }
   };
   add(props);

@@ -53,7 +53,7 @@ import Prim.RowList as RL
 import Prim.TypeError (class Fail, Text)
 import Record.Unsafe (unsafeGet)
 import Solid.Codec (Codec, decode)
-import Solid.Internal.Scope (Dispatch(..))
+import Solid.Internal.Scope (Dispatch, DispatchFor(..))
 import Solid.Internal.Tracked (Accessor, Async)
 import Solid.Internal.View (JSX, JsPropEntry, fragment, jsPropsComponentElement, realize)
 import Type.Proxy (Proxy(..))

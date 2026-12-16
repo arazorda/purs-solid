@@ -36,7 +36,7 @@ import Solid.Internal.Memo as Raw
 import Solid.Internal.Memo (MemoOptions)
 import Solid.Internal.Memo (MemoOptions) as Exports
 import Solid.Internal.Tracked (Memo) as Exports
-import Solid.Internal.Scope (Event, runManaged, Sink(..), Cleanup)
+import Solid.Internal.Scope (EventFor, runManaged, Sink(..), Cleanup)
 import Solid.Internal.Setup (Owned(..), Setup, SetupFor(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, Memo(..), toAccessor)
 import Solid.Scope (Managed, perform)
@@ -66,7 +66,7 @@ newtype MemoWriter (s :: Type) a = MemoWriter (Setter a)
 
 type role MemoWriter nominal nominal
 
-setMemo :: forall s a. MemoWriter s a -> a -> Event Unit
+setMemo :: forall s a. MemoWriter s a -> a -> EventFor s Unit
 setMemo (MemoWriter setter) = set setter
 
 createWritableMemo :: forall s a. Accessor a -> Owned s (Memo s Accessor a /\ MemoWriter s a)

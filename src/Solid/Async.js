@@ -1,5 +1,7 @@
 import {
   createMemo,
+  getOwner,
+  isDisposed,
   isPending as solidIsPending,
   latest as solidLatest,
   refresh as solidRefresh,
@@ -14,6 +16,10 @@ const onClient = { source: "client", encode: null, decode: null };
 // With a codec, the memo holds the encoded value (what Solid serializes) and a
 // second memo decodes it.
 export const createAsyncImpl = (affPromise, either, options, compute) => {
+  const owner = getOwner();
+  const check = () => {
+    if (owner && isDisposed(owner)) throw new Error("purs-solid: async value used after disposal");
+  };
   const { ssr = onClient, equals, ...rest } = options;
   const { encode, decode } = ssr;
   // Client-only values may themselves be promises. Keep them inside a
@@ -28,7 +34,7 @@ export const createAsyncImpl = (affPromise, either, options, compute) => {
   }
 
   const source = createMemo(() => affPromise(compute(), pack), sourceOptions);
-  if (client) return { value: () => source().value, refresh: { target: source, read: (box) => box.value } };
+  if (client) return { value: () => { check(); return source().value; }, refresh: { check, target: source, read: (box) => box.value } };
 
   const read = (encoded) =>
     either((message) => {
@@ -38,15 +44,19 @@ export const createAsyncImpl = (affPromise, either, options, compute) => {
     equals: equals === false ? false :
       (a, b) => equals === undefined ? a.value === b.value : equals(a.value, b.value),
   });
-  return { value: () => decoded().value, refresh: { target: source, read } };
+  return { value: () => { check(); return decoded().value; }, refresh: { check, target: source, read } };
 };
 
-export const refreshImpl = ({ target }) => {
+export const refreshImpl = ({ target, check }) => {
+  check();
   // Errors surface through the graph, not here.
   solidRefresh(target).catch(() => {});
 };
 
-export const refreshPromiseImpl = ({ target, read }) => solidRefresh(target).then((result) => ({ value: read(result) }));
+export const refreshPromiseImpl = ({ target, read, check }) => {
+  check();
+  return solidRefresh(target).then((result) => { check(); return { value: read(result) }; });
+};
 
 export const isPendingImpl = (accessor) => () => solidIsPending(accessor);
 

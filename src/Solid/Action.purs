@@ -31,7 +31,7 @@ import Solid.Event as Event
 import Solid.Internal.Action (Action(..), liftActionEffect)
 import Solid.Internal.Action (Action) as Exports
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
-import Solid.Internal.Scope (Load(..), Event)
+import Solid.Internal.Scope (Load(..))
 import Solid.Internal.Setup (class MonadReactive, Setup, SetupFor(..), liftReactive)
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
 import Solid.Reactivity (MemoOptions)
@@ -51,7 +51,7 @@ await (Load work) = Await (Done <$> work)
 
 -- | A transaction started by an event. Its continuation receives the result
 -- | after the transaction has completed.
-dispatch :: forall a r. Event.Task -> (a -> Action r) -> a -> (Either Error r -> Event Unit) -> Event Unit
+dispatch :: forall s a r. Event.TaskFor s -> (a -> Action r) -> a -> (Either Error r -> Event.EventFor s Unit) -> Event.EventFor s Unit
 dispatch task steps = Event.send task <<< Load <<< action steps
 
 eliminate

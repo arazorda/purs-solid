@@ -5,6 +5,11 @@ module Solid.Event
   , handler
   , handle
   , Task
+  , TaskFor
+  , class Owns
+  , latest
+  , Detached
+  , logDetached
   , Policy(..)
   , createTask
   , send
@@ -24,13 +29,15 @@ import Data.Either (Either)
 import Data.Maybe (Maybe(..))
 import Effect (Effect)
 import Effect.Aff (launchAff_, try, runAff, killFiber, error)
-import Solid.Internal.Setup (Setup)
+import Solid.Internal.Setup (Setup, Owned(..), SetupFor)
+import Solid.Internal.View (Universal)
+import Effect.Console as Console
 import Effect.Class (liftEffect)
 import Effect.Exception (Error)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import Solid.Internal.Scope (Dispatch(..), Event(..), Load(..), Sink(..))
-import Solid.Internal.Scope (Dispatch, Event) as Exports
+import Solid.Internal.Scope (DispatchFor(..), EventFor(..), Global, Load(..), Sink(..))
+import Solid.Internal.Scope (Dispatch, DispatchFor, Event, EventFor) as Exports
 import Solid.Signal (Accessor, getCommitted)
 import Web.DOM.Element (getBoundingClientRect)
 import Web.DOM.NonElementParentNode (getElementById)
@@ -39,47 +46,74 @@ import Web.HTML (window)
 import Web.HTML.HTMLDocument as Document
 import Web.HTML.Window as Window
 
-handler :: forall e. (e -> Event Unit) -> e -> Dispatch
+handler :: forall s e. (e -> EventFor s Unit) -> e -> DispatchFor s
 handler respond e = case respond e of Event run -> Dispatch run
 
-handle :: forall a e. Accessor a -> (a -> e -> Event Unit) -> e -> Dispatch
+handle :: forall s a e. Accessor a -> (a -> e -> EventFor s Unit) -> e -> DispatchFor s
 handle input respond e = Dispatch do
   captured <- getCommitted input
   case respond captured e of Event run -> run
 
 -- | One independent lane per createTask, closed on owner disposal.
-foreign import data Task :: Type
+foreign import data TaskFor :: Type -> Type
+
+type role TaskFor nominal
+type Task = TaskFor Global
+
+class Monad m <= Owns m s | m -> s where
+  createTask :: Policy -> m (TaskFor s)
+
+instance Owns (SetupFor Universal) Global where
+  createTask = createTaskImpl <<< policyName
+
+instance Owns (Owned s) s where
+  createTask = Owned <<< createTaskImpl <<< policyName
+
+latest :: forall m s a. Owns m s => m (Load a -> (Either Error a -> EventFor s Unit) -> EventFor s Unit)
+latest = send <$> createTask Latest
 
 data Policy = Latest | Queue | Parallel
 
-createTask :: Policy -> Setup Task
-createTask = case _ of
-  Latest -> createTaskImpl "latest"
-  Queue -> createTaskImpl "queue"
-  Parallel -> createTaskImpl "parallel"
+policyName :: Policy -> String
+policyName = case _ of
+  Latest -> "latest"
+  Queue -> "queue"
+  Parallel -> "parallel"
 
-foreign import createTaskImpl :: String -> Setup Task
-foreign import schedule :: forall a. Task -> ((a -> Effect Unit) -> Effect (Effect Unit)) -> (a -> Event Unit) -> Event Unit
+foreign import createTaskImpl :: forall s. String -> Setup (TaskFor s)
+foreign import schedule :: forall s a. TaskFor s -> ((a -> Effect Unit) -> Effect (Effect Unit)) -> (a -> EventFor s Unit) -> EventFor s Unit
 
-send :: forall a. Task -> Load a -> (Either Error a -> Event Unit) -> Event Unit
+send :: forall s a. TaskFor s -> Load a -> (Either Error a -> EventFor s Unit) -> EventFor s Unit
 send task (Load work) = schedule task \finish -> do
   fiber <- runAff finish work
   pure (launchAff_ (killFiber (error "Event task cancelled") fiber))
 
+-- | Detached completions have no write, DOM, task or arbitrary effect capability.
+newtype Detached a = Detached (Effect a)
+
+derive newtype instance Functor Detached
+derive newtype instance Apply Detached
+derive newtype instance Applicative Detached
+derive newtype instance Bind Detached
+derive newtype instance Monad Detached
+
+logDetached :: String -> Detached Unit
+logDetached = Detached <<< Console.log
+
 -- | Explicit opt-in for independent work that must outlive the owner.
-sendDetached :: forall a. Load a -> (Either Error a -> Event Unit) -> Event Unit
+sendDetached :: forall s a. Dependency a => Load a -> (Either Error a -> Detached Unit) -> EventFor s Unit
 sendDetached (Load work) respond = Event $ launchAff_ do
   outcome <- try work
-  case respond outcome of Event run -> liftEffect run
+  case respond outcome of Detached run -> liftEffect run
 
-modifyRef :: forall a. Dependency a => (a -> a) -> Ref a -> Event a
+modifyRef :: forall s a. Dependency a => (a -> a) -> Ref a -> EventFor s a
 modifyRef f = Event <<< Ref.modify f
 
-perform :: forall a. Sink a -> Event a
+perform :: forall s a. Sink a -> EventFor s a
 perform (Sink action) = Event action
 
 -- | Distance from the viewport top to the element with this id.
-bounds :: String -> Event (Maybe Number)
+bounds :: forall s. String -> EventFor s (Maybe Number)
 bounds name = Event do
   doc <- window >>= Window.document
   el <- getElementById name (Document.toNonElementParentNode doc)
@@ -88,10 +122,10 @@ bounds name = Event do
     Just node -> Just <<< _.top <$> getBoundingClientRect node
 
 -- | Bottom of the viewport and document height in CSS pixels.
-foreign import viewport :: Event { bottom :: Number, height :: Number }
+foreign import viewport :: forall s. EventFor s { bottom :: Number, height :: Number }
 
-preventDefault :: DOM.Event -> Event Unit
+preventDefault :: forall s. DOM.Event -> EventFor s Unit
 preventDefault = Event <<< DOM.preventDefault
 
-stopPropagation :: DOM.Event -> Event Unit
+stopPropagation :: forall s. DOM.Event -> EventFor s Unit
 stopPropagation = Event <<< DOM.stopPropagation
