@@ -154,6 +154,7 @@ const rejected = [
   ["coercing a mutation", "Server.ServerMutation Int Int -> Server.ServerQuery Int Int", "coerce", "Coercible"],
   ["forging an edit", "Mutation.Change Filter { name :: String }", '{ id: 7, expectedRevision: 1, change: { name: "Ada" } }', "Change"],
   ["changing an entity domain", "Revision.Snapshot Filter { name :: String } -> Mutation.Change Refined.UserEntity { name :: String }", '\\row -> Mutation.edit row { name: "Ada" }', "UserEntity"],
+  ["versioned endpoint accepting identity edits", "Server.ServerMutation (Mutation.Change Filter { id :: Int }) (Either (Mutation.Conflict Filter) Int)", "Mutation.versioned (\\_ _ _ -> pure (pure 1))", "Lacks"],
   ["editing identity", "Revision.Snapshot Filter { id :: Int } -> Mutation.Change Filter { id :: Int }", "\\row -> Mutation.edit row { id: 2 }", "Lacks"],
   ["editing an absent field", "Revision.Snapshot Filter { name :: String } -> Mutation.Change Filter { admin :: Boolean }", "\\row -> Mutation.edit row { admin: true }", "admin"],
   ["inventing a revision", "Revision.Revision Filter", "42", "Revision"],

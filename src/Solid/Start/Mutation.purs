@@ -11,6 +11,7 @@ import Effect (Effect)
 import Effect.Aff (Aff)
 import Effect.Exception (Error)
 import Effect.Ref as Ref
+import Prim.Row as Row
 import Solid.Event as Event
 import Solid.Internal.Id (Id)
 import Solid.Internal.Revision (Change(..), Revision)
@@ -32,11 +33,14 @@ type Conflict entity = { currentRevision :: Revision entity }
 -- | The adapter must compare and write atomically in the same transaction.
 -- | A stale revision is a domain outcome, separate from a transport failure.
 versioned
-  :: forall entity a b
-   . Serializable a
+  :: forall entity patch b
+   . Row.Lacks "id" patch
+  => Row.Lacks "revision" patch
+  => Row.Lacks "expectedRevision" patch
+  => Serializable (Record patch)
   => Serializable b
-  => (Id entity -> Revision entity -> a -> Aff (Either (Conflict entity) b))
-  -> ServerMutation (Change entity a) (Either (Conflict entity) b)
+  => (Id entity -> Revision entity -> Record patch -> Aff (Either (Conflict entity) b))
+  -> ServerMutation (Change entity (Record patch)) (Either (Conflict entity) b)
 versioned commit = serverMutation \(Change { id, expectedRevision, change }) -> commit id expectedRevision change
 
 -- | Authenticate every attempt, including cache hits. Persist the key with
