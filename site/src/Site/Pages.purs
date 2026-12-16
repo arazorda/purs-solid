@@ -197,15 +197,14 @@ guide snippets = case _ of
   Install ->
     { modules: []
     , content:
-        [ H.p {} [ text "This guide covers breaking changes since 0.2.0. Pin the bindings and Vite wrapper to the same Git revision. Add this entry under ", c "workspace.extraPackages", text " in ", c "spago.yaml", text "." ]
-        , sample snippets "install-package"
-        , plain "spago install purs-solid"
+        [ plain "spago install purs-solid"
+        , H.p {} [ text "For a package set that predates 0.3.0, add ", c "purs-solid: 0.3.0", text " under ", c "workspace.extraPackages", text " in ", c "spago.yaml", text ", then run the same command. If an integration needs ", c "Solid.Unsafe", text ", add ", c "purs-solid-unsafe", text " from tag ", c "v0.3.0", text " with ", c "subdir: unsafe", text "." ]
         , H.p {} "Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer, 2.0.5 or later."
         , plain "npm install solid-js@2 @solidjs/web@2"
         , H.p {} [ text "Install Router and Meta when using ", c "Solid.Router", text " and ", c "Solid.Meta", text "." ]
         , plain "npm install @solidjs/router@2 @solidjs/meta@2"
-        , H.p {} [ text "For compiled views or start mode, install Vite, Solid's Vite plugin and the Git-hosted ", c "purs-solid/vite", text " wrapper." ]
-        , sample snippets "install-vite"
+        , H.p {} [ text "For compiled views, start mode, or ", c "purs-solid check --strict", text ", install Vite, Solid's Vite plugin and the Git-hosted ", c "purs-solid/vite", text " wrapper." ]
+        , plain ("npm install --save-dev @solidjs/vite-plugin@3 vite@8 \"git+" <> repo <> ".git#v0.3.0\"")
         , H.p {} [ text "Commit ", c "package-lock.json", text " and use ", c "npm ci", text " for repeatable installs." ]
         , H.p {} [ text "Bundle development builds with the ", c "development", text " export condition to get Solid's diagnostics." ]
         ]

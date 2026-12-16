@@ -1,6 +1,6 @@
 # Migrating to the stricter Solid 2 bindings
 
-These changes break the 0.2.0 API. Use the PureScript library and the Vite wrapper from the same revision. This workspace tests [Solid 2.0.5](https://github.com/solidjs/solid/releases/tag/solid-js%402.0.5) and @solidjs/web 2.0.5.
+0.3.0 breaks the 0.2.0 API. Use the PureScript library and the Vite wrapper from the same release (`v0.3.0`). This workspace tests [Solid 2.0.5](https://github.com/solidjs/solid/releases/tag/solid-js%402.0.5) and @solidjs/web 2.0.5.
 
 ## Choose a phase for each operation
 

@@ -5,7 +5,6 @@
 // Code samples are `-- region name` … `-- endregion` blocks of site/src, so
 // everything the pages show has been compiled.
 
-import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { argv } from "node:process";
@@ -33,13 +32,6 @@ for (const file of sources(join(siteDir, "src"))) {
     } else if (current) current.lines.push(line);
   }
 }
-
-// Pin both packages to the revision that compiled the examples.
-const revision = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA ||
-  execFileSync("git", ["rev-parse", "HEAD"], { cwd: rootDir, encoding: "utf8" }).trim();
-const repository = "https://github.com/arazorda/purs-solid.git";
-regions.set("install-package", ["purs-solid:", `  git: ${repository}`, `  ref: "${revision}"`]);
-regions.set("install-vite", [`npm install --save-dev @solidjs/vite-plugin@3 vite@8 "git+${repository}#${revision}"`]);
 
 const dedent = (lines) => {
   const indent = Math.min(...lines.filter((line) => line.trim()).map((line) => line.match(/^ */)[0].length));
