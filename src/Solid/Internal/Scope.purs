@@ -2,9 +2,11 @@ module Solid.Internal.Scope where
 
 import Prelude
 
+import Control.Monad.Reader.Trans (ReaderT(..), runReaderT)
 import Effect (Effect)
 import Effect.Aff (Aff)
 import Solid.Internal.Action (Action, liftActionEffect)
+import Solid.Internal.Setup (class MonadReactive)
 
 -- Only these contexts can run signal writes. No general lift into a sink.
 class Monad m <= CanWrite m where
@@ -39,3 +41,42 @@ derive newtype instance Apply Load
 derive newtype instance Applicative Load
 derive newtype instance Bind Load
 derive newtype instance Monad Load
+
+-- Only dispatchers can execute this monad. Dispatch itself has no Bind.
+newtype Event a = Event (Effect a)
+
+derive newtype instance Functor Event
+derive newtype instance Apply Event
+derive newtype instance Applicative Event
+derive newtype instance Bind Event
+derive newtype instance Monad Event
+
+instance CanWrite Event where
+  write = Event
+
+instance MonadReactive Event where
+  liftReactive = Event
+
+newtype Dispatch = Dispatch (Effect Unit)
+
+data Applying
+data Mounted
+
+type Register = Effect Unit -> Effect Unit
+newtype Managed (phase :: Type) a = Managed (ReaderT Register Effect a)
+
+type role Managed nominal nominal
+
+derive newtype instance Functor (Managed phase)
+derive newtype instance Apply (Managed phase)
+derive newtype instance Applicative (Managed phase)
+derive newtype instance Bind (Managed phase)
+derive newtype instance Monad (Managed phase)
+
+instance CanWrite (Managed Mounted) where
+  write action = Managed (ReaderT (const action))
+
+runManaged :: forall phase. Managed phase Unit -> Effect (Cleanup Unit)
+runManaged (Managed action) = runManagedImpl (runReaderT action)
+
+foreign import runManagedImpl :: (Register -> Effect Unit) -> Effect (Cleanup Unit)

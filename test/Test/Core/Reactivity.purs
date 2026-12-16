@@ -13,9 +13,9 @@ import Effect.Ref as Ref
 import Partial.Unsafe (unsafeCrashWith)
 import Solid.Async as Async
 import Solid.Reactivity (createEffect, createEffectWith, createEffect_, createMemo, createReaction, createRenderEffect_, createWritableMemo, createWritableMemoWith, flush, track, withFlush)
-import Solid.Root (createRoot)
 import Solid.Scope as Scope
 import Solid.Signal (createSignal, createSignalWith, eqEquality, getCommitted, set)
+import Solid.Unsafe (createRoot)
 import Test.Solid (settle, solidIt)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
@@ -97,8 +97,8 @@ spec = describe "Solid.Reactivity" do
       parts <- liftEffect $ createRoot \dispose -> do
         value /\ setValue <- createSignal 0
         createEffect value \v -> do
-          logTo log ("apply " <> show v)
-          pure (Scope.cleanupRef (_ <> [ "cleanup " <> show v ]) log)
+          Scope.perform (logTo log ("apply " <> show v))
+          Scope.release (Scope.cleanupRef (_ <> [ "cleanup " <> show v ]) log)
         pure { setValue, dispose }
       settle
       liftEffect (set parts.setValue 1)
@@ -111,8 +111,7 @@ spec = describe "Solid.Reactivity" do
       setValue <- liftEffect $ createRoot \_ -> do
         value /\ setValue <- createSignal 0
         createEffectWith { defer: true } value \v -> do
-          logTo log (show v)
-          pure (pure unit)
+          Scope.perform (logTo log (show v))
         pure setValue
       settle
       liftEffect (set setValue 1)
@@ -125,8 +124,8 @@ spec = describe "Solid.Reactivity" do
         value /\ setValue <- createSignal 0
         let checked = value <#> \v -> if v > 0 then unsafeCrashWith "boom" else v
         createEffectWith { onError: logTo log <<< message } checked \v -> do
-          logTo log ("apply " <> show v)
-          pure (pure unit)
+          Scope.perform (logTo log ("apply " <> show v))
+          pure unit
         pure setValue
       settle
       liftEffect (set setValue 1)

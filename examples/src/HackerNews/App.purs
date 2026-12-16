@@ -19,6 +19,7 @@ import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM (html)
 import Solid.DOM.HTML as H
+import Solid.Event as Event
 import Solid.JSX (JSX, text)
 import Solid.JSX as JSX
 import Solid.KeyedArray as Keyed
@@ -130,7 +131,7 @@ commentView = Component.component \{ comment, tree } -> do
     , H.div { class: "text" } (html (sanitize comment.html))
     , if Map.member comment.id tree then
         H.div {}
-          [ H.button { type: ButtonButton, class: "toggle", onClick: \_ -> modify_ setOpen not }
+          [ H.button { type: ButtonButton, class: "toggle", onClick: Event.handler \_ -> modify_ setOpen not }
               [ text (open <#> \o -> if o then "[-]" else "[+] comments collapsed") ]
           , Control.when open (commentTree tree comment.id)
           ]

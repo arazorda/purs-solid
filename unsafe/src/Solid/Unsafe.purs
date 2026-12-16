@@ -1,19 +1,22 @@
 -- | Explicit interop escapes. These functions bypass Solid's phase, tracking
 -- | and trust checks. Keep them at audited integration boundaries.
-module Solid.Unsafe (liftSetup, sample, untrack, sink, cleanup, load, trustHtml, codec) where
+module Solid.Unsafe (module Roots, module Owners, liftSetup, sample, untrack, sink, cleanup, load, trustHtml, codec, customBinding, event) where
 
 import Prelude
 
 import Data.Argonaut.Core (Json)
 import Data.Either (Either)
+import Data.Tuple.Nested ((/\))
 import Effect (Effect)
 import Effect.Aff (Aff)
 import Solid.Internal.Codec (Codec(..))
 import Solid.Internal.Html (TrustedHtml(..))
-import Solid.Internal.Scope (Sink(..), Cleanup(..), Load(..))
+import Solid.Internal.Owner (Owner, getOwner, runWithOwner) as Owners
+import Solid.Internal.Root (RootOptions, createRoot, createRootWith, withRoot) as Roots
+import Solid.Internal.Scope (Sink(..), Cleanup(..), Load(..), Event(..))
 import Solid.Internal.Setup (Setup(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
-import Solid.Signal (getCommitted)
+import Solid.Signal (getCommitted, Setter, Binding, Signal)
 
 liftSetup :: forall a. Effect a -> Setup a
 liftSetup = Setup
@@ -41,3 +44,12 @@ trustHtml = TrustedHtml
 -- | The caller is responsible for round trips and validating untrusted input.
 codec :: forall a. (a -> Json) -> (Json -> Either String a) -> Codec a
 codec encode decode = Codec { encode, decode }
+
+customBinding :: forall a. Accessor a -> Setter a -> Binding a
+
+customBinding value setter = bindTuple (value /\ setter)
+
+foreign import bindTuple :: forall a. Signal a -> Binding a
+
+event :: forall a. Effect a -> Event a
+event = Event

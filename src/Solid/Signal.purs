@@ -17,7 +17,6 @@ module Solid.Signal
   , createBinding
   , bindingValue
   , bindingSetter
-  , customBinding
   , set
   , modify
   , modify_
@@ -76,16 +75,13 @@ foreign import createSignalImpl
 -- | Use modify to compute and return the newest value in a batch.
 foreign import getCommitted :: forall a. Accessor a -> Effect a
 
--- | The read and write sides of one input. Only customBinding mixes sources.
+-- | The read and write sides of one input.
 newtype Binding a = Binding (Signal a)
 
 type role Binding nominal
 
 createBinding :: forall m a. MonadReactive m => a -> m (Binding a)
 createBinding = map Binding <<< createSignal
-
-customBinding :: forall a. Accessor a -> Setter a -> Binding a
-customBinding read setter = Binding (read /\ setter)
 
 bindingValue :: forall a. Binding a -> Accessor a
 bindingValue (Binding (read /\ _)) = read

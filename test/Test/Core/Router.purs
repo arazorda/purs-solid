@@ -6,10 +6,11 @@ import Prelude
 
 import Data.Argonaut.Core (fromString, toString)
 import Data.Array as Array
+import Data.Either (either)
 import Data.Foldable (traverse_)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple.Nested ((/\))
-import Effect.Aff (Aff, Milliseconds(..), delay, launchAff_, throwError)
+import Effect.Aff (Aff, Milliseconds(..), delay, throwError)
 import Effect.Class (liftEffect)
 import Effect.Exception (error)
 import Effect.Ref as Ref
@@ -17,19 +18,20 @@ import Solid.Action (createOptimistic, setOptimistic)
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
+import Solid.Event as Event
 import Solid.JSX (JSX, text)
 import Solid.Reactivity (createEffect_)
 import Solid.Router (href)
 import Solid.Router as Router
-import Solid.Router.Action (onSettled, onSubmit, routerAction, useAction, useSubmissions)
+import Solid.Router.Action (onSettled, onSubmit, routerAction, useSubmit, useSubmissions)
 import Solid.Router.Query (Query, revalidate, createQuery)
 import Solid.Router.Query as Query
 import Solid.Router.Search (searchParams, setSearch, useSearch)
 import Solid.Scope as Scope
 import Solid.Signal (getCommitted)
 import Solid.Start.Response (redirect, reply)
-import Solid.Unsafe as Unsafe
 import Solid.Unsafe (liftSetup)
+import Solid.Unsafe as Unsafe
 import Test.Core.Router.Admin as Admin
 import Test.Solid (Mounted, click, html, mount, query, settle, solidIt, waitForHtml)
 import Test.Spec (Spec, describe)
@@ -201,12 +203,12 @@ spec = describe "Solid.Router" do
       let
         rename = routerAction "rename" \name -> pure (if name == "" then redirect "/done" else reply ("renamed " <> name))
         page = Component.component \_ -> do
-          run <- useAction rename
+          run <- useSubmit rename
           submissions <- useSubmissions rename
-          let submit name = launchAff_ (run name >>= \result -> liftEffect (Ref.modify_ (_ <> [ result ]) results))
+          let submit name = run name (either (const (pure unit)) \result -> void (Event.modifyRef (_ <> [ result ]) results))
           pure $ H.div {}
-            [ H.button { id: "go", onClick: \_ -> submit "ada" } "go"
-            , H.button { id: "leave", onClick: \_ -> submit "" } "leave"
+            [ H.button { id: "go", onClick: Event.handler \_ -> submit "ada" } "go"
+            , H.button { id: "leave", onClick: Event.handler \_ -> submit "" } "leave"
             , text (submissions <#> \list -> show (Array.length list) <> " " <> show (_.result <$> list))
             ]
       r <- withRouter "/" [ Router.route @"/" \_ -> pure (Component.element page {}), Router.route @"/done" \_ -> pure (text "done") ]
@@ -289,8 +291,8 @@ spec = describe "Solid.Router" do
               [ text (show <<< _.tag <$> searchParams search)
               , text (show <<< map toString <$> Router.locationState location)
               , text (link.current <#> \c -> if c then " current" else "")
-              , H.button { id: "page", onClick: \_ -> setSearch search { page: Just 2 } } ""
-              , H.button { id: "tags", onClick: \_ -> setSearch search { tag: [ "x", "y" ], page: Nothing } } ""
+              , H.button { id: "page", onClick: Event.handler \_ -> setSearch search { page: Just 2 } } ""
+              , H.button { id: "tags", onClick: Event.handler \_ -> setSearch search { tag: [ "x", "y" ], page: Nothing } } ""
               , text (show <<< _.page <$> searchParams search)
               ]
         ]
@@ -333,10 +335,10 @@ spec = describe "Solid.Router" do
     let
       save = routerAction "save" (\n -> delay (Milliseconds 10.0) $> reply (n * 2))
         # onSubmit (\_ -> setOptimistic setSaving true)
-        # onSettled (\s -> Ref.modify_ (_ <> [ s.result ]) settled)
+        # onSettled (\s -> void (Event.modifyRef (_ <> [ s.result ]) settled))
       page = Component.component \_ -> do
-        run <- useAction save
-        pure (H.button { id: "save", onClick: \_ -> launchAff_ (void (run 21)) } (show <$> saving))
+        run <- useSubmit save
+        pure (H.button { id: "save", onClick: Event.handler \_ -> run 21 (const (pure unit)) } (show <$> saving))
     r <- withRouter "/" [ Router.route @"/" \_ -> pure (Component.element page {}) ]
     query "#save" r.mounted >>= traverse_ (liftEffect <<< click)
     settle

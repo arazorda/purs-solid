@@ -28,7 +28,9 @@ import Effect.Aff.Class (liftAff)
 import Solid.Async as Async
 import Solid.Async (createAsync)
 import Solid.Setup (Setup)
-import Solid.Root (createRoot)
+import Solid.Root as Root
+import Solid.Event as Event
+import Solid.Scope as Scope
 import Solid.Action (Action)
 import Solid.Control as Control
 import Solid.Store as Store
@@ -43,6 +45,9 @@ import Solid.Component as Component
 import Solid.Router.Path (href)
 import Solid.Signal (createSignal, createSignalWith, getCommitted, set, modify_)
 import Solid.Web (isServer)
+import Solid.Signal as Signal
+import Solid.Lifecycle as Life
+import Solid.Refined as Refined
 import DOM.HTML.Indexed.InputType (InputType(..))
 import Solid.DOM (element)
 import Solid.DOM.Aria as Aria
@@ -83,11 +88,11 @@ const accepted = [
   ["Signal Int -> Action Unit", "\\(_ /\\ s) -> set s 3"],
   ["Accessor (Array (Keyed.Reference { id :: Int })) -> JSX", "\\xs -> Control.forEachByReference xs (\\_ -> pure empty)"],
   ["Accessor String -> Accessor Boolean -> JSX", `\\label disabled -> H.div { "data-id": label, role: "group", "aria-label": label, "aria-hidden": disabled, "aria-level": 2, "aria-valuenow": 0.5, "aria-checked": Aria.Mixed, "aria-live": Aria.Polite, "aria-relevant": Aria.All }
-  [ H.input { ref: \\input -> pure unit, type: InputText, value: label, disabled, onKeyDown: \\event -> void (pure (KeyboardEvent.key event)) }
+  [ H.input { ref: \\input -> pure unit, type: InputText, value: label, disabled, onKeyDown: Event.handler \\event -> void (pure (KeyboardEvent.key event)) }
   , H.label { for: "name", class: { active: disabled, static: true }, style: { color: label } } label
-  , H.td { colSpan: 2, "on:custom": \\_ -> pure unit } []
+  , H.td { colSpan: 2, "on:custom": Event.handler \\_ -> pure unit } []
   , S.svg { viewBox: "0 0 1 1" } (S.path { d: "M0", strokeWidth: "2" } [])
-  , element "x-widget" { count: 2, onPing: \\_ -> pure unit } [ text "a", H.br {} ]
+  , element "x-widget" { count: 2, onPing: Event.handler \\_ -> pure unit } [ text "a", H.br {} ]
   ]`],
   ["Binding String -> Binding Boolean -> JSX", `\\name done -> H.div {}
   [ H.input { bindValue: name }, H.textarea { bindValue: name } [], H.input { type: InputCheckbox, bindChecked: done } ]`],
@@ -97,15 +102,15 @@ const accepted = [
 // [why, type, expression, a fragment of the error]
 const rejected = [
   ["a binding with an explicit value", "Binding String -> JSX", "\\s -> H.input { bindValue: s, value: \"wrong\" }", "Lacks \"value\""],
-  ["a binding clobbering onInput", "Binding String -> JSX", "\\s -> H.input { bindValue: s, onInput: \\_ -> pure unit }", "Lacks \"onInput\""],
-  ["two checked writers", "Binding Boolean -> JSX", "\\s -> H.input { bindChecked: s, onCheckedChange: \\_ -> pure unit }", "Lacks \"onCheckedChange\""],
+  ["a binding clobbering onInput", "Binding String -> JSX", "\\s -> H.input { bindValue: s, onInput: Event.handler \\_ -> pure unit }", "Lacks \"onInput\""],
+  ["two checked writers", "Binding Boolean -> JSX", "\\s -> H.input { bindChecked: s, onCheckedChange: Event.handler \\_ -> pure unit }", "Lacks \"onCheckedChange\""],
   ["a checked binding with checked", "Binding Boolean -> JSX", "\\s -> H.input { bindChecked: s, checked: true }", "Lacks \"checked\""],
   ["a binding assembled from arbitrary signals", "Signal String -> Signal String -> JSX", "\\(a /\\ _) (_ /\\ s) -> H.input { bindValue: a /\\ s }", "Binding String"],
   ["raw HTML with children", "JSX", "H.div { innerHTML: \"a\" } \"b\"", "innerHTML"],
   ["a replacement prop on a void element", "JSX", "H.input { textContent: \"a\" }", "textContent"],
   ["untrusted HTML as content", "String -> JSX", "\\s -> H.div {} (DOM.html s)", "TrustedHtml"],
   ["competing HTML and JSX children", "TrustedHtml -> JSX", "\\s -> H.p {} [ text \"x\", DOM.html s ]", "Html"],
-  ["checked change on a div", "JSX", "H.div { onCheckedChange: \\_ -> pure unit } []", "checked"],
+  ["checked change on a div", "JSX", "H.div { onCheckedChange: Event.handler \\_ -> pure unit } []", "checked"],
   ["unchecked generic event extraction", "JSX", "H.div { onInput: \\e -> void (DOM.targetChecked e :: Effect Boolean) } []", "Maybe Boolean"],
   ["unstable projected row key", "Array { id :: { n :: Int } } -> Either (DuplicateKey { n :: Int }) (KeyedArray \"id\" { n :: Int } { id :: { n :: Int } })", "Keyed.fromArray @\"id\"", "Rows keyed"],
   ["immutable identity", "KeyedArray \"id\" Int { id :: Int } -> KeyedArray \"id\" Int { id :: Int }", "Keyed.update 1 { id: 2 }", "Lacks"],
@@ -122,7 +127,9 @@ const rejected = [
   ["missing request label", "Request.RequestEvent -> Effect (Maybe String)", "Request.readLocal @\"other\" (Request.registry @\"test\" { user: Codec.string })", "other"],
   ["wrong request value", "Request.RequestEvent -> Effect Unit", "Request.writeLocal @\"user\" (Request.registry @\"test\" { user: Codec.string }) 1", "String"],
   ["namespace substitution", "Request.Registry \"a\" () -> Request.Registry \"b\" ()", "coerce", "Coercible"],
-  ["self migration", "Codec.Codec Int", "Codec.migrate @\"v1\" @\"v1\" Codec.int pure Codec.int", "distinct versions"],
+  ["raw binding", "Accessor Int -> Setter Int -> Binding Int", "Signal.customBinding", "Unknown value"],
+  ["effect in settled", "Effect Unit -> Setup Unit", "Life.onSettled", "Managed"],
+  ["forged url", "String -> Refined.SafeUrl", "coerce", "Coercible"],
   ["registry coercion", "Request.Registry \"app\" (user :: Codec.Codec Int) -> Request.Registry \"app\" (user :: Codec.Codec RowId)", "coerce", "Coercible"],
   ["forged codec", "Codec.Codec String", "Codec.Codec { encode: identity, decode: identity }", "Unknown data constructor"],
   ["SSR codec coercion", "Async.AsyncSsr Int -> Async.AsyncSsr RowId", "coerce", "Coercible"],
@@ -136,6 +143,7 @@ const rejected = [
   ["optional nested dependency", "Accessor (Maybe (Accessor Int)) -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Accessor"],
   ["nested async dependency", "Accessor { source :: Async Int } -> JSX", "\\key -> Control.loadingOn key empty empty", "nested Async"],
   ["loading dependency returning a function", "Accessor (Int -> Int) -> JSX", "\\key -> Control.loadingOn key empty empty", "computed dependency"],
+  ["self migration", "Codec.Codec Int", "Codec.migrate @\"v1\" @\"v1\" Codec.int pure Codec.int", "distinct versions"],
   ["omitted JS component prop", "JS.JsComponent (label :: String) -> JSX", "\\widget -> JS.jsElement widget {}", "OptionalFields"],
   ["invented lazy props", "Component.Component { name :: String } -> Component.Component { fallback :: JSX, id :: Int }", "Component.lazy", "name"],
   ["reserved fallback prop", "Component.Component { fallback :: String } -> Component.Component { fallback :: JSX, fallback :: String }", "Component.lazy", "fallback"],
@@ -148,7 +156,14 @@ const rejected = [
   ["an unbounded async list", "Async (Array Int) -> JSX", "\\a -> Control.forEach a (\\_ -> pure empty)", "Async"],
   ["an effect writing its own input", "Signal Int -> Setup Unit", "\\(a /\\ s) -> createEffect_ a (\\_ -> modify_ s (_ + 1))", "CanWrite Sink"],
   ["an effect flushing", "Accessor Int -> Setup Unit", "\\a -> createEffect_ a (\\_ -> flush)", "Sink"],
-  ["a nested root in apply", "Accessor Int -> Setup Unit", "\\a -> createEffect_ a (\\_ -> createRoot (\\_ -> pure unit))", "MonadReactive Sink"],
+  ["escaped owner", "Aff (Root.Owner Unit)", "Root.withRoot Root.owner", "Unit"],
+  ["escaped memo", "Aff (Root.Source Unit Int)", "Root.withRoot (Root.memo (pure 1))", "Unit"],
+  ["escaped writer", "Aff (Root.Writer Unit Int)", "Root.withRoot (Root.signal 1 <#> \\(_ /\\ w) -> w)", "Unit"],
+  ["rebranded source", "Root.Source Int Int -> Root.Source String Int", "coerce", "Coercible"],
+  ["write then sample", "Signal Int -> JSX", "\\(a /\\ s) -> H.button { onClick: Event.handler \\_ -> set s 1 *> void (getCommitted a) } []", "Event"],
+  ["raw effect handler", "Effect Unit -> JSX", "\\run -> H.button { onClick: \\_ -> run } []", "Dispatch"],
+  ["escaped managed listener", "Scope.Managed Unit -> Scope.Sink Unit", "identity", "Managed"],
+  ["managed effect write", "Setter Int -> Scope.Managed Unit", "\\s -> set s 1", "CanWrite"],
   ["a render effect updating state", "Signal Int -> Setup Unit", "\\(a /\\ s) -> createRenderEffect_ a (set s)", "CanWrite Sink"],
   ["an owned cleanup writing state", "Setter Int -> Setup Unit", "\\s -> onCleanup (set s 1)", "CanWrite Cleanup"],
   ["a DOM ref updating state", "Setter Int -> JSX", "\\s -> H.input { ref: \\_ -> set s 1 }", "CanWrite Sink"],
@@ -161,7 +176,7 @@ const rejected = [
   ["a string where the row has a value type", "JSX", `H.input { type: "text" }`, "ToBinding String InputType"],
   ["an accessor of the wrong type", "Accessor Int -> JSX", `\\n -> H.p { title: n } []`, "ToBinding (Accessor Int) String"],
   ["an SVG attribute of the wrong type", "JSX", `S.svg { viewBox: 1 } []`, "ToBinding Int String"],
-  ["a handler for another event type", "JSX", `H.button { onClick: \\(_ :: KeyboardEvent) -> pure unit } []`, "MouseEvent"],
+  ["a handler for another event type", "JSX", `H.button { onClick: Event.handler \\(_ :: KeyboardEvent) -> pure unit } []`, "MouseEvent"],
   ["a ref typed as another element", "JSX", `H.div { ref: \\(_ :: HTMLInputElement) -> pure unit } []`, "HTMLDivElement"],
   ["a ref on a tag without an element", "JSX", `Meta.meta { ref: \\_ -> pure unit }`, "$element"],
   ["bindValue on an element without a value", "Binding String -> JSX", `\\s -> H.div { bindValue: s } []`, "value"],
@@ -176,7 +191,7 @@ const rejected = [
   ["a string for aria-relevant", "JSX", `H.div { "aria-relevant": "additions text" } []`, "Could not match type String with type Relevant"],
   ["an empty aria-relevant", "JSX", `H.div { "aria-relevant": [] } []`, "with type Relevant"],
   ["a combined aria-relevant", "JSX", `H.div { "aria-relevant": Aria.Additions <> Aria.Additions } []`, "Semigroup Relevant"],
-  ["an on: handler for a specific event type", "JSX", `H.div { "on:ping": \\(_ :: MouseEvent) -> pure unit } []`, "MouseEvent"],
+  ["an on: handler for a specific event type", "JSX", `H.div { "on:ping": Event.handler \\(_ :: MouseEvent) -> pure unit } []`, "MouseEvent"],
   ["text mixed into an array of elements", "JSX", `H.div {} [ "a", H.span {} "b" ]`, "JSX"],
   ["a signal write during setup", "Component.Component {}", `Component.component \\_ -> createSignal 0 >>= \\(_ /\\ setCount) -> set setCount 1 *> pure (text "")`, "CanWrite Setup"],
   ["reading an Async with getCommitted", "Component.Component {}", `Component.component \\_ -> createAsync (pure (pure 1)) >>= \\(user /\\ _) -> getCommitted user *> pure (text "")`, "Could not match type Async with type Accessor"],

@@ -17,7 +17,7 @@ import Solid.Component.JS (JsComponent, jsElement)
 import Solid.DOM.HTML as H
 import Solid.JSX as JSX
 import Solid.JSX (JSX)
-import Solid.Root (createRoot)
+import Solid.Unsafe (createRoot)
 import Solid.Signal (Accessor, createSignal, set)
 import Test.Core.Component.Chart as Chart
 import Test.Core.Component.Greeting as Greeting

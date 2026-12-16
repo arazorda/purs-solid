@@ -2,6 +2,16 @@
 module Solid.Scope
   ( module Exports
   , log
+  , Managed
+  , Settled
+  , perform
+  , release
+  , onScroll
+  , interval
+  , timeout
+  , abortSignal
+  , subscribe
+  , observeSize
   , listen
   , writeRef
   , modifyRef
@@ -13,16 +23,24 @@ module Solid.Scope
 
 import Prelude
 
+import Control.Monad.Reader.Trans (ReaderT(..))
+import Data.Either (Either)
 import Effect (Effect)
+import Effect.Aff (delay, Milliseconds(..), launchAff, launchAff_, killFiber, error, try)
+import Effect.Class (liftEffect)
 import Effect.Console as Console
+import Effect.Exception (Error)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import Solid.Internal.Scope (Sink(..), Cleanup(..))
+import Solid.Internal.Scope (Sink(..), Cleanup(..), Applying, Mounted, Event(..))
+import Solid.Internal.Scope as Internal
 import Solid.Internal.Scope (Sink, Cleanup, class CanWrite) as Exports
 import Web.DOM.Element (Element)
 import Web.DOM.Element as Element
-import Web.Event.Event (Event, EventType)
+import Web.Event.Event (EventType(..))
+import Web.Event.Event as DOM
 import Web.Event.EventTarget (EventTarget, addEventListener, eventListener, removeEventListener)
+import Web.Fetch.AbortController as Abort
 import Web.HTML as HTML
 import Web.HTML.HTMLDocument as Document
 import Web.HTML.HTMLInputElement (HTMLInputElement)
@@ -50,10 +68,61 @@ setAttribute name value = Sink <<< Element.setAttribute name value
 setTitle :: String -> Sink Unit
 setTitle title = Sink (HTML.window >>= Window.document >>= Document.setTitle title)
 
--- | An effect may install a listener, with writes allowed only on dispatch.
--- | Returning this cleanup from createEffect removes it on rerun and disposal.
-listen :: EventTarget -> EventType -> (Event -> Effect Unit) -> Sink (Cleanup Unit)
-listen target name callback = Sink do
-  listener <- eventListener callback
+type Managed = Internal.Managed Applying
+type Settled = Internal.Managed Mounted
+
+perform :: forall phase a. Sink a -> Internal.Managed phase a
+perform (Sink action) = Internal.Managed (ReaderT (const action))
+
+release :: forall phase. Cleanup Unit -> Internal.Managed phase Unit
+release (Cleanup cleanup) = Internal.Managed (ReaderT \register -> register cleanup)
+
+acquire :: forall phase. Effect (Effect Unit) -> Internal.Managed phase Unit
+acquire install = Internal.Managed (ReaderT \register -> install >>= register)
+
+listen :: forall phase. EventTarget -> EventType -> (DOM.Event -> Event Unit) -> Internal.Managed phase Unit
+listen target name callback = acquire do
+  listener <- eventListener (\event -> case callback event of Event run -> run)
   addEventListener name listener false target
-  pure (Cleanup (removeEventListener name listener false target))
+  pure (removeEventListener name listener false target)
+
+interval :: forall phase. Int -> Event Unit -> Internal.Managed phase Unit
+interval ms (Event tick) = acquire (timerImpl true ms tick)
+
+timeout :: forall phase. Int -> Event Unit -> Internal.Managed phase Unit
+timeout ms (Event tick) = acquire (timerImpl false ms tick)
+
+observeSize :: forall phase. Element -> ({ width :: Number, height :: Number } -> Event Unit) -> Internal.Managed phase Unit
+observeSize element callback = acquire (observeImpl element callback)
+
+foreign import timerImpl :: Boolean -> Int -> Effect Unit -> Effect (Effect Unit)
+foreign import observeImpl :: Element -> ({ width :: Number, height :: Number } -> Event Unit) -> Effect (Effect Unit)
+
+-- | Sample on mount and on subsequent scroll events.
+onScroll :: Event Unit -> Settled Unit
+onScroll action@(Event run) = do
+  target <- perform (Sink (Window.toEventTarget <$> HTML.window))
+  listen target (EventType "scroll") (const action)
+  perform (Sink run)
+
+abortSignal :: forall phase. Internal.Managed phase Abort.AbortSignal
+abortSignal = Internal.Managed $ ReaderT \register -> do
+  controller <- Abort.new
+  register (Abort.abort controller)
+  pure (Abort.signal controller)
+
+-- | Tie a cancellable load to this installation. A stale completion cannot
+-- | dispatch after release, even while its asynchronous canceler is running.
+subscribe :: forall phase a. Internal.Load a -> (Either Error a -> Event Unit) -> Internal.Managed phase Unit
+subscribe (Internal.Load work) respond = acquire do
+  live <- Ref.new true
+  fiber <- launchAff do
+    -- A synchronous load must not dispatch from an effect apply step.
+    delay (Milliseconds 0.0)
+    outcome <- try work
+    liftEffect do
+      active <- Ref.read live
+      when active case respond outcome of Event run -> run
+  pure do
+    Ref.write false live
+    launchAff_ (killFiber (error "Subscription disposed") fiber)

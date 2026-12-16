@@ -23,7 +23,7 @@ import Solid.KeyedArray as Keyed
 import Solid.Refined as Refined
 import Solid.Signal (Accessor, createSignal, getCommitted, set)
 import Solid.Store as Store
-import Solid.Root (createRoot, createRootWith)
+import Solid.Unsafe (createRoot, createRootWith)
 import Solid.Unsafe as Unsafe
 import Test.Solid (settle, solidIt)
 import Test.Spec (Spec, describe)

@@ -27,7 +27,7 @@ derive newtype instance Monoid a => Monoid (Setup a)
 runSetup :: forall a. Setup a -> Effect a
 runSetup (Setup effect) = effect
 
--- | Monads that may create signals and roots: `Effect` (unowned) and `Setup` (owned).
+-- | Signals may be allocated during setup, in an event or in ordinary Effect.
 class Monad m <= MonadReactive m where
   liftReactive :: forall a. Effect a -> m a
 

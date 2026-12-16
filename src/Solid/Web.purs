@@ -22,7 +22,6 @@ import Effect.Exception (Error, error, throw, throwException, try)
 import Effect.Uncurried (EffectFn4, runEffectFn4)
 import Prim.Row as Row
 import Solid.Internal.View (JSX, Realized, realize)
-import Solid.Owner (Owner)
 import Solid.Scope (Sink)
 import Web.DOM.Element (Element)
 import Web.DOM.NonElementParentNode (getElementById)
@@ -43,8 +42,6 @@ type ClientRenderOptions =
     onError :: Error -> Sink Unit
   -- | Distinguishes several independently hydrated roots on one page.
   , renderId :: String
-  -- | Parent the root under an existing owner.
-  , owner :: Owner
   )
 
 -- | Appends the view to `mount`'s children. The result disposes it.

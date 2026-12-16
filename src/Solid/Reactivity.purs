@@ -28,9 +28,10 @@ import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, mkEffectFn1, runEffectFn1, runEffectFn2, runEffectFn3)
 import Prim.Row as Row
 import Solid.Internal.Equality (Equality)
-import Solid.Internal.Scope (Sink(..), Cleanup)
+import Solid.Internal.Scope (runManaged, Sink(..), Cleanup)
 import Solid.Internal.Setup (Setup(..))
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
+import Solid.Scope (Managed, perform)
 import Solid.Signal (Setter, Signal)
 
 type MemoOptions a =
@@ -83,9 +84,6 @@ foreign import createWritableMemoImpl
   :: forall options a
    . EffectFn2 { | options } (Accessor a) { get :: Accessor a, set :: Setter a }
 
-runSink :: forall a. Sink a -> Effect a
-runSink (Sink action) = action
-
 type EffectOptions =
   ( name :: String
   -- | Skip the apply phase for the initial value; run it on changes only.
@@ -98,12 +96,12 @@ type EffectOptions =
   )
 
 -- | Runs `apply` with the value of `compute` now (after the current flush) and
--- | whenever it changes. The `Cleanup Unit` that `apply` returns runs on rerun or disposal.
-createEffect :: forall f a. Tracked f => f a -> (a -> Sink (Cleanup Unit)) -> Setup Unit
+-- | whenever it changes. Resources release in reverse order on rerun or disposal.
+createEffect :: forall f a. Tracked f => f a -> (a -> Managed Unit) -> Setup Unit
 createEffect = createEffectWith {}
 
 createEffect_ :: forall f a. Tracked f => f a -> (a -> Sink Unit) -> Setup Unit
-createEffect_ compute apply = createEffect compute \value -> apply value $> pure unit
+createEffect_ compute apply = createEffect compute \value -> perform (apply value)
 
 -- | Takes any subset of `EffectOptions`.
 createEffectWith
@@ -112,10 +110,10 @@ createEffectWith
   => Row.Union given missing EffectOptions
   => { | given }
   -> f a
-  -> (a -> Sink (Cleanup Unit))
+  -> (a -> Managed Unit)
   -> Setup Unit
 createEffectWith options compute apply =
-  Setup (runEffectFn3 createEffectImpl options (toAccessor compute) (mkEffectFn1 (runSink <<< apply)))
+  Setup (runEffectFn3 createEffectImpl options (toAccessor compute) (mkEffectFn1 (runManaged <<< apply)))
 
 foreign import createEffectImpl
   :: forall options a
@@ -123,12 +121,12 @@ foreign import createEffectImpl
 
 -- | Like `createEffect`, but the apply phase runs synchronously during
 -- | rendering, before the DOM is committed.
-createRenderEffect :: forall f a. Tracked f => f a -> (a -> Sink (Cleanup Unit)) -> Setup Unit
+createRenderEffect :: forall f a. Tracked f => f a -> (a -> Managed Unit) -> Setup Unit
 createRenderEffect compute apply =
-  Setup (runEffectFn2 createRenderEffectImpl (toAccessor compute) (mkEffectFn1 (runSink <<< apply)))
+  Setup (runEffectFn2 createRenderEffectImpl (toAccessor compute) (mkEffectFn1 (runManaged <<< apply)))
 
 createRenderEffect_ :: forall f a. Tracked f => f a -> (a -> Sink Unit) -> Setup Unit
-createRenderEffect_ compute apply = createRenderEffect compute \value -> apply value $> pure unit
+createRenderEffect_ compute apply = createRenderEffect compute \value -> perform (apply value)
 
 foreign import createRenderEffectImpl
   :: forall a

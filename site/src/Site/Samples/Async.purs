@@ -7,6 +7,7 @@ import Solid.Async (Load, createAsync, refresh)
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
+import Solid.Event as Event
 import Solid.Signal (Accessor)
 
 fetchUser :: Int -> Load { name :: String }
@@ -19,6 +20,6 @@ user = Component.component \props -> do
   pure $ Control.await (H.p {} "Loading…") found \userData ->
     H.div {}
       [ H.h2 {} (_.name <$> userData)
-      , H.button { onClick: \_ -> refresh reload } "Reload"
+      , H.button { onClick: Event.handler \_ -> refresh reload } "Reload"
       ]
 -- endregion

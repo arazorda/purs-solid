@@ -11,9 +11,8 @@ import Effect.Class (liftEffect)
 import Effect.Ref as Ref
 import Solid.KeyedArray as Keyed
 import Solid.Reactivity (withFlush)
-import Solid.Root (createRoot)
 import Solid.Signal (createSignal, getCommitted, set)
-import Solid.Unsafe (liftSetup)
+import Solid.Unsafe (createRoot, liftSetup)
 import Solid.Utility (mapArray, mapArrayBy, mapArrayUnkeyed, repeat, repeatFrom)
 import Test.Solid (keyed, solidIt)
 import Test.Spec (Spec, describe)

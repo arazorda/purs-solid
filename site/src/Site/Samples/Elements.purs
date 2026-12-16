@@ -3,15 +3,15 @@ module Site.Samples.Elements where
 import Prelude
 
 import DOM.HTML.Indexed.InputType (InputType(..))
-import Effect (Effect)
 import Solid.DOM (element, html)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
+import Solid.Event as Event
 import Solid.JSX (JSX, text)
 import Solid.Sanitize (sanitize)
 import Solid.Scope as Scope
-import Solid.Signal (Accessor, Binding, bindingValue, getCommitted)
+import Solid.Signal (Accessor, Binding, bindingValue)
 import Web.UIEvent.KeyboardEvent as KeyboardEvent
 
 -- region elements
@@ -26,7 +26,7 @@ card title selected =
 -- endregion
 
 -- region fields
-search :: Binding String -> (String -> Effect Unit) -> JSX
+search :: Binding String -> (String -> Event.Event Unit) -> JSX
 search query submit =
   H.div { role: "search" }
     [ H.input
@@ -34,8 +34,8 @@ search query submit =
         , "aria-label": "Search the docs"
         , bindValue: query
         , ref: Scope.select
-        , onKeyDown: \event ->
-            when (KeyboardEvent.key event == "Enter") (getCommitted (bindingValue query) >>= submit)
+        , onKeyDown: Event.handle (bindingValue query) \value event ->
+            when (KeyboardEvent.key event == "Enter") (submit value)
         }
     , H.p { style: { color: "gray", "font-size": "0.9em" } } "Press Enter"
     , H.div { "aria-live": Aria.Polite } (html (sanitize "<b>formatted text</b>"))
@@ -46,7 +46,7 @@ search query submit =
 -- region untyped
 widget :: JSX
 widget =
-  element "my-widget" { "label-text": "Hi", onClick: \_ -> pure unit }
+  element "my-widget" { "label-text": "Hi", onClick: Event.handler \_ -> pure unit }
     [ text "content" ]
 
 -- endregion

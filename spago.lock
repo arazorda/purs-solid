@@ -78,6 +78,9 @@
               "tailrec": ">=6.1.0 <7.0.0"
             },
             {
+              "transformers": ">=6.1.0 <7.0.0"
+            },
+            {
               "tuples": ">=7.0.0 <8.0.0"
             },
             {
@@ -124,7 +127,6 @@
             "purs-solid-unsafe",
             "spec",
             "spec-node",
-            "transformers",
             "unsafe-reference"
           ]
         }
@@ -151,7 +153,6 @@
             "prelude",
             "purs-solid",
             "refs",
-            "st",
             "transformers",
             "tuples",
             "web-dom",
@@ -173,7 +174,6 @@
             "either",
             "exceptions",
             "foldable-traversable",
-            "integers",
             "maybe",
             "prelude",
             "purs-solid",
@@ -181,7 +181,6 @@
             "strings",
             "tuples",
             "web-dom",
-            "web-events",
             "web-html",
             "web-uievents"
           ]
@@ -199,7 +198,8 @@
             "effect",
             "either",
             "prelude",
-            "purs-solid"
+            "purs-solid",
+            "tuples"
           ]
         },
         "test": {

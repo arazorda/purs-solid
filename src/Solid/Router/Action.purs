@@ -9,6 +9,7 @@ module Solid.Router.Action
   , serverAction
   , formAction
   , useAction
+  , useSubmit
   , Submission
   , useSubmissions
   , Submitting
@@ -20,7 +21,7 @@ import Prelude
 
 import Control.Promise (Promise, fromAff, toAffE)
 import Data.Argonaut.Core (Json)
-import Data.Either (either)
+import Data.Either (Either, either)
 import Data.Function.Uncurried (Fn2, runFn2)
 import Data.Maybe (Maybe)
 import Data.Nullable (Nullable, toMaybe)
@@ -28,7 +29,9 @@ import Effect (Effect)
 import Effect.Aff (Aff)
 import Effect.Exception as Exception
 import Effect.Exception (Error)
+import Solid.Event as Event
 import Solid.Internal.Optimistic (class MonadOptimistic)
+import Solid.Internal.Scope (Event(..), Load(..))
 import Solid.Internal.Serializable (class Serializable, wire)
 import Solid.Internal.ServerFunction (ServerFunction, checked)
 import Solid.Internal.Setup (Setup(..))
@@ -59,6 +62,12 @@ useAction :: forall a b. RouterAction a b -> Setup (a -> Aff (Maybe b))
 useAction act = Setup do
   run <- useActionImpl act
   pure \input -> toMaybe <$> toAffE (run input)
+
+-- | Submit from a DOM handler and dispatch the result in a fresh event.
+useSubmit :: forall a b. RouterAction a b -> Setup (a -> (Either Error (Maybe b) -> Event Unit) -> Event Unit)
+useSubmit act = do
+  run <- useAction act
+  pure (Event.send <<< Load <<< run)
 
 -- | A finished run worth showing: one with a result or an error.
 type Submission a b =
@@ -100,8 +109,8 @@ onSubmit :: forall a b. (a -> Submitting Unit) -> RouterAction a b -> RouterActi
 onSubmit hook act = runFn2 onSubmitImpl act \input -> case hook input of Submitting effect -> effect
 
 -- | Runs after every submission, including redirects and ones with no result.
-onSettled :: forall a b. (Submission a b -> Effect Unit) -> RouterAction a b -> RouterAction a b
-onSettled hook act = runFn2 onSettledImpl act (hook <<< toSubmission)
+onSettled :: forall a b. (Submission a b -> Event Unit) -> RouterAction a b -> RouterAction a b
+onSettled hook act = runFn2 onSettledImpl act \rep -> case hook (toSubmission rep) of Event effect -> effect
 
 type SubmissionRep a b =
   { input :: a

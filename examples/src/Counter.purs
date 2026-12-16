@@ -9,9 +9,10 @@ import Effect (Effect)
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
+import Solid.Event as Event
 import Solid.JSX (text)
 import Solid.Reactivity (createMemo)
-import Solid.Signal (createSignal, getCommitted, modify_, set)
+import Solid.Signal (createSignal, modify_, set)
 import Solid.Web (mount)
 
 counterApp :: Component.Component {}
@@ -26,32 +27,30 @@ counterApp = Component.component \_ -> do
     if n == 0 then "balanced" else if n > 0 then "positive" else "negative"
 
   let
-    appendEvent :: String -> Effect Unit
+    appendEvent :: String -> Event.Event Unit
     appendEvent message = modify_ setEvents (_ <> [ message ])
 
-    addStep :: Effect Unit
-    addStep = do
-      s <- getCommitted step
+    addStep :: Int -> Event.Event Unit
+    addStep s = do
       modify_ setCount (_ + s)
       appendEvent ("Incremented by " <> show s)
 
-    subtractStep :: Effect Unit
-    subtractStep = do
-      s <- getCommitted step
+    subtractStep :: Int -> Event.Event Unit
+    subtractStep s = do
       modify_ setCount (_ - s)
       appendEvent ("Decremented by " <> show s)
 
-    resetCount :: Effect Unit
+    resetCount :: Event.Event Unit
     resetCount = do
       set setCount 0
       appendEvent "Reset to zero"
 
-    setPresetStep :: Int -> Effect Unit
+    setPresetStep :: Int -> Event.Event Unit
     setPresetStep next = do
       set setStep next
       appendEvent ("Step set to " <> show next)
 
-    button label action = H.button { type: ButtonButton, onClick: \_ -> action } label
+    button label action = H.button { type: ButtonButton, onClick: Event.handle step \s _ -> action s } label
 
   pure $ H.main { class: "counter-shell" }
     [ H.section { class: "counter-card" }
@@ -70,18 +69,18 @@ counterApp = Component.component \_ -> do
         , H.div { class: "counter-actions" }
             [ button "- step" subtractStep
             , button "+ step" addStep
-            , button "Reset" resetCount
+            , button "Reset" (const resetCount)
             ]
         , H.div { class: "counter-presets" }
             [ text "Step presets:"
-            , button "1" (setPresetStep 1)
-            , button "2" (setPresetStep 2)
-            , button "5" (setPresetStep 5)
+            , button "1" (const (setPresetStep 1))
+            , button "2" (const (setPresetStep 2))
+            , button "5" (const (setPresetStep 5))
             ]
         , H.section { class: "counter-log" }
             [ H.div { class: "counter-log-head" }
                 [ H.h2 {} "Event log"
-                , button "Clear" (set setEvents [])
+                , button "Clear" (const (set setEvents []))
                 ]
             , Control.whenElse ((not <<< Array.null) <$> events)
                 (H.ol {} [ Control.forEachUnkeyed events \message _ -> pure (H.li {} message) ])

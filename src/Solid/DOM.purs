@@ -2,14 +2,14 @@
 -- |
 -- | ```purescript
 -- | H.div { id: "card", class: { selected: isSelected }, "data-testid": "card" }
--- |   [ H.a { href: "/docs", onClick: \_ -> track } "Docs"
+-- |   [ H.a { href: "/docs", onClick: Event.handler \_ -> track } "Docs"
 -- |   , H.span {} (show <$> count)
 -- |   ]
 -- | ```
 -- |
 -- | Each field is checked against the element's row (`Solid.DOM.HTML`,
 -- | `Solid.DOM.SVG`), and every attribute takes a value or an `Accessor`.
--- | Event fields (`onClick`, …) take `event -> Effect Unit`. Besides the row:
+-- | Event fields (`onClick`, …) take `event -> Dispatch`. Besides the row:
 -- |
 -- | - `ref`: gets the element once it's created, typed by the element
 -- |   (`HTMLInputElement` on `H.input`). It runs before the element is

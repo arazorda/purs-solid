@@ -58,6 +58,7 @@ import Data.Symbol (class IsSymbol, reflectSymbol)
 import Effect (Effect)
 import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, runEffectFn1, runEffectFn2, runEffectFn3)
 import Prim.Row as Row
+import Solid.Internal.Scope (class CanWrite, write)
 import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive, runSetup)
 import Solid.Internal.View (JSX, Realized, realize)
 import Solid.Router.Path (class PathParams, RoutePattern, href, routePattern)
@@ -325,33 +326,35 @@ useNavigate = Setup useNavigateImpl
 foreign import useNavigateImpl :: Effect Navigate
 
 -- | Call from an event handler or effect.
-navigate :: Navigate -> String -> Effect Unit
+navigate :: forall m. CanWrite m => Navigate -> String -> m Unit
 navigate = navigateWith {}
 
 -- | Takes any subset of `NavigateOptions`.
 navigateWith
-  :: forall given missing
-   . Row.Union given missing NavigateOptions
+  :: forall m given missing
+   . CanWrite m
+  => Row.Union given missing NavigateOptions
   => { | given }
   -> Navigate
   -> String
-  -> Effect Unit
-navigateWith options nav to = runEffectFn3 navigateImpl nav to options
+  -> m Unit
+navigateWith options nav to = write (runEffectFn3 navigateImpl nav to options)
 
 -- | `navigateTo @"/users/:id<int>" nav { id: 42 }`.
 navigateTo
-  :: forall @path params
-   . IsSymbol path
+  :: forall @path m params
+   . CanWrite m
+  => IsSymbol path
   => PathParams path params
   => Navigate
   -> { | params }
-  -> Effect Unit
+  -> m Unit
 navigateTo nav params = navigate nav (href @path params)
 
 foreign import navigateImpl :: forall options. EffectFn3 Navigate String { | options } Unit
 
 -- | `go nav (-1)` is back.
-go :: Navigate -> Int -> Effect Unit
-go nav delta = runEffectFn2 goImpl nav delta
+go :: forall m. CanWrite m => Navigate -> Int -> m Unit
+go nav delta = write (runEffectFn2 goImpl nav delta)
 
 foreign import goImpl :: EffectFn2 Navigate Int Unit

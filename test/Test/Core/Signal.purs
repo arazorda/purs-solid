@@ -8,10 +8,9 @@ import Data.Tuple.Nested ((/\))
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
 import Solid.Reactivity (createEffect_, createMemo, flush)
-import Solid.Root (createRoot)
 import Solid.Scope as Scope
 import Solid.Signal (Accessor, alwaysNotify, createSignal, createSignalFrom, createSignalWith, eqEquality, getCommitted, modify, set)
-import Solid.Unsafe (untrack)
+import Solid.Unsafe (createRoot, untrack)
 import Test.Solid (settle, solidIt)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)

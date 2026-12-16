@@ -26,17 +26,17 @@ import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
 import Solid.Errors (isSafeError, markSafeError)
+import Solid.Event as Event
 import Solid.JSX (text)
 import Solid.JSX as JSX
 import Solid.Meta as Meta
 import Solid.Reactivity (createEffect)
-import Solid.Root (createRoot)
 import Solid.Sanitize (sanitize)
 import Solid.Scope as Scope
 import Solid.Signal (Accessor, Setter, createSignal, set)
 import Solid.Signal as Signal
+import Solid.Unsafe (createRoot, liftSetup)
 import Solid.Unsafe as Unsafe
-import Solid.Unsafe (liftSetup)
 import Solid.Web as Web
 import Test.Solid (keyed, Mounted, click, html, inputText, mount, mountUsing, query, settle, solidIt, waitForHtml)
 import Test.Spec (Spec, describe)
@@ -125,7 +125,7 @@ spec = describe "views" do
 
     solidIt "delegated events reach their handlers" do
       count <- signal 0
-      mounted <- mount $ H.button { onClick: \_ -> Signal.modify_ count.set (_ + 1) } (show <$> count.get)
+      mounted <- mount $ H.button { onClick: Event.handler \_ -> Signal.modify_ count.set (_ + 1) } (show <$> count.get)
       button <- expectElement "button" mounted
       liftEffect (click button *> click button)
       html mounted >>= shouldEqual "<button>2</button>"
@@ -138,7 +138,7 @@ spec = describe "views" do
 
     solidIt "a generic event read returns Nothing on an unrelated currentTarget" do
       checked <- liftEffect (Ref.new (Just true))
-      mounted <- mount $ H.div { onInput: \event -> DOM.targetChecked event >>= flip Ref.write checked }
+      mounted <- mount $ H.div { onInput: Event.handler \event -> DOM.targetChecked event >>= Event.perform <<< flip Scope.writeRef checked }
         (H.input {})
       input <- expectElement "input" mounted
       liftEffect (inputText "a" input)
@@ -148,7 +148,7 @@ spec = describe "views" do
     solidIt "input events deliver the new value" do
       typed <- signal ""
       mounted <- mount $ H.div {}
-        [ H.input { onValueInput: set typed.set }
+        [ H.input { onValueInput: Event.handler (set typed.set) }
         , text typed.get
         ]
       input <- expectElement "input" mounted
@@ -159,7 +159,7 @@ spec = describe "views" do
     solidIt "onCheckedChange reads the checkbox the handler is on" do
       checked <- signal false
       mounted <- mount $ H.div {}
-        [ H.input { type: InputCheckbox, onCheckedChange: set checked.set }
+        [ H.input { type: InputCheckbox, onCheckedChange: Event.handler (set checked.set) }
         , text (show <$> checked.get)
         ]
       input <- expectElement "input" mounted
@@ -171,8 +171,8 @@ spec = describe "views" do
       name <- signal "ada"
       done <- signal false
       mounted <- mount $ H.div {}
-        [ H.input { id: "name", bindValue: Signal.customBinding name.get name.set }
-        , H.input { id: "done", type: InputCheckbox, bindChecked: Signal.customBinding done.get done.set }
+        [ H.input { id: "name", bindValue: Unsafe.customBinding name.get name.set }
+        , H.input { id: "done", type: InputCheckbox, bindChecked: Unsafe.customBinding done.get done.set }
         , text name.get
         , text (show <$> done.get)
         ]
@@ -217,7 +217,7 @@ spec = describe "views" do
       expanded <- signal false
       seen <- liftEffect (Ref.new 0)
       mounted <- mount $ H.button
-        { role: "switch", "aria-expanded": expanded.get, "aria-level": 2, "aria-checked": Aria.Mixed, "aria-relevant": Aria.AdditionsText, "on:rowReady": \_ -> Ref.modify_ (_ + 1) seen }
+        { role: "switch", "aria-expanded": expanded.get, "aria-level": 2, "aria-checked": Aria.Mixed, "aria-relevant": Aria.AdditionsText, "on:rowReady": Event.handler \_ -> void (Event.modifyRef (_ + 1) seen) }
         "menu"
       button <- expectElement "button" mounted
       liftEffect (dispatch "rowReady" button)
@@ -230,7 +230,7 @@ spec = describe "views" do
     solidIt "element takes any tag and any fields" do
       clicks <- signal 0
       mounted <- mount $ element "my-widget"
-        { "label-text": "hi", count: 2, onClick: \_ -> Signal.modify_ clicks.set (_ + 1) }
+        { "label-text": "hi", count: 2, onClick: Event.handler \_ -> Signal.modify_ clicks.set (_ + 1) }
         (show <$> clicks.get)
       widget <- expectElement "my-widget" mounted
       liftEffect (click widget)

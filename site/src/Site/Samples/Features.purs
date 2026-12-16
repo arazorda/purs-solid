@@ -8,6 +8,7 @@ import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
+import Solid.Event as Event
 import Solid.JSX (JSX)
 import Solid.Reactivity (createMemo)
 import Solid.Router as Router
@@ -33,7 +34,7 @@ counter = Component.component \_ -> do
   -- no: setup can't write signals
   --   set setCount 1
   pure $ H.button
-    { onClick: \_ -> modify_ setCount (_ + 1) }
+    { onClick: Event.handler \_ -> modify_ setCount (_ + 1) }
     (show <$> doubled)
 
 -- endregion

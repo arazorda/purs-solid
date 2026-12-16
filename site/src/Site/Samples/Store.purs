@@ -6,6 +6,7 @@ import Data.Tuple.Nested ((/\))
 import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
+import Solid.Event as Event
 import Solid.Store as Store
 
 -- region store
@@ -22,10 +23,10 @@ todos = Component.component \_ -> do
       whereId id (Store.atKey @"done" (Store.modify not))
     rows = Store.items (Store.focusKey @"todos" state)
   pure $ H.div {}
-    [ H.button { onClick: \_ -> add "Write docs" } "Add"
+    [ H.button { onClick: Event.handler \_ -> add "Write docs" } "Add"
     , H.ul {} $ Control.forEach rows \row -> pure $
         H.li
-          { onClick: \_ -> Store.snapshot (Store.focusKey @"id" row) >>= toggle }
+          { onClick: Event.handle (Store.value (Store.focusKey @"id" row)) \id _ -> toggle id }
           (Store.value (Store.focusKey @"title" row))
     ]
 -- endregion

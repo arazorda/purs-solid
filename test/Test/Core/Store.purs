@@ -18,14 +18,13 @@ import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.JSX (text)
 import Solid.Reactivity (createEffect_, flush, withFlush)
-import Solid.Root (createRoot)
 import Solid.Scope as Scope
 import Solid.Signal (createSignal, getCommitted)
 import Solid.Signal as Signal
 import Solid.Store (createStore, focus, key, value)
 import Solid.Store as Store
+import Solid.Unsafe (createRoot, liftSetup, sample)
 import Solid.Unsafe as Unsafe
-import Solid.Unsafe (liftSetup, sample)
 import Solid.Utility (mapArray)
 import Test.Solid (keyed, mountFirstText, settle, solidIt, waitForHtml)
 import Test.Spec (Spec, describe)

@@ -23,6 +23,7 @@ import Solid.DOM (element, html)
 import Solid.DOM.Aria as Aria
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
+import Solid.Event as Event
 import Solid.JSX (JSX, text)
 import Solid.Sanitize (sanitize)
 import Solid.Scope (setAttribute)
@@ -43,7 +44,7 @@ fixture = Component.component \_ -> do
     odd = (\n -> n `mod` 2 == 1) <$> count
   pure $ H.main { id: "fixture", class: "shell", "data-kind": "fixture" }
     [ H.h1 { title: label, tabIndex: 2, hidden: false } [ text "Count: ", text (show <$> count) ]
-    , H.button { id: "inc", type: ButtonButton, onClick: \_ -> modify_ setCount (_ + 1) } "+1"
+    , H.button { id: "inc", type: ButtonButton, onClick: Event.handler \_ -> modify_ setCount (_ + 1) } "+1"
     , H.button { disabled: odd } "disabled when odd"
     , H.p { class: { odd, even: not <$> odd, static: true } } label
     , H.p { class: label } "class from an accessor"
@@ -61,7 +62,7 @@ fixture = Component.component \_ -> do
         , "aria-level": 2
         , "aria-valuenow": 0.5
         , "aria-relevant": Aria.AdditionsText
-        , "on:rowReady": \_ -> modify_ setCount (_ + 10)
+        , "on:rowReady": Event.handler \_ -> modify_ setCount (_ + 10)
         , ref: \el -> setAttribute "data-ref" "yes" (HTMLDivElement.toElement el)
         }
         "aria"

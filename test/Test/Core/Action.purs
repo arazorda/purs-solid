@@ -14,11 +14,11 @@ import Solid.Action as Action
 import Solid.Async as Async
 import Solid.Async (createAsync, isPending, resolve)
 import Solid.Reactivity (createEffect_, createMemo, flush)
-import Solid.Root (createRoot)
 import Solid.Signal (createSignal, getCommitted)
 import Solid.Signal as Signal
 import Solid.Store (createOptimisticStore, createStore, focus, key, value)
 import Solid.Store as Store
+import Solid.Unsafe (createRoot)
 import Test.Solid (solidIt)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)

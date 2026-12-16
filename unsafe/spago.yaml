@@ -7,3 +7,4 @@ package:
     - effect
     - prelude
     - purs-solid
+    - tuples

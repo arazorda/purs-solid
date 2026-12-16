@@ -7,7 +7,7 @@ import Prelude
 import Effect.Class (liftEffect)
 import Solid.Context (createContext, provide, useContext)
 import Solid.JSX as JSX
-import Solid.Root (createRoot)
+import Solid.Unsafe (createRoot)
 import Test.Solid (jsxValue, solidIt)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)

@@ -3,6 +3,7 @@
 -- | the action finishes. Optimistic values revert when it settles.
 module Solid.Action
   ( action
+  , dispatch
   , Optimistic
   , createOptimistic
   , createOptimisticWith
@@ -17,20 +18,24 @@ module Solid.Action
 import Prelude
 
 import Control.Promise (Promise, fromAff, toAffE)
+import Data.Either (Either)
 import Data.Tuple.Nested ((/\), type (/\))
 import Effect (Effect)
 import Effect.Aff (Aff)
 import Effect.Aff.Class (liftAff) as Exports
 import Effect.Class (liftEffect) as Exports
+import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1, EffectFn2, runEffectFn1, runEffectFn2)
 import Prim.Row as Row
-import Solid.Reactivity (MemoOptions)
+import Solid.Async (Refresh)
+import Solid.Event as Event
 import Solid.Internal.Action (Action(..), liftActionEffect)
 import Solid.Internal.Action (Action) as Exports
 import Solid.Internal.Optimistic (class MonadOptimistic, liftOptimistic)
+import Solid.Internal.Scope (Load(..), Event)
 import Solid.Internal.Setup (class MonadReactive, Setup(..), liftReactive)
-import Solid.Async (Refresh)
 import Solid.Internal.Tracked (class Tracked, Accessor, fromAccessor, toAccessor)
+import Solid.Reactivity (MemoOptions)
 import Solid.Signal (SignalOptions)
 
 -- | Runs each call as one transaction. Call it from event handlers or other
@@ -39,6 +44,11 @@ action :: forall a r. (a -> Action r) -> a -> Aff r
 action steps = \input -> toAffE (runEffectFn1 run input)
   where
   run = actionImpl eliminate fromAff steps
+
+-- | A transaction started by an event. Its continuation receives the result
+-- | after the transaction has completed.
+dispatch :: forall a r. (a -> Action r) -> a -> (Either Error r -> Event Unit) -> Event Unit
+dispatch steps = Event.send <<< Load <<< action steps
 
 eliminate
   :: forall a r

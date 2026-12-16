@@ -22,6 +22,7 @@ import Solid.Component as Component
 import Solid.Control as Control
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
+import Solid.Event as Event
 import Solid.JSX (JSX, text)
 import Solid.Scope as Scope
 import Solid.Signal (createSignal)
@@ -80,7 +81,7 @@ spec = describe "Solid.Web.SSR" do
           label /\ _ <- createSignal "now"
           active /\ _ <- createSignal true
           pure $ H.button
-            { title: label, class: { btn: true, active }, onClick: \_ -> pure unit, ref: \_ -> pure unit }
+            { title: label, class: { btn: true, active }, onClick: Event.handler \_ -> pure unit, ref: \_ -> pure unit }
             label
       )
       {}
