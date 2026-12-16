@@ -6,7 +6,7 @@ The bindings use Solid's public APIs while moving runtime conventions into the t
 
 [Guide](https://purs-solid.vercel.app/docs/) · [API reference on Pursuit](https://pursuit.purescript.org/packages/purescript-purs-solid) · [Compiled examples](site/src/Site/Samples/Boundaries.purs)
 
-> 0.3.0 includes breaking changes since 0.2.0. See the [type-safety and migration guide](docs/type-safety.md) for the new APIs. Use the matching `v0.3.0` Vite wrapper for typed lazy imports.
+> 0.3.x includes breaking changes since 0.2.0. See the [type-safety and migration guide](docs/type-safety.md) for the new APIs. Use the matching `v0.3.1` Vite wrapper for typed lazy imports.
 
 ## Example
 
@@ -71,7 +71,7 @@ main = mount (Component.element counter {})
 spago install purs-solid
 ```
 
-For a package set that predates the release, add `purs-solid: 0.3.0` under `workspace.extraPackages` in `spago.yaml`, then run the same command. If an integration needs the optional `Solid.Unsafe` escape hatches, add `purs-solid-unsafe` from the same tag under `workspace.extraPackages` (`git: https://github.com/arazorda/purs-solid.git`, `ref: "v0.3.0"`, `subdir: unsafe`).
+For a package set that predates the release, add `purs-solid: 0.3.1` under `workspace.extraPackages` in `spago.yaml`, then run the same command. If an integration needs the optional `Solid.Unsafe` escape hatches, add `purs-solid-unsafe` from the same tag under `workspace.extraPackages` (`git: https://github.com/arazorda/purs-solid.git`, `ref: "v0.3.1"`, `subdir: unsafe`).
 
 Use Node.js 22.12 or later. Install the Solid 2 runtime and web renderer, 2.0.5 or later.
 
@@ -90,7 +90,7 @@ npm install @solidjs/router@2 @solidjs/meta@2
 For compiled views, start mode, or the `purs-solid check --strict` CLI, install Vite, Solid's Vite plugin and the Git-hosted `purs-solid/vite` wrapper.
 
 ```bash
-npm install --save-dev @solidjs/vite-plugin@3 vite@8 "git+https://github.com/arazorda/purs-solid.git#v0.3.0"
+npm install --save-dev @solidjs/vite-plugin@3 vite@8 "git+https://github.com/arazorda/purs-solid.git#v0.3.1"
 ```
 
 Commit `package-lock.json` and use `npm ci` for repeatable installs. Bundle development builds with the `development` export condition to get Solid's diagnostics.
