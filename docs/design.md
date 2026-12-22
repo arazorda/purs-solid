@@ -37,6 +37,8 @@ purs-solid is a typed layer over the public APIs of `solid-js`, `@solidjs/web`, 
 ## The Vite plugin
 
 - `vite/views.mjs` prints elements as JSX and hands them to `@solidjs/compiler`. It reads only what's literal in the source and leaves the rest to `Solid.Internal.Props`, so both paths convert props the same way. What it doesn't recognise stays as it was, only slower.
+- Compiled views use `td$parts`, never `td`, so the bundler drops `elementImpl` and with it Solid's `dynamic` and `spread`, about 5 kB. One element that isn't compiled brings them back. The smoke test fails if that happens to an example.
+- PureScript modules are marked as free of side effects in the browser, so unused ones are dropped. Don't write FFI that does something just by being imported.
 - Compiled and uncompiled views have different hydration markers, so the server and the browser must both use the plugin, or neither.
 - A module that re-exports `useServer` gets `"use server"`. For purs-backend-es output, which drops re-exports, its public names come from CoreFn.
 - `start.app` and `start.middleware` must be files with a default export inside the Vite root, so each gets a one-line module in `node_modules/.purs-solid/`.

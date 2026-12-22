@@ -8,6 +8,7 @@ import Data.String (toLower)
 import Data.String.Regex (replace)
 import Data.String.Regex.Flags (global)
 import Data.String.Regex.Unsafe (unsafeRegex)
+import Data.Tuple.Nested (type (/\), (/\))
 import Site.View (code, page, prose, pursuit, sample)
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, text)
@@ -27,6 +28,9 @@ type Section = { title :: String, modules :: Array String, body :: Array JSX }
 p :: String -> JSX
 p source = H.p {} [ prose source ]
 
+item :: String /\ String -> JSX
+item (title /\ source) = H.li {} [ H.strong {} (title <> ": "), prose source ]
+
 sections :: Array Section
 sections =
   [ { title: "Install"
@@ -34,6 +38,23 @@ sections =
     , body:
         [ code $ text "spago install purs-solid\nnpm install solid-js@2 @solidjs/web@2"
         , p "`Solid.Router` also needs `@solidjs/router@2`, `Solid.Meta` needs `@solidjs/meta@2`, and `Solid.Sanitize` needs `sanitize-html@2`. Use Node.js 22.12 or later, and bundle development builds with the `development` export condition to get Solid's warnings."
+        ]
+    }
+  , { title: "What the compiler catches"
+    , modules: []
+    , body:
+        [ p "Each of these is a type error, and each has a test that checks it."
+        , H.ul {} $ item <$>
+            [ "Async" /\ "showing a value that is still loading, or reading one in an event handler."
+            , "Reactivity" /\ "reading an accessor once in a component's body, running an effect inside a memo, writing a signal while rendering, using a hook outside a component."
+            , "Elements" /\ "a prop or event that the element doesn't have, a misspelt ARIA attribute, a handler that returns a request nobody starts."
+            , "HTML" /\ "putting a plain string in `innerHTML`, `srcDoc` or a script. `sanitize` makes HTML from users safe."
+            , "Lists and stores" /\ "using a row's item as if it never changed, updating a field that isn't there or with another type."
+            , "Routes" /\ "a link with a missing or unknown param, an optional param used as if it were always there."
+            , "Server" /\ "sending a value that can't be encoded, calling a server function or query with another type."
+            ]
+        , p "At run time, `javascript:` URLs are dropped, server functions decode their argument before your code sees it, and cookies are `HttpOnly`, `Secure` and `SameSite=Lax` by default."
+        , p "The types can't check who may call a server function, or what your own FFI does. Three functions step around them: `liftSetup` runs any effect in a component's body, `untrack` reads without subscribing, and `unsafeTrustedHtml` accepts any string as HTML."
         ]
     }
   , { title: "Components"

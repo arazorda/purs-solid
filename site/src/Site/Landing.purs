@@ -28,6 +28,10 @@ landing = page { title: "Solid 2 for PureScript", description: "PureScript bindi
   , H.section { class: "features" }
       [ H.h2 {} "What the compiler catches"
       , H.div { class: "grid" } (feature <$> features)
+      , H.p {}
+          [ prose "Also type errors: a plain string in `innerHTML`, an effect inside a memo, a list row that treats its item as fixed, and a value that can't be sent to the server. "
+          , H.a { href: href @"/docs" {} <> "#what-the-compiler-catches" } "See everything it catches"
+          ]
       ]
   ]
   where

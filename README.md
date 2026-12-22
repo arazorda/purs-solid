@@ -28,6 +28,24 @@ main :: Effect Unit
 main = mount counter
 ```
 
+## What the compiler catches
+
+Each of these is a type error, and each has [a test](test/types/run-types.mjs) that checks it. TypeScript catches some of them too, but not the ones about reactivity and async values.
+
+| | Type errors |
+|---|---|
+| Async | showing a value that is still loading, or reading one in an event handler |
+| Reactivity | reading an accessor once in a component's body, running an effect inside a memo, writing a signal while rendering, using a hook outside a component |
+| Elements | a prop or event that the element doesn't have, a misspelt ARIA attribute, a handler that returns a request nobody starts |
+| HTML | putting a plain string in `innerHTML`, `srcDoc` or a script |
+| Lists and stores | using a row's item as if it never changed, updating a field that isn't there or with another type |
+| Routes | a link with a missing or unknown param, an optional param used as if it were always there |
+| Server | sending a value that can't be encoded, calling a server function or query with another type |
+
+At run time, `javascript:` URLs are dropped, server functions decode their argument before your code sees it, and cookies are `HttpOnly`, `Secure` and `SameSite=Lax` by default.
+
+The types can't check who may call a server function, or what your own FFI does. Three functions step around them: `liftSetup` runs any effect in a component's body, `untrack` reads without subscribing, and `unsafeTrustedHtml` accepts any string as HTML.
+
 ## Install
 
 ```bash
@@ -49,7 +67,7 @@ npm install solid-js@2 @solidjs/web@2
 
 ## Vite
 
-The plugin compiles your elements to templates, splits `lazy` components and runs start mode. It needs Vite, Solid's plugin and this repository:
+The plugin compiles your elements to templates, leaves unused code out of the bundle, splits `lazy` components and runs start mode. It needs Vite, Solid's plugin and this repository:
 
 ```bash
 npm install --save-dev vite@8 @solidjs/vite-plugin@3 "git+https://github.com/arazorda/purs-solid.git#v0.4.0"
@@ -72,18 +90,18 @@ Solid's full-stack mode, with server functions and streamed rendering: `solid({ 
 
 [The rows benchmark](examples/src/Bench/Rows.purs) next to [the same app in Solid JSX](test/bench/reference/rows.jsx), from click to flushed update in headless Chromium. Medians of three runs on an Apple M4 Pro.
 
-| | purs-solid | Solid JSX |
-|---|---:|---:|
-| create 1,000 rows | 14.2 ms | 12.6 ms |
-| replace 1,000 rows | 15.5 ms | 14.5 ms |
-| append 1,000 rows | 14.6 ms | 13.4 ms |
-| create 10,000 rows | 148 ms | 137 ms |
-| update every 10th row | 3.2 ms | 3.0 ms |
-| swap two rows | 1.0 ms | 1.1 ms |
-| select a row | 0.4 ms | 0.1 ms |
-| bundle, gzip | 35.6 kB | 23.2 kB |
+| | purs-solid | with `purs-backend-es` | Solid JSX |
+|---|---:|---:|---:|
+| create 1,000 rows | 14.4 ms | 13.7 ms | 13.1 ms |
+| replace 1,000 rows | 15.3 ms | 15.2 ms | 15.4 ms |
+| append 1,000 rows | 15.2 ms | 16.0 ms | 14.2 ms |
+| create 10,000 rows | 146 ms | 144 ms | 139 ms |
+| update every 10th row | 3.2 ms | 3.7 ms | 3.3 ms |
+| swap two rows | 1.1 ms | 1.2 ms | 1.2 ms |
+| select a row | 0.4 ms | 0.4 ms | 0.2 ms |
+| bundle, gzip | 27.5 kB | 26.0 kB | 23.2 kB |
 
-These are with the Vite plugin, which compiles elements with Solid's own JSX compiler. Without it the same code works, but creating rows takes about 1.3 times as long.
+These are with the Vite plugin, which compiles elements with Solid's own JSX compiler and drops the PureScript that nothing uses. Without it the same code works, but creating rows takes about 1.3 times as long and the bundle is larger. [`purs-backend-es`](https://github.com/aristanetworks/purescript-backend-optimizer) makes the bundle a little smaller again, and the plugin finds its output by itself.
 
 ## Development
 
