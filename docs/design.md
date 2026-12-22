@@ -15,7 +15,7 @@ purs-solid is a typed layer over the public APIs of `solid-js`, `@solidjs/web`, 
 
 ## Safety at run time
 
-- URL props drop `javascript:` URLs. `innerHTML`, `srcDoc` and the content of `Meta.script` and `Meta.style` take `TrustedHtml`, which only `unsafeTrustedHtml` creates.
+- URL props drop `javascript:` URLs. `innerHTML`, `srcDoc` and the content of `Meta.script` and `Meta.style` take `TrustedHtml`, which `sanitize` creates from any HTML, and `unsafeTrustedHtml` from HTML you vouch for.
 - A server function decodes its argument before running. Anyone can call one: it has to check permissions itself.
 - Cookies are `HttpOnly`, `Secure` and `SameSite=Lax` unless told otherwise.
 

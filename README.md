@@ -35,14 +35,14 @@ spago install purs-solid
 npm install solid-js@2 @solidjs/web@2
 ```
 
-`Solid.Router` also needs `@solidjs/router@2`, and `Solid.Meta` needs `@solidjs/meta@2`. Use Node.js 22.12 or later. Bundle development builds with the `development` export condition to get Solid's warnings.
+`Solid.Router` also needs `@solidjs/router@2`, `Solid.Meta` needs `@solidjs/meta@2`, and `Solid.Sanitize` needs `sanitize-html@2`. Use Node.js 22.12 or later. Bundle development builds with the `development` export condition to get Solid's warnings.
 
 ## Modules
 
 | | |
 |---|---|
 | State | `Solid.Signal`, `Solid.Reactivity`, `Solid.Store`, `Solid.Async`, `Solid.Action`, `Solid.Context`, `Solid.Setup` |
-| Views | `Solid.Component`, `Solid.Control`, `Solid.JSX`, `Solid.DOM`, `Solid.DOM.HTML`, `Solid.DOM.SVG`, `Solid.Component.JS` |
+| Views | `Solid.Component`, `Solid.Control`, `Solid.JSX`, `Solid.DOM`, `Solid.DOM.HTML`, `Solid.DOM.SVG`, `Solid.Sanitize`, `Solid.Component.JS` |
 | Rendering | `Solid.Web`, `Solid.Web.SSR`, `Solid.Meta` |
 | Routing | `Solid.Router`, `Solid.Router.Query`, `Solid.Router.Action` |
 | Start mode | `Solid.Start.ServerFunction`, `Solid.Start.UseServer`, `Solid.Start.RequestEvent`, `Solid.Start.Response`, `Solid.Start.Middleware` |

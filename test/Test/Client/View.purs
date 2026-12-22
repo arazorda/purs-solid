@@ -22,6 +22,7 @@ import Solid.DOM.SVG as S
 import Solid.JSX (JSX, reactive, text)
 import Solid.JSX as JSX
 import Solid.Meta as Meta
+import Solid.Sanitize (sanitize)
 import Solid.Setup (liftSetup, onCleanup)
 import Solid.Signal (Accessor, createSignal, modify, set)
 import Solid.Web (renderWith)
@@ -89,6 +90,11 @@ spec = describe "views" do
     view <- mount $ H.p { ref: \p -> write log (Element.tagName (Paragraph.toElement p)), innerHTML: unsafeTrustedHtml "<b>x</b>" } []
     logged [ "P" ] log
     shows "<p><b>x</b></p>" view
+    liftEffect view.dispose
+
+  catches "a script in a user's HTML survives sanitize, or its formatting doesn't" do
+    view <- mount $ H.p { innerHTML: sanitize """<b onclick="x()">b</b><script>x()</script><a href="javascript:x()">a</a><a href="https://x.dev">c</a>""" } []
+    shows """<p><b>b</b><a>a</a><a href="https://x.dev" rel="noopener noreferrer">c</a></p>""" view
     liftEffect view.dispose
 
   catches "using a JSX value twice moves its DOM instead of copying it" do

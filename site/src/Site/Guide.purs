@@ -33,11 +33,11 @@ sections =
     , modules: []
     , body:
         [ code $ text "spago install purs-solid\nnpm install solid-js@2 @solidjs/web@2"
-        , p "`Solid.Router` also needs `@solidjs/router@2`, and `Solid.Meta` needs `@solidjs/meta@2`. Use Node.js 22.12 or later, and bundle development builds with the `development` export condition to get Solid's warnings."
+        , p "`Solid.Router` also needs `@solidjs/router@2`, `Solid.Meta` needs `@solidjs/meta@2`, and `Solid.Sanitize` needs `sanitize-html@2`. Use Node.js 22.12 or later, and bundle development builds with the `development` export condition to get Solid's warnings."
         ]
     }
   , { title: "Components"
-    , modules: [ "Solid.Component", "Solid.JSX", "Solid.DOM", "Solid.DOM.HTML", "Solid.DOM.SVG", "Solid.Component.JS" ]
+    , modules: [ "Solid.Component", "Solid.JSX", "Solid.DOM", "Solid.DOM.HTML", "Solid.DOM.SVG", "Solid.Sanitize", "Solid.Component.JS" ]
     , body:
         [ p "An element takes a record of props and its children: text, or an array of elements. An attribute or text can be a value or an `Accessor`, and only the parts that read an accessor update."
         , sample "elements"

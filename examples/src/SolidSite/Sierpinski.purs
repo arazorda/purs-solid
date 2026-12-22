@@ -7,11 +7,15 @@ module Examples.SolidSite.Sierpinski
 
 import Prelude
 
-import Control.Promise (Promise, toAffE)
+import Data.DateTime.Instant (unInstant)
 import Data.Number ((%))
 import Data.Ord (abs)
 import Data.Tuple.Nested ((/\))
-import Effect (Effect)
+import Effect (Effect, untilE)
+import Effect.Aff (Aff, Milliseconds(..), delay)
+import Effect.Class (liftEffect)
+import Effect.Now (now)
+import Effect.Ref as Ref
 import Effect.Timer (clearInterval, setInterval)
 import Solid.Async (awaited, createAsync)
 import Solid.Component (setup)
@@ -21,9 +25,29 @@ import Solid.JSX (JSX, fragment, text)
 import Solid.Setup (onSettled)
 import Solid.Signal (Accessor, Async, createSignal, modify, set)
 import Solid.Web (mountAt)
+import Web.HTML (window)
+import Web.HTML.Window (requestAnimationFrame)
 
-foreign import slowly :: forall a. a -> Effect (Promise a)
-foreign import onFrame :: (Number -> Effect Unit) -> Effect (Effect Unit)
+-- Blocks for up to a millisecond, in a task of its own.
+slowly :: Int -> Aff Int
+slowly value = do
+  delay (Milliseconds 0.0)
+  liftEffect do
+    start <- now
+    untilE $ (_ > start) <$> now
+  pure value
+
+-- Runs before every frame, until the returned effect is run.
+onFrame :: Effect Unit -> Effect (Effect Unit)
+onFrame callback = do
+  running <- Ref.new true
+  page <- window
+  let
+    frame = whenM (Ref.read running) do
+      callback
+      void $ requestAnimationFrame frame page
+  void $ requestAnimationFrame frame page
+  pure $ Ref.write false running
 
 dot :: Number -> Number -> Async Int -> JSX
 dot x y value = setup do
@@ -47,7 +71,7 @@ dot x y value = setup do
 -- region ex-sierpinski
 triangle :: Number -> Number -> Number -> Accessor Int -> JSX
 triangle x y size value = setup do
-  slow /\ _ <- createAsync $ toAffE <<< slowly <$> value
+  slow /\ _ <- createAsync $ slowly <$> value
   let
     half = size / 2.0
     child dx dy
@@ -58,13 +82,13 @@ triangle x y size value = setup do
 
 app :: JSX
 app = setup do
-  elapsed /\ setElapsed <- createSignal 0.0
+  time /\ setTime <- createSignal (Milliseconds 0.0)
   seconds /\ setSeconds <- createSignal 0
   onSettled $ clearInterval <$> setInterval 1000 (modify setSeconds \s -> s `mod` 10 + 1)
-  onSettled $ onFrame (set setElapsed)
+  onSettled $ onFrame (now >>= unInstant >>> set setTime)
 
   let
-    scale = elapsed <#> \ms -> 1.0 + (5.0 - abs (5.0 - (ms / 1000.0) % 10.0)) / 10.0
+    scale = time <#> \(Milliseconds ms) -> 1.0 + (5.0 - abs (5.0 - (ms / 1000.0) % 10.0)) / 10.0
     transform = scale <#> \s -> "scaleX(" <> show (s / 2.1) <> ") scaleY(0.7) translateZ(0.1px)"
   pure $ C.loading (text "Loading...") $
     H.div { class: "container", style: { transform } } [ triangle 0.0 0.0 1000.0 seconds ]

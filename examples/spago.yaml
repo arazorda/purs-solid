@@ -7,6 +7,7 @@ package:
     - aff-promise
     - argonaut-codecs
     - arrays
+    - datetime
     - dom-indexed
     - effect
     - either
@@ -17,6 +18,7 @@ package:
     - js-timers
     - js-uri
     - maybe
+    - now
     - numbers
     - ordered-collections
     - parallel

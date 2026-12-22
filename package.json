@@ -57,6 +57,7 @@
     "@solidjs/router": "^2.0.0",
     "@solidjs/vite-plugin": "^3.0.0",
     "@solidjs/web": "^2.0.5",
+    "sanitize-html": "^2.18.2",
     "solid-js": "^2.0.5",
     "vite": "^8.3.8"
   },
@@ -68,6 +69,9 @@
       "optional": true
     },
     "@solidjs/vite-plugin": {
+      "optional": true
+    },
+    "sanitize-html": {
       "optional": true
     },
     "vite": {

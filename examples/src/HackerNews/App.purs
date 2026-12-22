@@ -10,7 +10,6 @@ import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple.Nested ((/\))
 import Effect.Exception (message)
-import Examples.HackerNews.Sanitize (sanitize)
 import Examples.HackerNews.Server (Comment, Story, StoryPage, User)
 import Examples.HackerNews.Server as Server
 import Solid.Component (setup)
@@ -20,6 +19,7 @@ import Solid.JSX (JSX, empty, reactive, text)
 import Solid.Meta as Meta
 import Solid.Router (createRouter, href, route, routerView, useSearchParam)
 import Solid.Router.Query (Query, queryServer, useQuery)
+import Solid.Sanitize (sanitize)
 import Solid.Signal (Accessor, createSignal, modify)
 import Solid.Start.Response (httpStatus)
 
