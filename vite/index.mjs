@@ -178,6 +178,18 @@ export default function pursSolid(options = {}) {
       },
     },
   };
+  // Importing a PureScript module does nothing, so the bundler can drop one that
+  // nothing uses, such as `Effect.Aff`, whose FFI runs code to define itself. On
+  // the server, server modules register their functions.
+  const shake = {
+    name: "purs-solid:shake",
+    transform: {
+      filter: { id: compiledOutput },
+      handler(code) {
+        return this.environment.config.consumer === "client" ? { code, map: null, moduleSideEffects: false } : null;
+      },
+    },
+  };
   // `purs` rewrites a burst of output files per build, and compiled modules
   // have no HMR boundary. Vite's per-file handling would reload the browser
   // and hot-update the server mid-burst, so a page renders on half-updated
@@ -202,5 +214,5 @@ export default function pursSolid(options = {}) {
       return [];
     },
   };
-  return [plugin, lazy, moduleUrl, views, reload, solid(solidOptions)];
+  return [plugin, lazy, moduleUrl, views, shake, reload, solid(solidOptions)];
 }

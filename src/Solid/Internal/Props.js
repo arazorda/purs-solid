@@ -56,13 +56,17 @@ const create = (svg, tag, fields, record, children) => () => {
   return createComponent(element(tag), props);
 };
 
-// `vite/views.mjs` uses `attributes` and `children` for the parts of an element
-// that it can't read from the source.
-export const elementImpl = (svg, tag, fields, toChildren) =>
-  Object.assign((record) => (content) => create(svg, tag, fields, record, toChildren(content)), {
-    attributes: (record) => applyFields({}, fields, record),
-    children: (content) => toChildren(content).map(child),
-  });
+export const elementImpl = (svg, tag, fields, toChildren) => (record) => (content) =>
+  create(svg, tag, fields, record, toChildren(content));
 
-export const voidElementImpl = (tag, fields) =>
-  Object.assign((record) => create(false, tag, fields, record, []), { attributes: (record) => applyFields({}, fields, record) });
+export const voidElementImpl = (tag, fields) => (record) => create(false, tag, fields, record, []);
+
+// For `vite/views.mjs`: the parts of an element that it can't read from the
+// source, without the code that creates one.
+export const parts = (fields, toChildren) => ({
+  attributes: (record) => applyFields({}, fields, record),
+  children: (content) => toChildren(content).map(child),
+});
+
+export const typedParts = ({ props }) =>
+  Object.assign(({ toChildren }) => parts(props, toChildren), parts(props));

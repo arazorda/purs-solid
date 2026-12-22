@@ -59,7 +59,7 @@ const pursView = (props, children) => `import * as Solid_DOM_HTML from "../Solid
 const esView = 'const p = (() => { const d = f(1); return dict => Solid$dInternal$dProps.elementImpl(false, "p", d, dict.toChildren); })();\nconst p1 = p(d2);\nconst b = (() => Solid$dInternal$dProps.elementImpl(false, "b", d1, d2))();\nconst view = x => p1({class: "c"})([b({})("t")]);\n';
 catches("a view isn't compiled, so rows are slow to create", [templates(await compile(pursView('{ "class": "c" }', '[ b({})("t") ]'))), templates(await compile(esView))], [["<p class=c><b>t"], ["<p class=c><b>t"]]);
 const converted = await compile(pursView('{ "aria-hidden": true }', '[ a({ href: "java\\nscript:x" })("t") ]'));
-catches("a compiled view skips a prop's conversion", [templates(converted), converted.includes('a.attributes({ "href": "java\\nscript:x" })')], [["<p aria-hidden=true><a>t"], true]);
+catches("a compiled view skips a prop's conversion", [templates(converted), converted.includes('a$parts.attributes({ "href": "java\\nscript:x" })')], [["<p aria-hidden=true><a>t"], true]);
 catches("HTML that the browser would rearrange fails while hydrating", await compile(pursView("{}", '[ p1({})("t") ]')).catch((error) => /malformed/.test(error.message)), true);
 
 rmSync(root, { recursive: true, force: true });

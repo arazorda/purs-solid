@@ -16,11 +16,11 @@ export const run = (command, args) =>
   });
 
 // Bundles an example, from `OUTPUT=output-es` for purs-backend-es. `compiled` is
-// whether the Vite plugin compiles its views.
+// whether the Vite plugin compiles its views. Returns the modules in the bundle.
 export const bundle = async (module, outfile, { compiled = true, ssr = false, hydratable = ssr } = {}) => {
   const input = join(rootDir, env.OUTPUT ?? "output", module, "index.js");
   const entry = { name: "entry", resolveId: (id) => (id === "entry" ? id : null), load: (id) => (id === "entry" ? `import { main } from ${JSON.stringify(input)}; main();` : null) };
-  await build({
+  const { output } = await build({
     root: rootDir,
     configFile: false,
     logLevel: "warn",
@@ -32,6 +32,7 @@ export const bundle = async (module, outfile, { compiled = true, ssr = false, hy
       rollupOptions: { input: ssr ? input : "entry", output: { format: ssr ? "es" : "iife", entryFileNames: basename(outfile) } },
     },
   });
+  return Object.assign({}, ...output.map((chunk) => chunk.modules));
 };
 
 export const page = (script) =>

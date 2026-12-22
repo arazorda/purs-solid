@@ -7,7 +7,9 @@ const { catches, report } = checks("browser-smoke");
 
 const withApp = async (browser, module, compiled, run) => {
   const outfile = join(rootDir, "dist", "browser-smoke", compiled ? "compiled" : "runtime", `${module}.js`);
-  await bundle(module, outfile, { compiled });
+  const modules = await bundle(module, outfile, { compiled });
+  const props = Object.keys(modules).find((id) => id.endsWith("Solid.Internal.Props/foreign.js"));
+  catches(`${module} has an element that isn't compiled, so it's slow and ships the code to create it`, modules[props].code.includes("dynamic("), !compiled);
   const { server, origin } = await serve({ "/": page("/app.js"), "/app.js": outfile });
   const { tab, problems } = await open(browser);
   try {
@@ -79,12 +81,33 @@ const todomvc = async (tab, origin) => {
   await tab.waitForFunction(() => localStorage.TODOS === "[]");
 };
 
+// The elements of `Test.Elements` at first and after each change.
+const elements = async (compiled) => {
+  const states = [];
+  await withApp(browser, "Test.Elements", compiled, async (tab, origin) => {
+    const state = () => tab.$$eval("#all *", (all) => all.map((el) => {
+      const values = { class: [...el.classList].sort().join(" "), style: el.style.cssText };
+      const attributes = [...el.attributes].filter(({ name }) => name !== "xmlns").map(({ name, value }) => `${name}=${values[name] ?? value}`);
+      return [el.namespaceURI, el.localName, attributes.sort(), el.textContent, el.value, el.checked].join("|");
+    }));
+    await tab.goto(origin);
+    states.push(await state());
+    await tab.click("#add");
+    states.push(await state());
+    await tab.fill("#text", "x");
+    states.push(await state());
+  });
+  return states;
+};
+
 const browser = await launch();
 try {
   await Promise.all([true, false].flatMap((compiled) => [
     withApp(browser, "Examples.Counter", compiled, counter),
     withApp(browser, "Examples.TodoMVC", compiled, todomvc),
   ]));
+  const [compiled, created] = await Promise.all([elements(true), elements(false)]);
+  catches("a prop or child is compiled to something else than it is without the plugin", compiled, created);
 } finally {
   await browser.close();
 }
