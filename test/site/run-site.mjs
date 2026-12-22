@@ -1,5 +1,5 @@
 // The built site, in a real browser.
-import { globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checks, launch, open, rootDir, serve } from "../support.mjs";
 
@@ -42,6 +42,20 @@ const checkPage = async ([path, ready]) => {
     if (await tab.evaluate(() => document.documentElement.scrollWidth > innerWidth)) overflowing.push(width);
   }
   catches(`${path} scrolls sideways`, overflowing, []);
+  const meta = await tab.evaluate(() => ({
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute("href"),
+    ogTitle: document.querySelector('meta[property="og:title"]')?.getAttribute("content"),
+    ogImage: document.querySelector('meta[property="og:image"]')?.getAttribute("content"),
+    twitterCard: document.querySelector('meta[name="twitter:card"]')?.getAttribute("content"),
+    twitterImage: document.querySelector('meta[name="twitter:image"]')?.getAttribute("content"),
+  }));
+  const expectedImage = `https://purs-solid.vercel.app/og/${path === "/" ? "home" : path.slice(1).replaceAll("/", "-")}.png`;
+  catches(`${path} has wrong canonical URL`, meta.canonical, `https://purs-solid.vercel.app${path}`);
+  catches(`${path} is missing og:title`, Boolean(meta.ogTitle), true);
+  catches(`${path} has wrong og:image`, meta.ogImage, expectedImage);
+  catches(`${path} has wrong twitter:card`, meta.twitterCard, "summary_large_image");
+  catches(`${path} has wrong twitter:image`, meta.twitterImage, expectedImage);
+  catches(`${path} references a missing OG PNG`, existsSync(join(dist, new URL(expectedImage).pathname)), true);
   catches(`${path} logs an error, a warning or a hydration mismatch`, problems, []);
   await tab.close();
 };

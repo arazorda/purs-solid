@@ -11,7 +11,7 @@ import Solid.DOM.HTML as H
 import Solid.JSX (JSX, text)
 
 guide :: JSX
-guide = page { title: "Docs", description: "A guide to purs-solid: components, reactivity, stores, async, routing, server rendering and start mode." } $ H.div { class: "docs" }
+guide = page { path: "/docs", title: "Docs", description: "A guide to purs-solid: components, reactivity, stores, async, routing, server rendering and start mode." } $ H.div { class: "docs" }
   [ H.nav { id: "toc", "aria-label": "Contents" } (sections <#> \{ title } -> H.a { href: "#" <> slug title, rel: "external" } title)
   , H.main {} ([ H.h1 {} "Guide" ] <> map section sections)
   ]

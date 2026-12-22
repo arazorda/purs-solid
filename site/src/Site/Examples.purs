@@ -43,7 +43,7 @@ examples =
     { path: href @"/examples/:name" { name }, title, about, source: repo <> "/tree/main/examples/src/" <> source, region, view }
 
 examplesPage :: JSX
-examplesPage = page { title: "Examples", description: "Solid 2's demos in PureScript, running live." } $ H.main {}
+examplesPage = page { path: "/examples", title: "Examples", description: "Solid 2's demos in PureScript, running live." } $ H.main {}
   [ H.h1 {} "Examples"
   , H.p { class: "lead" } "Solid 2's own demos, rebuilt in PureScript."
   , H.div { class: "grid" } $ examples <#> \{ path, title, about } ->
@@ -54,7 +54,7 @@ examplePage :: Accessor String -> JSX
 examplePage name = reactive $ name <#> \current ->
   maybe (H.main {} [ H.h1 {} "Not found" ]) show' (find (\{ path } -> path == href @"/examples/:name" { name: current }) examples)
   where
-  show' { title, about, source, region, view } = page { title, description: about } $ H.main {}
+  show' { path, title, about, source, region, view } = page { path, title, description: about } $ H.main {}
     [ H.nav { class: "pills", "aria-label": "Examples" } (examples <#> \other -> H.a { href: other.path } other.title)
     , H.h1 {} title
     , H.p { class: "lead" } about

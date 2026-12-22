@@ -27,6 +27,7 @@
     "bench": "spago build && node test/bench/run-bench.mjs",
     "bench:reference": "node test/bench/run-bench.mjs --reference",
     "gen:dom": "node scripts/gen-dom.mjs",
+    "gen:og": "node site/og.mjs",
     "build:site": "spago build && node site/build.mjs",
     "test:site": "npm run build:site && node test/site/run-site.mjs",
     "format": "purs-tidy format-in-place \"src/**/*.purs\" \"test/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
