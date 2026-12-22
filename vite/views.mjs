@@ -16,7 +16,7 @@ const isNode = (value) => typeof value?.type === "string";
 const keyOf = ({ key }) => key.name ?? key.value;
 const isRecord = (node) => node.type === "ObjectExpression" && node.properties.every((p) => p.type === "Property" && !p.computed);
 
-const bodyOf = ({ body }) => (body.type === "BlockStatement" ? body.body.at(-1).argument : body);
+const bodyOf = ({ body }) => (body.type === "BlockStatement" ? body.body.at(-1)?.argument : body);
 
 // The elements a module defines: `var td = Solid_DOM_HTML.td(props)(children)`
 // from purs, and `const td = elementImpl(false, "td", …)` from purs-backend-es.
@@ -50,6 +50,24 @@ const findElements = (program) => {
     return find(node.callee, applied + 1);
   };
   return new Map([...variables].map(([name, init]) => [name, find(init)]).filter(([, found]) => found));
+};
+
+// The bindings that are an element, or a function from props to one.
+export const findViews = (program) => {
+  const elements = findElements(program);
+  const isElement = (node, applied = 0) => {
+    if (node?.type === "CallExpression") return isElement(node.callee, applied + 1);
+    const found = node?.type === "Identifier" && elements.get(node.name);
+    return !!found && found.missing === 0 && applied === (!found.svg && voids.has(found.tag) ? 1 : 2);
+  };
+  const views = new Map();
+  for (const { declarations = [] } of program.body) {
+    for (const { id, init } of declarations) {
+      if (isElement(init)) views.set(id.name, "setup");
+      if (init?.type === "FunctionExpression" && init.params.length === 1 && isElement(bodyOf(init))) views.set(id.name, "component");
+    }
+  }
+  return views;
 };
 
 const toJsx = (code, { attributeName, eventName }) => {

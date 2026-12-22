@@ -116,12 +116,13 @@ sections =
     , body:
         [ p "The Vite plugin compiles your elements with Solid's own JSX compiler, so rows are created about as fast as in Solid. Without it the same code works, only slower. If the app hydrates, pass `ssr: true` and build both the server and the browser with it."
         , code $ text "import { defineConfig } from \"vite\";\nimport solid from \"purs-solid/vite\";\n\nexport default defineConfig({ plugins: [solid()] });"
+        , p "Run `vite` to develop. It compiles your PureScript when you save it, shows type errors in the browser, and replaces the components you edited while the rest of the page keeps its state. Before `vite build`, run `spago build`."
         ]
     }
   , { title: "Start mode"
     , modules: [ "Solid.Start.ServerFunction", "Solid.Start.UseServer", "Solid.Start.RequestEvent", "Solid.Start.Response", "Solid.Start.Middleware" ]
     , body:
-        [ p "The Vite plugin builds a full-stack app from a PureScript module that exports `app :: JSX`. Run `spago build` before Vite."
+        [ p "The Vite plugin builds a full-stack app from a PureScript module that exports `app :: JSX`."
         , code $ text "solid({ start: { app: \"App\" }, ssr: true })"
         , p "A `ServerFunction` runs on the server. Its module re-exports `Solid.Start.UseServer`, which keeps the code out of the browser. The argument is decoded before your code sees it, but anyone can call the function, so check permissions inside it."
         , sample "server"

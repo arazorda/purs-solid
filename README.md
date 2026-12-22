@@ -82,11 +82,13 @@ import solid from "purs-solid/vite";
 export default defineConfig({ plugins: [solid()] });
 ```
 
+Run `vite` to develop. It compiles your PureScript when you save it, shows type errors in the browser, and replaces the components you edited while the rest of the page keeps its state. `spago` and `purs` have to be on the `PATH`, as they are in an npm script. Before `vite build`, run `spago build`.
+
 Pass `ssr: true` if the app hydrates, and build both the server and the browser with the plugin: they have to agree on the markup.
 
 ## Start mode
 
-Solid's full-stack mode, with server functions and streamed rendering: `solid({ start: { app: "App", nodeServer: true }, ssr: true })`. The PureScript module `App` exports `app :: JSX`. Run `spago build` before Vite. [StartMode](examples/src/StartMode) is a small app, and [HackerNews](examples/src/HackerNews) a larger one.
+Solid's full-stack mode, with server functions and streamed rendering: `solid({ start: { app: "App", nodeServer: true }, ssr: true })`. The PureScript module `App` exports `app :: JSX`. [StartMode](examples/src/StartMode) is a small app, and [HackerNews](examples/src/HackerNews) a larger one.
 
 ## Performance
 

@@ -45,4 +45,5 @@ purs-solid is a typed layer over the public APIs of `solid-js`, `@solidjs/web`, 
 - A module that re-exports `useServer` gets `"use server"`. For purs-backend-es output, which drops re-exports, its public names come from CoreFn.
 - `start.app` and `start.middleware` must be files with a default export inside the Vite root, so each gets a one-line module in `node_modules/.purs-solid/`.
 - `lazy(Module.view)` becomes a dynamic import. Server modules export `$$moduleUrl`, which Solid needs to preload the chunk.
-- `purs` writes many files per build, so in dev the plugin reloads once when they settle.
+- `vite dev` calls `purs` itself, because `spago build` takes twice as long, and always runs `output/`, also if the build uses purs-backend-es. `purs` rewrites the modules that depend on a changed one even when they stay the same, so the plugin compares their code, and updates the server and the browser once per build.
+- `vite/hot.mjs` makes top-level `component`s, `setup`s and plain views replaceable through `solid-js/refresh`. An edited module runs again, but keeps every value whose code and imports didn't change: other modules still hold its old constructors, and `instanceof` wouldn't match new ones. A changed value that others import makes them run again too, up to the whole page.

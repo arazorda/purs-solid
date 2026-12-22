@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path";
 import solid from "@solidjs/vite-plugin";
 import { parseAst } from "vite";
+import { devServer } from "./dev.mjs";
+import { makeHot, readBindings } from "./hot.mjs";
 import { strictChecker } from "./strict.mjs";
 import { compileViews } from "./views.mjs";
 
@@ -11,14 +13,12 @@ const compiledModule = /[\\/]output(-es)?[\\/]([^\\/]+)[\\/]index\.js$/;
 const compiledOutput = /[\\/]output(-es)?[\\/][^\\/]+[\\/][^\\/]+\.js$/;
 const entries = { app: "app", middleware: "middleware" };
 
-// The spago workspace's output directory: `output-es` when the workspace's
-// backend command is purs-backend-es.
-const findOutput = (from) => {
+const findWorkspace = (from) => {
   for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
     const file = path.join(dir, "spago.yaml");
     const config = existsSync(file) ? readFileSync(file, "utf8") : "";
-    if (/^workspace:/m.test(config)) return path.join(dir, /^\s+cmd:.*purs-backend-es/m.test(config) ? "output-es" : "output");
-    if (dir === path.dirname(dir)) throw new Error(`purs-solid/vite: no spago workspace above ${from}`);
+    if (/^workspace:/m.test(config)) return { dir, backend: /^\s+cmd:.*purs-backend-es/m.test(config) };
+    if (dir === path.dirname(dir)) return null;
   }
 };
 
@@ -121,10 +121,12 @@ export default function pursSolid({ strict = true, ...options } = {}) {
   const plugin = {
     name: "purs-solid",
     enforce: "pre",
-    config(config) {
+    config(config, { command } = {}) {
       if (!start) return;
       const root = path.resolve(config.root ?? process.cwd());
-      const output = findOutput(root);
+      const workspace = findWorkspace(root);
+      if (!workspace) throw new Error(`purs-solid/vite: no spago workspace above ${root}`);
+      const output = path.join(workspace.dir, workspace.backend && command !== "serve" ? "output-es" : "output");
       const app = start.app ?? (existsSync(path.join(output, "App", "index.js")) ? "App" : undefined);
       for (const [option, module] of Object.entries({ app, middleware: start.middleware })) {
         if (module && moduleName.test(module)) solidOptions.start[option] = entryFile(root, output, option, module);
@@ -140,14 +142,16 @@ export default function pursSolid({ strict = true, ...options } = {}) {
       },
     },
   };
+  const dev = devServer(findWorkspace, compiledOutput);
   const check = strictChecker(strict.allow);
   const strictMode = {
     name: "purs-solid:strict",
     enforce: "pre",
     transform: {
-      filter: { id: compiledModule },
-      handler(_, id) {
-        if (strict) check(path.dirname(path.dirname(path.dirname(id))), path.basename(path.dirname(id)));
+      filter: { id: compiledOutput },
+      handler(code, id) {
+        const [module, root] = [path.dirname(id), path.dirname(path.dirname(path.dirname(id)))];
+        dev.load(this.environment.name, id, code, () => strict && compiledModule.test(id) && check(root, path.basename(module)));
       },
     },
   };
@@ -183,11 +187,13 @@ export default function pursSolid({ strict = true, ...options } = {}) {
     name: "purs-solid:views",
     enforce: "pre",
     transform: {
-      filter: { id: compiledModule, code: /lementImpl|Solid\.DOM\.(HTML|SVG)/ },
+      filter: { id: compiledModule, code: /lementImpl|Solid\.(DOM\.HTML|DOM\.SVG|Component)/ },
       async handler(code, id) {
         if (code.startsWith('"use server"')) return null;
         const generate = this.environment.config.consumer === "server" ? "ssr" : "dom";
         const compiled = await compileViews(code, id, { generate, hydratable: !!(start || options.ssr) });
+        const bindings = this.environment.mode === "dev" && this.environment.name === "client" && readBindings(code);
+        if (bindings) return { code: makeHot(compiled ?? code, bindings), map: null };
         return compiled && { code: compiled, map: null };
       },
     },
@@ -204,29 +210,14 @@ export default function pursSolid({ strict = true, ...options } = {}) {
       },
     },
   };
-  // `purs` rewrites a burst of output files per build, and compiled modules
-  // have no HMR boundary. Vite's per-file handling would reload the browser
-  // and hot-update the server mid-burst, so a page renders on half-updated
-  // modules or hydrates against a server render of the other version. Once
-  // the burst settles, the server's modules are reloaded, then the browser.
-  let devServer;
-  let settle;
-  const reload = {
-    name: "purs-solid:reload",
+  // `vite dev` runs what `purs` writes, also if the build uses purs-backend-es.
+  const devOutput = {
+    name: "purs-solid:dev-output",
     apply: "serve",
-    configureServer(server) {
-      devServer = server;
-    },
-    hotUpdate({ file }) {
-      if (!compiledOutput.test(file)) return;
-      clearTimeout(settle);
-      settle = setTimeout(() => {
-        const { client, ...others } = devServer.environments;
-        for (const environment of Object.values(others)) environment.hot.send({ type: "full-reload" });
-        client.hot.send({ type: "full-reload" });
-      }, 100);
-      return [];
+    enforce: "pre",
+    resolveId(source, importer) {
+      return /[\\/]output-es[\\/]/.test(source) ? this.resolve(source.replace(/([\\/])output-es(?=[\\/])/, "$1output"), importer) : null;
     },
   };
-  return [strictMode, plugin, lazy, moduleUrl, views, shake, reload, solid(solidOptions)];
+  return [dev.plugin, strictMode, plugin, devOutput, lazy, moduleUrl, views, shake, solid(solidOptions)];
 }
