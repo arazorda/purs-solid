@@ -1,7 +1,7 @@
--- | A `JSX` value describes UI; building it does nothing. Each place it's
--- | rendered creates its own DOM.
+-- | A `JSX` value describes UI. Each place it's rendered creates its own DOM.
 module Solid.JSX
-  ( module Exports
+  ( JSX
+  , class Binding
   , text
   , reactive
   , fragment
@@ -9,21 +9,26 @@ module Solid.JSX
   ) where
 
 import Solid.Internal.Tracked (Accessor)
-import Solid.Internal.View (JSX, class ToBinding, reactiveJsx, textBinding)
-import Solid.Internal.View (JSX) as Exports
-import Solid.Internal.View as View
 
--- | Text, fixed (`text "Hello"`) or reactive (`text (show <$> count)`).
-text :: forall v. ToBinding v String => v -> JSX
-text = textBinding
+foreign import data JSX :: Type
 
--- | Re-renders when the value changes. Prefer `Solid.Control` for
--- | conditionals and lists; it reuses DOM.
-reactive :: Accessor JSX -> JSX
-reactive = reactiveJsx
+-- | `v` is an `a` or an `Accessor a`. FFI code tells them apart with `typeof`,
+-- | so `a` must not be a function.
+class Binding :: Type -> Type -> Constraint
+class Binding v a | v -> a
 
-fragment :: Array JSX -> JSX
-fragment = View.fragment
+instance Binding (Accessor a) a
+else instance Binding a a
 
-empty :: JSX
-empty = View.empty
+text :: forall v. Binding v String => v -> JSX
+text = textImpl
+
+foreign import textImpl :: forall v. v -> JSX
+
+-- | Re-creates its content when the value changes. `Solid.Control` keeps DOM
+-- | that a list or condition can reuse.
+foreign import reactive :: Accessor JSX -> JSX
+
+foreign import fragment :: Array JSX -> JSX
+
+foreign import empty :: JSX

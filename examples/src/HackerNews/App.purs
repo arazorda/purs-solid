@@ -3,144 +3,135 @@ module Examples.HackerNews.App
   ) where
 
 import Prelude
-import Solid.Setup as Setup
-import Solid.Refined (urlOrHash)
 
 import DOM.HTML.Indexed.ButtonType (ButtonType(..))
 import Data.Array as Array
-import Data.Either (hush)
-import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.Int as Int
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple.Nested ((/\))
 import Effect.Exception (message)
-import Examples.HackerNews.Api (Comment, Feed(..), Story, feedHref, feedLabel, feedPath, parseFeed)
-import Examples.HackerNews.Api as Api
+import Examples.HackerNews.Server (Comment, Story, StoryPage, User)
 import Examples.HackerNews.Server as Server
-import Solid.Component as Component
-import Solid.Control as Control
-import Solid.DOM (html)
+import Solid.Component (setup)
+import Solid.Control as C
 import Solid.DOM.HTML as H
-import Solid.Event as Event
-import Solid.JSX (JSX, text)
-import Solid.JSX as JSX
-import Solid.KeyedArray as Keyed
+import Solid.JSX (JSX, empty, reactive, text)
 import Solid.Meta as Meta
-import Solid.Router (href)
-import Solid.Router as Router
-import Solid.Router.Query (useQuery)
-import Solid.Router.Search (searchParams, useSearch)
+import Solid.Router (createRouter, href, route, routerView, useSearchParam)
+import Solid.Router.Query (Query, queryServer, useQuery)
 import Solid.Sanitize (sanitize)
-import Solid.Signal (Accessor, createSignal, modify_)
+import Solid.Signal (Accessor, createSignal, modify)
 import Solid.Start.Response (httpStatus)
 
-app :: Component.Component {}
-app = Component.component \_ -> do
-  router <- Router.createRouter
+storiesQuery :: Query { feed :: String, page :: Int } (Array Story)
+storiesQuery = queryServer Server.stories
+
+storyQuery :: Query Int (Maybe StoryPage)
+storyQuery = queryServer Server.story
+
+userQuery :: Query String (Maybe User)
+userQuery = queryServer Server.user
+
+app :: JSX
+app = setup do
+  router <- createRouter
     { routes:
-        [ Router.route @"/" \_ -> feedPage Top
-        , Router.route @"/stories/:id<int>" (Router.page storyPage)
-        , Router.route @"/users/:id" (Router.page userPage)
-        , Router.route @"/:feed" $ Router.page \params ->
-            Router.branch (parseFeed <<< _.feed <$> params) feedPage (Component.element notFound {})
+        [ route @"/" \_ -> feedPage "/" "top"
+        , route @"/stories/:id" \params -> C.caseOn (Int.fromString <<< _.id) params \id _ -> maybeFound id storyPage
+        , route @"/users/:id" \params -> C.caseOn _.id params \id _ -> userPage id
+        , route @"/:feed" \params -> C.caseOn _.feed params \feed _ ->
+            if Array.elem feed [ "new", "show", "ask", "job" ] then feedPage ("/" <> feed) feed else notFound
         ]
     }
-  pure $ Router.routerView router \content -> pure $
-    H.div {}
-      [ H.header { class: "header" }
-          [ H.nav { class: "inner" } (navLink <$> [ Top, New, ShowHN, Ask, Jobs ]) ]
-      , H.main { class: "view" }
-          [ Control.errored (\err _ -> pure (H.p {} (("Something went wrong: " <> _) <<< message <$> err)))
-              (Control.loading (H.p { class: "loading" } "Loading…") content)
-          ]
-      ]
+  pure $ routerView router \page -> H.div {}
+    [ H.header { class: "header" }
+        [ H.nav { class: "inner" }
+            [ link "/" "HN", link "/new" "New", link "/show" "Show", link "/ask" "Ask", link "/job" "Jobs" ]
+        ]
+    , H.main { class: "view" }
+        [ C.errored (\err _ -> H.p {} (append "Something went wrong: " <<< message <$> err)) $
+            C.loading (H.p { class: "loading" } "Loading…") page
+        ]
+    ]
   where
-  navLink feed = H.a { href: feedHref feed } [ H.strong {} (feedLabel feed) ]
+  link url label = H.a { href: url } [ H.strong {} (label :: String) ]
+  maybeFound id render = case id of
+    Just found -> render found
+    Nothing -> notFound
 
-feedPage :: Feed -> Router.RouteSetup JSX
-feedPage feed = do
-  search <- useSearch @(page :: Maybe Int)
-  let page = fromMaybe 1 <<< _.page <$> searchParams search
-  items <- useQuery Server.stories (page <#> \n -> { feed: Api.apiFeed feed, page: n })
+feedPage :: String -> String -> JSX
+feedPage path feed = setup do
+  param /\ _ <- useSearchParam "page"
+  let
+    page = fromMaybe 1 <<< (_ >>= Int.fromString) <$> param
+    pageUrl by = page <#> \n -> path <> "?page=" <> show (n + by)
+  stories /\ _ <- useQuery storiesQuery ({ feed, page: _ } <$> page)
   pure $ H.div { class: "news-view" }
-    [ Meta.title ("Hacker News | " <> feedLabel feed)
+    [ Meta.title ("Hacker News | " <> feed)
     , H.div { class: "news-list-nav" }
-        [ Control.whenElse ((_ > 1) <$> page)
-            (H.a { href: (\p -> urlOrHash $ feedPath feed <> "?page=" <> show (p - 1)) <$> page } "< prev")
-            (H.span { class: "disabled" } "< prev")
-        , H.span {} (("page " <> _) <<< show <$> page)
-        , H.a { href: (\p -> urlOrHash $ feedPath feed <> "?page=" <> show (p + 1)) <$> page } "more >"
+        [ C.whenElse ((_ > 1) <$> page) (H.a { href: pageUrl (-1) } "< prev") (H.span { class: "disabled" } "< prev")
+        , H.span {} (append "page " <<< show <$> page)
+        , H.a { href: pageUrl 1 } "more >"
         ]
-    , H.ul { class: "news-list" }
-        [ Control.await (H.li {} "Loading…") items.data \rows ->
-            Control.showMaybeElse ((hush <<< Keyed.fromArray @"id") <$> rows)
-              (\valid -> pure (Control.forEachBy valid (pure <<< storyRow)))
-              (H.li { role: "alert" } "Duplicate story IDs")
-        ]
+    , H.ul { class: "news-list" } [ C.await (H.li {} "Loading…") stories \list -> C.forEachBy _.id list storyRow ]
     ]
 
 storyRow :: Accessor Story -> JSX
 storyRow row = H.li { class: "news-item" }
   [ H.span { class: "score" } (show <<< _.points <$> row)
-  , H.span { class: "title" }
-      [ H.a { href: row <#> \s -> fromMaybe (href @"/stories/:id<int>" { id: s.id }) (s.url) } (_.title <$> row) ]
+  , H.span { class: "title" } [ H.a { href: row <#> \story -> fromMaybe (storyUrl story) story.url } (_.title <$> row) ]
   , H.br {}
   , H.span { class: "meta" }
-      [ text (row <#> \s -> "by " <> fromMaybe "anonymous" (s.by) <> " | ")
-      , H.a { href: row <#> \s -> href @"/stories/:id<int>" { id: s.id } } (row <#> \s -> show s.comments <> " comments")
+      [ text (row <#> \story -> "by " <> story.by <> " | ")
+      , H.a { href: storyUrl <$> row } (row <#> \story -> show story.comments <> " comments")
       ]
   ]
+  where
+  storyUrl story = href @"/stories/:id" { id: show story.id }
 
-storyPage :: Accessor { id :: Int } -> Router.RouteSetup JSX
-storyPage params = do
-  page <- useQuery Server.story (_.id <$> params)
-  pure $ Control.await (H.p {} "Loading…") page.data \ready -> Control.showMaybeElse ready
-    ( \found -> pure $ H.div { class: "item-view" }
-        [ Meta.title (("Hacker News | " <> _) <<< _.story.title <$> found)
-        , H.h1 {} (_.story.title <$> found)
-        , H.p { class: "meta" } (found <#> \p -> show p.story.points <> " points | by " <> fromMaybe "anonymous" (p.story.by))
-        , JSX.reactive (found <#> \p -> commentTree (childrenOf p.comments) p.story.id)
-        ]
-    )
-    (Component.element notFound {})
-
-childrenOf :: Array Comment -> Map.Map Int (Array Comment)
-childrenOf = Array.foldl (\acc c -> Map.insertWith (<>) c.parent [ c ] acc) Map.empty
-
-commentTree :: Map.Map Int (Array Comment) -> Int -> JSX
-commentTree tree parent = case Map.lookup parent tree of
-  Nothing -> H.ul {} []
-  Just replies -> H.ul { class: "comment-children" } (replies <#> \c -> Component.element commentView { comment: c, tree })
-
-commentView :: Component.Component { comment :: Comment, tree :: Map.Map Int (Array Comment) }
-commentView = Component.component \{ comment, tree } -> do
-  open /\ setOpen <- createSignal true
-  pure $ H.li { class: "comment" }
-    [ H.div { class: "by" }
-        [ maybe (text "anonymous") (\author -> H.a { href: href @"/users/:id" { id: author } } author) comment.by ]
-    , H.div { class: "text" } (html (sanitize comment.html))
-    , if Map.member comment.id tree then
-        H.div {}
-          [ H.button { type: ButtonButton, class: "toggle", onClick: Event.handler \_ -> modify_ setOpen not }
-              [ text (open <#> \o -> if o then "[-]" else "[+] comments collapsed") ]
-          , Control.when open (commentTree tree comment.id)
-          ]
-      else JSX.empty
+storyPage :: Int -> JSX
+storyPage id = setup do
+  loaded /\ _ <- useQuery storyQuery (pure id)
+  pure $ C.await (H.p {} "Loading…") loaded \page -> C.showMaybeElse page found notFound
+  where
+  found page = H.div { class: "item-view" }
+    [ Meta.title (append "Hacker News | " <<< _.story.title <$> page)
+    , H.h1 {} (_.story.title <$> page)
+    , H.p { class: "meta" } (page <#> \{ story } -> show story.points <> " points | by " <> story.by)
+    , reactive (page <#> \{ comments } -> commentTree comments id)
     ]
 
-userPage :: Accessor { id :: String } -> Router.RouteSetup JSX
-userPage params = do
-  found <- useQuery Server.user (_.id <$> params)
-  pure $ Control.await (H.p {} "Loading…") found.data \ready -> Control.showMaybeElse ready
-    ( \u -> pure $ H.section { class: "user-view" }
-        [ Meta.title (("Hacker News | " <> _) <<< _.id <$> u)
-        , H.h1 {} (("User: " <> _) <<< _.id <$> u)
-        , H.p {} (u <#> \x -> "Karma: " <> show x.karma)
-        , H.div {} (html (sanitize <<< fromMaybe "" <<< _.about <$> u))
-        ]
-    )
-    (Component.element notFound {})
+commentTree :: Array Comment -> Int -> JSX
+commentTree comments parent = case Array.filter (\comment -> comment.parent == parent) comments of
+  [] -> empty
+  replies -> H.ul { class: "comment-children" } (commentView comments <$> replies)
 
-notFound :: Component.Component {}
-notFound = Component.component \_ -> do
-  Setup.onServer (httpStatus 404)
-  pure (H.h1 {} "Not found")
+commentView :: Array Comment -> Comment -> JSX
+commentView comments comment = setup do
+  open /\ setOpen <- createSignal true
+  pure $ H.li { class: "comment" }
+    [ H.div { class: "by" } [ H.a { href: href @"/users/:id" { id: comment.by } } comment.by ]
+    , H.div { class: "text", innerHTML: sanitize comment.html } []
+    , if Array.any (\reply -> reply.parent == comment.id) comments then
+        H.div {}
+          [ H.button { type: ButtonButton, class: "toggle", onClick: \_ -> modify setOpen not }
+              (open <#> if _ then "[-]" else "[+] comments collapsed")
+          , C.when open (commentTree comments comment.id)
+          ]
+      else empty
+    ]
+
+userPage :: String -> JSX
+userPage id = setup do
+  loaded /\ _ <- useQuery userQuery (pure id)
+  pure $ C.await (H.p {} "Loading…") loaded \user -> C.showMaybeElse user found notFound
+  where
+  found user = H.section { class: "user-view" }
+    [ Meta.title ("Hacker News | " <> id)
+    , H.h1 {} ("User: " <> id)
+    , H.p {} (user <#> \{ karma } -> "Karma: " <> show (fromMaybe 0 karma))
+    , H.div { innerHTML: sanitize <<< fromMaybe "" <<< _.about <$> user } []
+    ]
+
+notFound :: JSX
+notFound = setup $ httpStatus 404 $> H.h1 {} "Not found"

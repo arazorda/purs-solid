@@ -1,5 +1,3 @@
--- | Context: values provided to a subtree. Every context has a default; for one
--- | that must be provided, use `Context (Maybe a)` with default `Nothing`.
 module Solid.Context
   ( Context
   , createContext
@@ -7,27 +5,25 @@ module Solid.Context
   , provide
   ) where
 
-import Data.Function.Uncurried (runFn3)
-import Effect (Effect)
-import Effect.Uncurried (EffectFn2, runEffectFn2, EffectFn1, runEffectFn1)
-import Solid.Internal.Setup (Setup, SetupFor(..), runSetup)
-import Solid.Internal.View (JSX, provideImpl)
+import Data.Function.Uncurried (Fn3, runFn3)
+import Effect.Uncurried (EffectFn1, runEffectFn1)
+import Solid.Internal.Setup (Setup(..))
+import Solid.JSX (JSX)
 
 foreign import data Context :: Type -> Type
 
 type role Context nominal
 
--- | Allocate once and share the handle. The name is for diagnostics only.
-createContext :: forall a. String -> a -> Effect (Context a)
-createContext = runEffectFn2 createContextImpl
+-- | Define it at the top level with its default value.
+foreign import createContext :: forall a. a -> Context a
 
-foreign import createContextImpl :: forall a. EffectFn2 String a (Context a)
-
--- | The nearest provided value, or the context's default.
+-- | The nearest provided value, or the default.
 useContext :: forall a. Context a -> Setup a
 useContext context = Setup (runEffectFn1 useContextImpl context)
 
 foreign import useContextImpl :: forall a. EffectFn1 (Context a) a
 
-provide :: forall a. Context a -> a -> Setup JSX -> JSX
-provide context value children = runFn3 provideImpl context value (runSetup children)
+provide :: forall a. Context a -> a -> JSX -> JSX
+provide = runFn3 provideImpl
+
+foreign import provideImpl :: forall a. Fn3 (Context a) a JSX JSX

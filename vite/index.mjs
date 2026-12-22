@@ -2,9 +2,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path";
 import solid from "@solidjs/vite-plugin";
 import { parseAst } from "vite";
-import { parse } from "@babel/parser";
-import * as t from "@babel/types";
-import { pursViews } from "./compile.mjs";
+import { strictChecker } from "./strict.mjs";
+import { compileViews } from "./views.mjs";
 
 const marker = "useServer";
 const moduleName = /^[A-Z][\w']*(\.[A-Z][\w']*)*$/;
@@ -34,75 +33,21 @@ const entryFile = (root, output, option, module) => {
   return file;
 };
 
-// Both backends emit namespace imports. Split only direct references to a
-// typed export. Keep an eager import when another expression uses it too.
+// Turns `lazy(Page.view)` into a dynamic import of `Page`, and drops its static
+// import unless something else in the module uses it.
 const splitLazyImports = (code) => {
-  const ast = parse(code, { sourceType: "module" });
-  const imports = new Map();
-  const uses = new Map();
-  const edits = [];
-  for (const node of ast.program.body) {
-    if (!t.isImportDeclaration(node) || !t.isImportNamespaceSpecifier(node.specifiers[0])) continue;
-    imports.set(node.specifiers[0].local.name, node);
-  }
-  const member = (expr) =>
-    t.isMemberExpression(expr) && !expr.computed && t.isIdentifier(expr.object) && imports.get(expr.object.name);
-  // With two or more calls, purs hoists the applied Row.Lacks dictionary
-  // into a top-level binding, e.g. var lazy = Solid_Component.lazy().
-  const aliases = new Map();
-  for (const statement of ast.program.body) {
-    if (!t.isVariableDeclaration(statement)) continue;
-    for (const { id, init } of statement.declarations) {
-      if (t.isIdentifier(id) && t.isCallExpression(init) && init.arguments.length === 0 && member(init.callee)) {
-        aliases.set(id.name, init.callee);
-      }
-    }
-  }
+  const imports = new Map([...code.matchAll(/^import \* as (\S+) from "(.+)";?\n/gm)].map(([line, name, url]) => [name, { line, url }]));
   const split = new Set();
-  const walk = (node, parent, key) => {
-    if (!node || typeof node !== "object") return;
-    if (Array.isArray(node)) {
-      for (const child of node) walk(child, parent, key);
-      return;
-    }
-    if (t.isIdentifier(node) && imports.has(node.name)) {
-      const nonReference =
-        t.isImportNamespaceSpecifier(parent) ||
-        (key === "property" && t.isMemberExpression(parent) && !parent.computed) ||
-        (key === "key" && (t.isObjectProperty(parent) || t.isObjectMethod(parent)) && !parent.computed);
-      if (!nonReference) uses.set(node.name, (uses.get(node.name) ?? 0) + 1);
-    }
-    if (t.isCallExpression(node) && node.arguments.length === 1) {
-      // purs may pass an erased Row.Lacks dictionary before the component.
-      const call = t.isIdentifier(node.callee) ? aliases.get(node.callee.name) :
-        t.isCallExpression(node.callee) && node.callee.arguments.length === 0 ? node.callee.callee : node.callee;
-      const callee = member(call);
-      const arg = node.arguments[0];
-      const target = member(arg);
-      if (callee && target) {
-        const method = call.property.name;
-        const module = callee.source.value;
-        if ((module === "../Solid.Component/index.js" && ["lazy", "clientOnly"].includes(method)) ||
-            (module === "../Solid.Internal.View/index.js" && ["lazyImpl", "clientOnlyImpl"].includes(method)) ||
-            (module === "../Solid.Router/index.js" && method === "lazyRoutes")) {
-          const name = arg.object.name;
-          split.add(name);
-          uses.set(name, (uses.get(name) ?? 0) - 1);
-          edits.push([arg, '{ name: ' + JSON.stringify(arg.property.name) + ', load: () => import(' + JSON.stringify(target.source.value) + ') }']);
-        }
-      }
-    }
-    for (const childKey of t.VISITOR_KEYS[node.type] ?? []) walk(node[childKey], node, childKey);
-  };
-  walk(ast.program, null, null);
-  if (!edits.length) return null;
+  let result = code.replace(/([\w$]+)\.(lazy|clientOnly)\(([\w$]+)\.([\w$]+)\)/g, (call, component, method, module, name) => {
+    if (imports.get(component)?.url !== "../Solid.Component/index.js" || !imports.has(module)) return call;
+    split.add(module);
+    return `${component}.${method}({ name: ${JSON.stringify(name)}, load: () => import(${JSON.stringify(imports.get(module).url)}) })`;
+  });
   for (const name of split) {
-    if ((uses.get(name) ?? 0) === 0) edits.push([imports.get(name), ""]);
+    const used = new RegExp(`(?<![\\w$.])${name.replaceAll("$", "\\$")}\\.`).test(result);
+    if (!used) result = result.replace(imports.get(name).line, "");
   }
-  for (const [node, text] of edits.sort(([a], [b]) => b.start - a.start)) {
-    code = code.slice(0, node.start) + text + code.slice(node.end);
-  }
-  return { code, map: null };
+  return split.size > 0 ? { code: result, map: null } : null;
 };
 
 const exportName = (node) => node.name ?? node.value;
@@ -131,7 +76,7 @@ const serverExports = (id, module, specifiers) => {
 };
 
 // A server module becomes a `"use server"` module exporting only its public
-// values. On the server each is checked to be a `serverFunction`, since the
+// values. On the server each is checked to be a server function, since the
 // client only ever sees them as server references.
 const markServerModule = (code, id, module, server) => {
   const statements = parseAst(code).body.filter((node) => node.type.startsWith("Export"));
@@ -145,7 +90,7 @@ const markServerModule = (code, id, module, server) => {
     const values = exports.map((s) => `${JSON.stringify(exportName(s.exported))}: ${s.local.name}`);
     result +=
       `for (const [name, value] of Object.entries({ ${values.join(", ")} })) {\n` +
-      `  if (!value?.[Symbol.for("purs-solid/server-function")]) throw new Error(\`purs-solid: ${module}.\${name} is exported from a server module, so it must be a serverFunction\`);\n` +
+      `  if (!value?.[Symbol.for("purs-solid/server-function")]) throw new Error(\`purs-solid: ${module}.\${name} is exported from a server module, so it must be a serverQuery or serverMutation\`);\n` +
       `}\n`;
   }
   return `"use server";\n${result}`;
@@ -154,8 +99,9 @@ const markServerModule = (code, id, module, server) => {
 // `@solidjs/vite-plugin` with PureScript defaults: server modules compiled
 // from the spago output, server functions on in start mode, and `start.app`
 // / `start.middleware` given as module names (`app` defaults to module `App`).
-// Views compile to Solid templates (`./compile.mjs`) unless `compileViews: false`.
-export default function pursSolid({ compileViews = true, ...options } = {}) {
+// Fails the build if the app uses what the types can't check, except in the
+// modules listed in `strict: { allow: ["My.Module"] }`. `strict: false` is off.
+export default function pursSolid({ strict = true, ...options } = {}) {
   const start = options.start === true ? {} : options.start;
   const serverFunctions = options.serverFunctions ?? (start ? true : undefined);
   const include = serverFunctions?.filter?.include ?? "src/**/*.{jsx,tsx,tsrx,ts,js,mjs,cjs}";
@@ -194,11 +140,22 @@ export default function pursSolid({ compileViews = true, ...options } = {}) {
       },
     },
   };
+  const check = strictChecker(strict.allow);
+  const strictMode = {
+    name: "purs-solid:strict",
+    enforce: "pre",
+    transform: {
+      filter: { id: compiledModule },
+      handler(_, id) {
+        if (strict) check(path.dirname(path.dirname(path.dirname(id))), path.basename(path.dirname(id)));
+      },
+    },
+  };
   const lazy = {
     name: "purs-solid:lazy",
     enforce: "pre",
     transform: {
-      filter: { id: compiledModule, code: /\.(?:lazy|clientOnly)(?:Impl|Routes)?\(/ },
+      filter: { id: compiledModule, code: /\.(?:lazy|clientOnly)\(/ },
       handler: splitLazyImports,
     },
   };
@@ -219,6 +176,31 @@ export default function pursSolid({ compileViews = true, ...options } = {}) {
         if (this.environment.config.consumer !== "server" || code.startsWith('"use server"')) return null;
         const url = path.relative(root, id).split(path.sep).join("/");
         return { code: `${code}\nexport const $$moduleUrl = ${JSON.stringify(url)};\n`, map: null };
+      },
+    },
+  };
+  const views = {
+    name: "purs-solid:views",
+    enforce: "pre",
+    transform: {
+      filter: { id: compiledModule, code: /lementImpl|Solid\.DOM\.(HTML|SVG)/ },
+      async handler(code, id) {
+        if (code.startsWith('"use server"')) return null;
+        const generate = this.environment.config.consumer === "server" ? "ssr" : "dom";
+        const compiled = await compileViews(code, id, { generate, hydratable: !!(start || options.ssr) });
+        return compiled && { code: compiled, map: null };
+      },
+    },
+  };
+  // Importing a PureScript module does nothing, so the bundler can drop one that
+  // nothing uses, such as `Effect.Aff`, whose FFI runs code to define itself. On
+  // the server, server modules register their functions.
+  const shake = {
+    name: "purs-solid:shake",
+    transform: {
+      filter: { id: compiledOutput },
+      handler(code) {
+        return this.environment.config.consumer === "client" ? { code, map: null, moduleSideEffects: false } : null;
       },
     },
   };
@@ -246,6 +228,5 @@ export default function pursSolid({ compileViews = true, ...options } = {}) {
       return [];
     },
   };
-  const views = compileViews ? [pursViews({ hydratable: !!options.ssr })] : [];
-  return [...views, plugin, lazy, moduleUrl, reload, solid(solidOptions)];
+  return [strictMode, plugin, lazy, moduleUrl, views, shake, reload, solid(solidOptions)];
 }

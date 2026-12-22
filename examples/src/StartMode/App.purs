@@ -5,55 +5,52 @@ module Examples.StartMode.App
 import Prelude
 
 import DOM.HTML.Indexed.ButtonType (ButtonType(..))
-import Data.Either (either)
+import DOM.HTML.Indexed.FormMethod (FormMethod(..))
+import Data.Array as Array
+import Data.Maybe (fromMaybe)
 import Data.Tuple.Nested ((/\))
-import Effect.Exception (message)
+import Effect.Aff (launchAff_)
 import Examples.StartMode.Api as Api
 import Examples.StartMode.Footer as Footer
-import Solid.Router as Router
-import Solid.Router.Query (useQuery)
-import Solid.Start.Mutation as Mutation
-import Solid.Component as Component
-import Solid.Control as Control
+import Solid.Component (lazy, setup)
+import Solid.Control as C
 import Solid.DOM.HTML as H
-import Solid.Event as Event
-import Solid.JSX (JSX, empty)
+import Solid.JSX (JSX)
+import Solid.Router (createRouter, route, routerView)
+import Solid.Router.Action (FormAction, actionUrl, serverFormAction, useSubmissions)
+import Solid.Router.Query (Query, queryServer, useQuery)
 import Solid.Signal (createSignal, set)
-import Solid.Start.ServerFunction (load)
+import Solid.Start.ServerFunction (call)
 
-app :: Component.Component {}
-app = Component.component \_ -> do
-  router <- Router.createRouter { routes: [ Router.route @"/" \_ -> home ] }
-  pure $ Router.routerView router pure
+greeting :: Query String String
+greeting = queryServer Api.greet
 
-home :: Router.RouteSetup JSX
-home = do
-  greeting <- useQuery Api.greet (pure "page")
-  ticket <- Mutation.useMutation Api.issueTicket
-  ask <- Event.latest
-  reply /\ setReply <- createSignal "not asked"
+signUp :: FormAction String
+signUp = serverFormAction Api.signUp
+
+app :: JSX
+app = setup do
+  router <- createRouter
+    { routes:
+        [ route @"/" \_ -> home
+        , route @"/welcome/:name" \params -> H.p { id: "welcome" } (append "welcome " <<< _.name <$> params)
+        ]
+    }
+  pure $ routerView router identity
+
+home :: JSX
+home = setup do
+  greeted /\ _ <- useQuery greeting (pure "page")
+  answer /\ setAnswer <- createSignal "not asked"
+  submissions <- useSubmissions signUp
   pure $ H.main {}
-    [ H.h1 {} "start mode"
-    , Control.await (H.p {} "loading") greeting.data (H.p { id: "greeting" })
-    , H.button
-        { id: "ask"
-        , type: ButtonButton
-        , onClick: Event.handler \_ -> ask (load Api.greet "button") (set setReply <<< either message identity)
-        }
-        "ask the server"
-    , H.p { id: "reply" } reply
-    , H.button { id: "ticket", disabled: ticket.pending, onClick: Event.handle (pure "Ada") ticket.run } "Issue ticket"
-    , Mutation.view ticket
-        { idle: empty
-        , pending: H.p { id: "status" } "Issuing…"
-        , succeeded: H.p { id: "status" }
-        , failed: \_ retry -> H.div {}
-            [ H.p { id: "status" } "failed"
-            , H.button { id: "retry", onClick: retry } "Try again"
-            ]
-        }
-    , Component.element footer { fallback: empty }
+    [ C.await (H.p {} "loading") greeted (H.p { id: "greeting" })
+    , H.button { id: "ask", type: ButtonButton, onClick: \_ -> launchAff_ $ call Api.greet "button" >>= set setAnswer } "ask"
+    , H.p { id: "answer" } answer
+    , H.form { action: actionUrl signUp, method: POST }
+        [ H.input { name: "name" }
+        , H.button { id: "sign-up" } "sign up"
+        , H.p { id: "problem" } (submissions <#> fromMaybe "" <<< (_ >>= _.result) <<< Array.last)
+        ]
+    , C.loading (H.p {} "loading") $ lazy Footer.footer { label: "loaded lazily" }
     ]
-
-footer :: Component.Component { fallback :: JSX }
-footer = Component.lazy Footer.footer

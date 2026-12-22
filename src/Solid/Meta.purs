@@ -1,68 +1,45 @@
--- | Document head tags. Render them anywhere; they're collected into `<head>`
--- | (on the server, into the head markup `Solid.Web.SSR` returns), and the
--- | last registered tag wins per identity. No provider is needed. Props are
--- | the element's, plus `key`: the tag's identity for deduplication, e.g. for
--- | several `og:image` metas.
+-- | Document head tags. Render them anywhere: they end up in `<head>`, and the
+-- | last one of each kind wins. Props are the element's, plus `key`, which
+-- | tells apart several tags of one kind.
 module Solid.Meta
-  ( head
-  , title
-  , titleWith
+  ( title
   , meta
   , link
-  , stylesheet
   , style
   , script
-  , base
   ) where
 
-import Data.Function.Uncurried (runFn3)
 import DOM.HTML.Indexed as I
-import Solid.Internal.Props (class Props, applyProps, props)
-import Solid.Internal.View (class ToBinding, JSX, Prop, propsComponentElement)
-import Solid.JSX (text)
+import Data.Function.Uncurried (Fn3, runFn3)
+import Solid.DOM (class Props, TrustedHtml)
+import Solid.Internal.Props (Prop, applyProps)
+import Solid.JSX (class Binding, JSX, text)
+import Unsafe.Coerce (unsafeCoerce)
 
--- | Same-identity tags inside a group coexist; a later group replaces an
--- | earlier one's set while it's rendered.
-head :: Array JSX -> JSX
-head children = runFn3 propsComponentElement headImpl ([] :: Array (Prop ())) children
-
-title :: forall v. ToBinding v String => v -> JSX
-title = titleWith {}
-
-titleWith :: forall v props. ToBinding v String => Props (key :: String | I.HTMLtitle) props => Record props -> v -> JSX
-titleWith record value = tag @(key :: String | I.HTMLtitle) titleImpl record [ text value ]
+title :: forall v. Binding v String => v -> JSX
+title value = runFn3 tagImpl titleComponent [] [ text value ]
 
 meta :: forall props. Props (key :: String | I.HTMLmeta) props => Record props -> JSX
-meta record = tag @(key :: String | I.HTMLmeta) metaImpl record []
+meta record = runFn3 tagImpl metaComponent (applyProps @(key :: String | I.HTMLmeta) record) []
 
 link :: forall props. Props (key :: String | I.HTMLlink) props => Record props -> JSX
-link record = tag @(key :: String | I.HTMLlink) linkImpl record []
+link record = runFn3 tagImpl linkComponent (applyProps @(key :: String | I.HTMLlink) record) []
 
--- | `<link rel="stylesheet">`.
-stylesheet :: forall props. Props (key :: String | I.HTMLlink) props => Record props -> JSX
-stylesheet record = tag @(key :: String | I.HTMLlink) stylesheetImpl record []
+style :: forall props. Props (key :: String | I.HTMLstyle) props => Record props -> TrustedHtml -> JSX
+style record content = runFn3 tagImpl styleComponent (applyProps @(key :: String | I.HTMLstyle) record) [ raw content ]
 
-style :: forall props. Props (key :: String | I.HTMLstyle) props => Record props -> String -> JSX
-style record css = tag @(key :: String | I.HTMLstyle) styleImpl record [ text css ]
+script :: forall props. Props (key :: String | I.HTMLscript) props => Record props -> TrustedHtml -> JSX
+script record content = runFn3 tagImpl scriptComponent (applyProps @(key :: String | I.HTMLscript) record) [ raw content ]
 
--- | The content isn't escaped.
-script :: forall props. Props (key :: String | I.HTMLscript) props => Record props -> String -> JSX
-script record source = tag @(key :: String | I.HTMLscript) scriptImpl record [ text source ]
-
--- | Rendered with the document shell on the server; ignored on the client.
-base :: forall props. Props I.HTMLbase props => Record props -> JSX
-base record = tag @I.HTMLbase baseImpl record []
-
-tag :: forall @row props. Props row props => MetaComponent -> Record props -> Array JSX -> JSX
-tag component record = runFn3 propsComponentElement component (applyProps (props @row) record)
+-- A `</script>` in the content would end the tag, hence `TrustedHtml`.
+raw :: TrustedHtml -> JSX
+raw content = text (unsafeCoerce content :: String)
 
 foreign import data MetaComponent :: Type
 
-foreign import headImpl :: MetaComponent
-foreign import titleImpl :: MetaComponent
-foreign import metaImpl :: MetaComponent
-foreign import linkImpl :: MetaComponent
-foreign import stylesheetImpl :: MetaComponent
-foreign import styleImpl :: MetaComponent
-foreign import scriptImpl :: MetaComponent
-foreign import baseImpl :: MetaComponent
+foreign import titleComponent :: MetaComponent
+foreign import metaComponent :: MetaComponent
+foreign import linkComponent :: MetaComponent
+foreign import styleComponent :: MetaComponent
+foreign import scriptComponent :: MetaComponent
+foreign import tagImpl :: Fn3 MetaComponent (Array Prop) (Array JSX) JSX

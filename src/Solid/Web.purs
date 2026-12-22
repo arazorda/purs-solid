@@ -1,14 +1,11 @@
--- | Mounting views in the browser.
+-- | Mounting views in the browser. Each result removes the view.
 module Solid.Web
   ( isServer
-  , ClientRenderOptions
-  , renderBrowser
+  , RenderOptions
   , render
   , renderWith
   , hydrate
   , hydrateWith
-  , requireBody
-  , requireElementById
   , mount
   , mountAt
   , hydrateAt
@@ -16,93 +13,61 @@ module Solid.Web
 
 import Prelude
 
-import Data.Either (Either(..), either)
 import Data.Maybe (maybe)
 import Effect (Effect)
-import Effect.Exception (Error, error, throw, throwException, try)
-import Effect.Uncurried (EffectFn4, runEffectFn4)
+import Effect.Exception (Error, throw)
+import Effect.Uncurried (EffectFn3, runEffectFn3)
 import Prim.Row as Row
-import Solid.Internal.View (JSX, Realized, realize, View, Browser, runView)
-import Solid.Scope (Sink)
+import Solid.JSX (JSX)
 import Web.DOM.Element (Element)
 import Web.DOM.NonElementParentNode (getElementById)
 import Web.HTML (window)
-import Web.HTML.HTMLDocument as HTMLDocument
-import Web.HTML.HTMLElement as HTMLElement
+import Web.HTML.HTMLDocument (body, toNonElementParentNode)
+import Web.HTML.HTMLElement (toElement)
 import Web.HTML.Window (document)
 
--- | An `Effect`, so setup and views can't branch on it: a component must
--- | create the same primitives and markup on the server and in the browser,
--- | or hydration fails. `onSettled` callbacks only run in the browser, and
--- | `Component.clientOnly` renders content only there.
+-- | An `Effect`, so that views can't branch on it: the server and the browser
+-- | must render the same markup.
 foreign import isServer :: Effect Boolean
 
-type ClientRenderOptions =
-  ( -- | Sees every error an `errored` boundary under this root renders a
-    -- | fallback for, once per error.
-    onError :: Error -> Sink Unit
-  -- | Distinguishes several independently hydrated roots on one page.
+type RenderOptions =
+  ( -- | Sees the errors that an `errored` handles.
+    onError :: Error -> Effect Unit
+  -- | Tells apart several hydrated views on one page.
   , renderId :: String
   )
 
--- | Appends the view to `mount`'s children. The result disposes it.
-render :: JSX -> Element -> Effect (Either Error (Effect Unit))
+-- | Appends the view to the element's children.
+render :: JSX -> Element -> Effect (Effect Unit)
 render = renderWith {}
 
--- | Takes any subset of `ClientRenderOptions`.
-renderWith
-  :: forall given missing
-   . Row.Union given missing ClientRenderOptions
-  => { | given }
-  -> JSX
-  -> Element
-  -> Effect (Either Error (Effect Unit))
-renderWith options view container = clientOnly (runEffectFn4 renderImpl realize options view container)
+-- | Takes any subset of `RenderOptions`.
+renderWith :: forall given missing. Row.Union given missing RenderOptions => { | given } -> JSX -> Element -> Effect (Effect Unit)
+renderWith = runEffectFn3 renderImpl
 
-hydrate :: JSX -> Element -> Effect (Either Error (Effect Unit))
+-- | Attaches the view to the server-rendered content of the element.
+hydrate :: JSX -> Element -> Effect (Effect Unit)
 hydrate = hydrateWith {}
 
-hydrateWith
-  :: forall given missing
-   . Row.Union given missing ClientRenderOptions
-  => { | given }
-  -> JSX
-  -> Element
-  -> Effect (Either Error (Effect Unit))
-hydrateWith options view container = clientOnly (runEffectFn4 hydrateImpl realize options view container)
+-- | Takes any subset of `RenderOptions`.
+hydrateWith :: forall given missing. Row.Union given missing RenderOptions => { | given } -> JSX -> Element -> Effect (Effect Unit)
+hydrateWith = runEffectFn3 hydrateImpl
 
-requireBody :: Effect (Either Error Element)
-requireBody = clientOnly do
-  body <- HTMLDocument.body =<< document =<< window
-  maybe (throw "document.body is missing") (pure <<< HTMLElement.toElement) body
+foreign import renderImpl :: forall options. EffectFn3 { | options } JSX Element (Effect Unit)
+foreign import hydrateImpl :: forall options. EffectFn3 { | options } JSX Element (Effect Unit)
 
-requireElementById :: String -> Effect (Either Error Element)
-requireElementById id = clientOnly do
-  found <- getElementById id <<< HTMLDocument.toNonElementParentNode =<< document =<< window
-  maybe (throw ("no element with id " <> show id)) pure found
-
-clientOnly :: forall a. Effect a -> Effect (Either Error a)
-clientOnly action = isServer >>= if _ then pure (Left (error "Solid.Web: client-only API called on the server")) else try action
-
-foreign import renderImpl :: forall options. EffectFn4 (JSX -> Realized) { | options } JSX Element (Effect Unit)
-foreign import hydrateImpl :: forall options. EffectFn4 (JSX -> Realized) { | options } JSX Element (Effect Unit)
-
--- | Renders `view` into `document.body`, for an app's `main`. Throws if that
--- | fails; `render` returns the error and a way to unmount instead.
+-- | Renders into `document.body`, for an app's `main`.
 mount :: JSX -> Effect Unit
-mount view = void (requireBody >>= rethrow >>= render view >>= rethrow)
+mount view = window >>= document >>= body >>= maybe (throw "purs-solid: no document.body") (void <<< render view <<< toElement)
 
--- | `mount` into the element with the given id.
+-- | Renders into the element with this id.
 mountAt :: String -> JSX -> Effect Unit
-mountAt id view = void (requireElementById id >>= rethrow >>= render view >>= rethrow)
+mountAt id = atElement id <<< render
 
--- | Hydrates the server-rendered element with the given id. Throws if that
--- | fails.
+-- | Hydrates the element with this id.
 hydrateAt :: String -> JSX -> Effect Unit
-hydrateAt id view = void (requireElementById id >>= rethrow >>= hydrate view >>= rethrow)
+hydrateAt id = atElement id <<< hydrate
 
-rethrow :: forall a. Either Error a -> Effect a
-rethrow = either throwException pure
-
-renderBrowser :: View Browser -> Element -> Effect (Either Error (Effect Unit))
-renderBrowser = render <<< runView
+atElement :: String -> (Element -> Effect (Effect Unit)) -> Effect Unit
+atElement id run = window >>= document >>= toNonElementParentNode >>> getElementById id >>=
+  maybe (throw ("purs-solid: no element with id " <> show id)) (void <<< run)

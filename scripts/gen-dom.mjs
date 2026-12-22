@@ -60,11 +60,11 @@ const htmlBody = allElements
     return voidElements.has(el)
       ? [
           `${name} :: forall props. Props ${row} props => Record props -> JSX`,
-          `${name} = typedVoidElement @${row} htmlNamespace "${el}"`,
+          `${name} = typedVoidElement @${row} "${el}"`,
         ].join("\n")
       : [
           `${name} :: forall props children. Props ${row} props => Children children => Record props -> children -> JSX`,
-          `${name} = typedElement @${row} htmlNamespace "${el}"`,
+          `${name} = typedElement @${row} false "${el}"`,
         ].join("\n");
   })
   .join("\n\n");
@@ -72,7 +72,7 @@ const htmlBody = allElements
 const html = `${header("Solid.DOM.HTML", "HTML elements, typed by the attributes and events each one supports.")}
 import DOM.HTML.Indexed as I
 import Solid.Internal.Props (class Children, class Props, typedElement, typedVoidElement)
-import Solid.Internal.View (JSX, htmlNamespace)
+import Solid.JSX (JSX)
 ${[...new Set(allElements.map(elementType))].sort().map((type) => `import Web.HTML.${type} (${type})`).join("\n")}
 
 ${htmlBody}
@@ -84,13 +84,12 @@ console.log(`[gen-dom] ${allElements.length} elements`);
 // dom-indexed has no SVG rows, so SVG elements share one row.
 
 const svgElements = (
-  "a altGlyph altGlyphDef altGlyphItem animate animateColor animateMotion animateTransform circle clipPath " +
-  "colorProfile cursor defs desc ellipse feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix " +
-  "feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR " +
-  "feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight " +
-  "feTile feTurbulence filter font foreignObject g glyph glyphRef hkern image line linearGradient marker mask " +
-  "metadata missingGlyph mpath path pattern polygon polyline radialGradient rect script set stop style svg " +
-  "switch symbol text textPath title tref tspan use view vkern"
+  "a animate animateMotion animateTransform circle clipPath defs desc ellipse feBlend feColorMatrix " +
+  "feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow " +
+  "feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset " +
+  "fePointLight feSpecularLighting feSpotLight feTile feTurbulence filter foreignObject g image line linearGradient " +
+  "marker mask metadata mpath path pattern polygon polyline radialGradient rect script set stop style svg switch " +
+  "symbol text textPath title tspan use view"
 ).split(" ");
 
 const svgAttributes = {
@@ -108,31 +107,26 @@ const svgAttributes = {
   y1: "y1", y2: "y2",
 };
 
-const svgShared = ['"$element" :: Element', "class :: String", "height :: String", "href :: String", "id :: String", "lang :: String",
-  "style :: String", "tabIndex :: Int", "width :: String"];
-
-const svgRow = [
-  ...svgShared,
+const svgRow = ['"$element" :: Element', "class :: String", "height :: String", "href :: String", "id :: String", "lang :: String",
+  "style :: String", "tabIndex :: Int", "width :: String",
   ...Object.keys(svgAttributes).map((label) => `${label} :: String`),
 ];
-
-const svgNames = svgElements.map((el) => ({ el, name: identifier(el) }));
 
 const svg = `${header("Solid.DOM.SVG", "SVG elements.")}
 import DOM.HTML.Indexed as I
 import Solid.Internal.Props (class Children, class Props, typedElement)
-import Solid.Internal.View (JSX, svgNamespace)
+import Solid.JSX (JSX)
 import Web.DOM.Element (Element)
 
 type SVGAttributes = I.InteractiveEvents
   ( ${svgRow.join("\n  , ")}
   )
 
-${svgNames
-  .map(({ el, name }) =>
+${svgElements
+  .map((el) =>
     [
-      `${name} :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX`,
-      `${name} = typedElement @SVGAttributes svgNamespace "${el}"`,
+      `${identifier(el)} :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX`,
+      `${identifier(el)} = typedElement @SVGAttributes true "${el}"`,
     ].join("\n")
   )
   .join("\n\n")}

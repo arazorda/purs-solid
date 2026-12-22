@@ -1,5 +1,4 @@
--- | Solid 2.0 homepage Draft Stores example: shopping cart with fine-grained
--- | per-field updates and empty fallback.
+-- | Draft Stores, from the Solid 2.0 homepage: a cart that updates per field.
 module Examples.SolidSite.Stores
   ( app
   , main
@@ -7,76 +6,63 @@ module Examples.SolidSite.Stores
 
 import Prelude
 
-import Data.Foldable (foldl)
+import Data.Array as Array
+import Data.Foldable (sum)
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
-import Solid.Component as Component
-import Solid.Control as Control
+import Effect.Ref as Ref
+import Solid.Component (setup)
+import Solid.Control as C
 import Solid.DOM.HTML as H
-import Solid.Event as Event
-import Solid.JSX (text)
-import Solid.JSX as JSX
-import Solid.Reactivity (createMemo)
+import Solid.JSX (JSX, fragment, text)
 import Solid.Setup (newRef)
-import Solid.Store (focusKey, value)
-import Solid.Store as Store
+import Solid.Signal (get)
+import Solid.Store (at, createStore, eachWhere, filter, focus, items, modify, push, update, value)
 import Solid.Web (mountAt)
 
-type Item =
-  { id :: Int
-  , name :: String
-  , price :: Int
-  , qty :: Int
-  }
-
 -- region ex-stores
-app :: Component.Component {}
-app = Component.scoped \_ -> do
-  cart /\ setCart <- Store.createStore
+app :: JSX
+app = setup do
+  cart /\ setCart <- createStore
     { items:
         [ { id: 1, name: "Stickers", price: 3, qty: 2 }
         , { id: 2, name: "T-shirt", price: 25, qty: 1 }
-        ] :: Array Item
+        ]
     }
-  nextId <- Component.setup (newRef 2)
-  let
-    itemsCursor = focusKey @"items" cart
-    rows = Store.items itemsCursor
-
-  total <- createMemo (foldl (\sum item -> sum + item.price * item.qty) 0 <$> value itemsCursor)
+  nextId <- newRef 2
 
   let
-    change id by =
-      Store.update setCart $
-        Store.atKey @"items"
-          ( Store.eachWhere (\item -> item.id == id) (Store.atKey @"qty" (Store.modify (_ + by)))
-              <> Store.filter (\item -> item.qty > 0)
-          )
+    rows = focus @"items" cart
+    total = value rows <#> \list -> sum (list <#> \item -> item.price * item.qty)
+
+    change row by = do
+      id <- get $ value $ focus @"id" row
+      update setCart $ at @"items" $
+        eachWhere (\item -> item.id == id) (at @"qty" (modify (_ + by))) <> filter (\item -> item.qty > 0)
 
     addMug = do
-      id <- Event.modifyRef (_ + 1) nextId
-      Store.update setCart $
-        Store.atKey @"items" (Store.push { id, name: "Mug #" <> show id, price: 12, qty: 1 })
+      id <- Ref.modify (_ + 1) nextId
+      update setCart $ at @"items" $ push { id, name: "Mug #" <> show id, price: 12, qty: 1 }
 
-    renderItem row = pure $ H.li {}
-      [ text (value (focusKey @"name" row))
+    cartItem row = H.li {}
+      [ text (value (focus @"name" row))
       , text ": "
-      , text (show <$> value (focusKey @"qty" row))
+      , text (show <$> value (focus @"qty" row))
       , text " × $"
-      , text (show <$> value (focusKey @"price" row))
+      , text (show <$> value (focus @"price" row))
       , text " "
-      , H.button { onClick: Event.handle (value (focusKey @"id" row)) \id _ -> change id 1 } "+"
-      , H.button { onClick: Event.handle (value (focusKey @"id" row)) \id _ -> change id (-1) } "−"
+      , H.button { onClick: \_ -> change row 1 } "+"
+      , H.button { onClick: \_ -> change row (-1) } "−"
       ]
 
-  pure $ JSX.fragment
+  pure $ fragment
     [ H.ul {}
-        [ Control.forEachElse rows renderItem (H.li {} "Your cart is empty.") ]
-    , H.button { onClick: Event.handler \_ -> addMug } "Add a mug"
-    , H.p {} ((\n -> "Total: $" <> show n) <$> total)
+        [ C.whenElse (Array.null <$> value rows) (H.li {} "Your cart is empty.") (C.forEach (items rows) cartItem) ]
+    , H.button { onClick: \_ -> addMug } "Add a mug"
+    , H.p {} (total <#> \n -> "Total: $" <> show n)
     ]
 
 -- endregion
 
 main :: Effect Unit
-main = mountAt "app" (Component.element app {})
+main = mountAt "app" app

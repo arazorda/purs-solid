@@ -1,56 +1,36 @@
-import { createRequestEvent, isResponseEnvelope } from "@solidjs/web";
+import { createRequestEvent } from "@solidjs/web";
 import { provideRequestEvent } from "@solidjs/web/storage";
 
-export const newRequest = (url) => (cookie) => () =>
-  new Request(url, cookie === "" ? {} : { headers: { cookie } });
-
-export const textResponse = (body) => () => new Response(body);
-
-export const responseHeader = (name) => (response) => () => response.headers.get(name) ?? "";
-
-export const setHeader = (name) => (value) => (response) => () => {
-  response.headers.set(name, value);
+// Runs the effect in a request and reports the response it left behind.
+export const inRequestImpl = async (cookie, run) => {
+  const event = createRequestEvent(new Request("https://app.test/", { headers: { cookie } }));
+  const result = await provideRequestEvent(event, run);
+  const { status, headers } = event.response;
+  return { result, status: status ?? 200, trace: headers.get("x-trace") ?? "", cookies: headers.getSetCookie() };
 };
 
-export const runMiddleware = (middleware) => (request) => () => {
-  const event = createRequestEvent(request);
-  return provideRequestEvent(event, () =>
-    middleware(event, async (...args) => {
-      if (args.length !== 0) throw new Error("Start middleware next() takes no arguments");
-      return new Response(`ok ${event.request.url}`);
-    })
+export const runMiddleware = (middleware) => async () => {
+  const event = createRequestEvent(new Request("https://app.test/old"));
+  const response = await provideRequestEvent(event, () =>
+    middleware(event, async () => new Response(`page ${new URL(event.request.url).pathname}`))
   );
+  return `${await response.text()} ${response.headers.get("x-trace")}`;
 };
 
-export const responseText = (response) => () => response.text();
+export const newRequest = (url) => () => new Request(url);
 
-export const replyInfo = (value) => {
-  if (value instanceof Response) {
-    return {
-      status: value.status,
-      location: value.headers.get("location") ?? "",
-      revalidate: value.headers.get("x-revalidate") ?? "",
-      value: isResponseEnvelope(value) ? value.value : null,
-    };
+export const setHeader = (name) => (value) => (response) => () => response.headers.set(name, value);
+
+// How the browser calls a server function: with whatever JSON it likes.
+export const rawCall = (fn) => (argument) => async () => {
+  try {
+    return JSON.stringify(await fn(JSON.parse(argument)));
+  } catch (error) {
+    return `error: ${error.message}`;
   }
-  return { status: 0, location: "", revalidate: "", value };
 };
 
-export const withRequestEventImpl = (request) => (action) => () => {
-  const event = createRequestEvent(request);
-  const result = provideRequestEvent(event, () => action());
-  return {
-    result,
-    status: event.response.status ?? 200,
-    headers: event.response.headers.getSetCookie(),
-    trace: event.response.headers.get("x-trace") ?? "",
-  };
+export const replyInfo = (reply) => {
+  const { headers, status, value } = reply;
+  return { status, location: headers.get("location") ?? "", revalidate: headers.get("x-revalidate") ?? "", value: JSON.stringify(value ?? null) };
 };
-
-export const queryName = (key) => key;
-
-export const rawCall = (fn) => (raw) => () => fn(raw);
-export const invalidResult = async () => "not an integer";
-export const runMutation = (fn) => () => fn(7);
-
-export const roundTrip = (value) => JSON.parse(JSON.stringify(value));

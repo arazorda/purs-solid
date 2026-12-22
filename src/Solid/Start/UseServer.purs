@@ -1,15 +1,15 @@
 -- | Re-exporting this module makes a module a server module, the PureScript
--- | form of a `"use server"` file: `purs-solid/vite` turns each of its exports
--- | into a server function, and none of its code reaches the browser. Every
--- | value it exports must be a server query, mutation or router reply; types are fine.
+-- | form of a `"use server"` file: `purs-solid/vite` keeps its code out of the
+-- | browser, where each `ServerFunction` it exports becomes a request. It can
+-- | export only server functions and types.
 -- |
 -- | ```purescript
 -- | module App.Api (module Solid.Start.UseServer, saveTodo) where
 -- |
 -- | import Solid.Start.UseServer (useServer)
 -- |
--- | saveTodo :: ServerMutation NewTodo { id :: Int }
--- | saveTodo = serverMutation \todo -> Db.insert todo
+-- | saveTodo :: ServerFunction Write NewTodo { id :: Int }
+-- | saveTodo = serverMutation Db.insert
 -- | ```
 module Solid.Start.UseServer
   ( UseServer

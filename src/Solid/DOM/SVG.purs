@@ -3,7 +3,7 @@ module Solid.DOM.SVG where
 
 import DOM.HTML.Indexed as I
 import Solid.Internal.Props (class Children, class Props, typedElement)
-import Solid.Internal.View (JSX, svgNamespace)
+import Solid.JSX (JSX)
 import Web.DOM.Element (Element)
 
 type SVGAttributes = I.InteractiveEvents
@@ -73,229 +73,190 @@ type SVGAttributes = I.InteractiveEvents
   )
 
 a :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-a = typedElement @SVGAttributes svgNamespace "a"
-
-altGlyph :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-altGlyph = typedElement @SVGAttributes svgNamespace "altGlyph"
-
-altGlyphDef :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-altGlyphDef = typedElement @SVGAttributes svgNamespace "altGlyphDef"
-
-altGlyphItem :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-altGlyphItem = typedElement @SVGAttributes svgNamespace "altGlyphItem"
+a = typedElement @SVGAttributes true "a"
 
 animate :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-animate = typedElement @SVGAttributes svgNamespace "animate"
-
-animateColor :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-animateColor = typedElement @SVGAttributes svgNamespace "animateColor"
+animate = typedElement @SVGAttributes true "animate"
 
 animateMotion :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-animateMotion = typedElement @SVGAttributes svgNamespace "animateMotion"
+animateMotion = typedElement @SVGAttributes true "animateMotion"
 
 animateTransform :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-animateTransform = typedElement @SVGAttributes svgNamespace "animateTransform"
+animateTransform = typedElement @SVGAttributes true "animateTransform"
 
 circle :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-circle = typedElement @SVGAttributes svgNamespace "circle"
+circle = typedElement @SVGAttributes true "circle"
 
 clipPath :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-clipPath = typedElement @SVGAttributes svgNamespace "clipPath"
-
-colorProfile :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-colorProfile = typedElement @SVGAttributes svgNamespace "colorProfile"
-
-cursor :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-cursor = typedElement @SVGAttributes svgNamespace "cursor"
+clipPath = typedElement @SVGAttributes true "clipPath"
 
 defs :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-defs = typedElement @SVGAttributes svgNamespace "defs"
+defs = typedElement @SVGAttributes true "defs"
 
 desc :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-desc = typedElement @SVGAttributes svgNamespace "desc"
+desc = typedElement @SVGAttributes true "desc"
 
 ellipse :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-ellipse = typedElement @SVGAttributes svgNamespace "ellipse"
+ellipse = typedElement @SVGAttributes true "ellipse"
 
 feBlend :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feBlend = typedElement @SVGAttributes svgNamespace "feBlend"
+feBlend = typedElement @SVGAttributes true "feBlend"
 
 feColorMatrix :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feColorMatrix = typedElement @SVGAttributes svgNamespace "feColorMatrix"
+feColorMatrix = typedElement @SVGAttributes true "feColorMatrix"
 
 feComponentTransfer :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feComponentTransfer = typedElement @SVGAttributes svgNamespace "feComponentTransfer"
+feComponentTransfer = typedElement @SVGAttributes true "feComponentTransfer"
 
 feComposite :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feComposite = typedElement @SVGAttributes svgNamespace "feComposite"
+feComposite = typedElement @SVGAttributes true "feComposite"
 
 feConvolveMatrix :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feConvolveMatrix = typedElement @SVGAttributes svgNamespace "feConvolveMatrix"
+feConvolveMatrix = typedElement @SVGAttributes true "feConvolveMatrix"
 
 feDiffuseLighting :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feDiffuseLighting = typedElement @SVGAttributes svgNamespace "feDiffuseLighting"
+feDiffuseLighting = typedElement @SVGAttributes true "feDiffuseLighting"
 
 feDisplacementMap :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feDisplacementMap = typedElement @SVGAttributes svgNamespace "feDisplacementMap"
+feDisplacementMap = typedElement @SVGAttributes true "feDisplacementMap"
 
 feDistantLight :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feDistantLight = typedElement @SVGAttributes svgNamespace "feDistantLight"
+feDistantLight = typedElement @SVGAttributes true "feDistantLight"
 
 feDropShadow :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feDropShadow = typedElement @SVGAttributes svgNamespace "feDropShadow"
+feDropShadow = typedElement @SVGAttributes true "feDropShadow"
 
 feFlood :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feFlood = typedElement @SVGAttributes svgNamespace "feFlood"
+feFlood = typedElement @SVGAttributes true "feFlood"
 
 feFuncA :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feFuncA = typedElement @SVGAttributes svgNamespace "feFuncA"
+feFuncA = typedElement @SVGAttributes true "feFuncA"
 
 feFuncB :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feFuncB = typedElement @SVGAttributes svgNamespace "feFuncB"
+feFuncB = typedElement @SVGAttributes true "feFuncB"
 
 feFuncG :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feFuncG = typedElement @SVGAttributes svgNamespace "feFuncG"
+feFuncG = typedElement @SVGAttributes true "feFuncG"
 
 feFuncR :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feFuncR = typedElement @SVGAttributes svgNamespace "feFuncR"
+feFuncR = typedElement @SVGAttributes true "feFuncR"
 
 feGaussianBlur :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feGaussianBlur = typedElement @SVGAttributes svgNamespace "feGaussianBlur"
+feGaussianBlur = typedElement @SVGAttributes true "feGaussianBlur"
 
 feImage :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feImage = typedElement @SVGAttributes svgNamespace "feImage"
+feImage = typedElement @SVGAttributes true "feImage"
 
 feMerge :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feMerge = typedElement @SVGAttributes svgNamespace "feMerge"
+feMerge = typedElement @SVGAttributes true "feMerge"
 
 feMergeNode :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feMergeNode = typedElement @SVGAttributes svgNamespace "feMergeNode"
+feMergeNode = typedElement @SVGAttributes true "feMergeNode"
 
 feMorphology :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feMorphology = typedElement @SVGAttributes svgNamespace "feMorphology"
+feMorphology = typedElement @SVGAttributes true "feMorphology"
 
 feOffset :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feOffset = typedElement @SVGAttributes svgNamespace "feOffset"
+feOffset = typedElement @SVGAttributes true "feOffset"
 
 fePointLight :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-fePointLight = typedElement @SVGAttributes svgNamespace "fePointLight"
+fePointLight = typedElement @SVGAttributes true "fePointLight"
 
 feSpecularLighting :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feSpecularLighting = typedElement @SVGAttributes svgNamespace "feSpecularLighting"
+feSpecularLighting = typedElement @SVGAttributes true "feSpecularLighting"
 
 feSpotLight :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feSpotLight = typedElement @SVGAttributes svgNamespace "feSpotLight"
+feSpotLight = typedElement @SVGAttributes true "feSpotLight"
 
 feTile :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feTile = typedElement @SVGAttributes svgNamespace "feTile"
+feTile = typedElement @SVGAttributes true "feTile"
 
 feTurbulence :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-feTurbulence = typedElement @SVGAttributes svgNamespace "feTurbulence"
+feTurbulence = typedElement @SVGAttributes true "feTurbulence"
 
 filter :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-filter = typedElement @SVGAttributes svgNamespace "filter"
-
-font :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-font = typedElement @SVGAttributes svgNamespace "font"
+filter = typedElement @SVGAttributes true "filter"
 
 foreignObject :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-foreignObject = typedElement @SVGAttributes svgNamespace "foreignObject"
+foreignObject = typedElement @SVGAttributes true "foreignObject"
 
 g :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-g = typedElement @SVGAttributes svgNamespace "g"
-
-glyph :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-glyph = typedElement @SVGAttributes svgNamespace "glyph"
-
-glyphRef :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-glyphRef = typedElement @SVGAttributes svgNamespace "glyphRef"
-
-hkern :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-hkern = typedElement @SVGAttributes svgNamespace "hkern"
+g = typedElement @SVGAttributes true "g"
 
 image :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-image = typedElement @SVGAttributes svgNamespace "image"
+image = typedElement @SVGAttributes true "image"
 
 line :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-line = typedElement @SVGAttributes svgNamespace "line"
+line = typedElement @SVGAttributes true "line"
 
 linearGradient :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-linearGradient = typedElement @SVGAttributes svgNamespace "linearGradient"
+linearGradient = typedElement @SVGAttributes true "linearGradient"
 
 marker :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-marker = typedElement @SVGAttributes svgNamespace "marker"
+marker = typedElement @SVGAttributes true "marker"
 
 mask :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-mask = typedElement @SVGAttributes svgNamespace "mask"
+mask = typedElement @SVGAttributes true "mask"
 
 metadata :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-metadata = typedElement @SVGAttributes svgNamespace "metadata"
-
-missingGlyph :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-missingGlyph = typedElement @SVGAttributes svgNamespace "missingGlyph"
+metadata = typedElement @SVGAttributes true "metadata"
 
 mpath :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-mpath = typedElement @SVGAttributes svgNamespace "mpath"
+mpath = typedElement @SVGAttributes true "mpath"
 
 path :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-path = typedElement @SVGAttributes svgNamespace "path"
+path = typedElement @SVGAttributes true "path"
 
 pattern :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-pattern = typedElement @SVGAttributes svgNamespace "pattern"
+pattern = typedElement @SVGAttributes true "pattern"
 
 polygon :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-polygon = typedElement @SVGAttributes svgNamespace "polygon"
+polygon = typedElement @SVGAttributes true "polygon"
 
 polyline :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-polyline = typedElement @SVGAttributes svgNamespace "polyline"
+polyline = typedElement @SVGAttributes true "polyline"
 
 radialGradient :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-radialGradient = typedElement @SVGAttributes svgNamespace "radialGradient"
+radialGradient = typedElement @SVGAttributes true "radialGradient"
 
 rect :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-rect = typedElement @SVGAttributes svgNamespace "rect"
+rect = typedElement @SVGAttributes true "rect"
 
 script :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-script = typedElement @SVGAttributes svgNamespace "script"
+script = typedElement @SVGAttributes true "script"
 
 set :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-set = typedElement @SVGAttributes svgNamespace "set"
+set = typedElement @SVGAttributes true "set"
 
 stop :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-stop = typedElement @SVGAttributes svgNamespace "stop"
+stop = typedElement @SVGAttributes true "stop"
 
 style :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-style = typedElement @SVGAttributes svgNamespace "style"
+style = typedElement @SVGAttributes true "style"
 
 svg :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-svg = typedElement @SVGAttributes svgNamespace "svg"
+svg = typedElement @SVGAttributes true "svg"
 
 switch :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-switch = typedElement @SVGAttributes svgNamespace "switch"
+switch = typedElement @SVGAttributes true "switch"
 
 symbol :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-symbol = typedElement @SVGAttributes svgNamespace "symbol"
+symbol = typedElement @SVGAttributes true "symbol"
 
 text :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-text = typedElement @SVGAttributes svgNamespace "text"
+text = typedElement @SVGAttributes true "text"
 
 textPath :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-textPath = typedElement @SVGAttributes svgNamespace "textPath"
+textPath = typedElement @SVGAttributes true "textPath"
 
 title :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-title = typedElement @SVGAttributes svgNamespace "title"
-
-tref :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-tref = typedElement @SVGAttributes svgNamespace "tref"
+title = typedElement @SVGAttributes true "title"
 
 tspan :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-tspan = typedElement @SVGAttributes svgNamespace "tspan"
+tspan = typedElement @SVGAttributes true "tspan"
 
 use :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-use = typedElement @SVGAttributes svgNamespace "use"
+use = typedElement @SVGAttributes true "use"
 
 view :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-view = typedElement @SVGAttributes svgNamespace "view"
-
-vkern :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX
-vkern = typedElement @SVGAttributes svgNamespace "vkern"
+view = typedElement @SVGAttributes true "view"

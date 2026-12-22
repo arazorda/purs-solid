@@ -1,93 +1,59 @@
--- | Persistent layer for TodoMVC: localStorage backed by Codec.derived,
--- | with 400 ms simulated latency and ~33% write failures.
+-- | The server of the TodoMVC example: `localStorage`, with 400 ms of latency
+-- | and every third write failing.
 module Examples.TodoMVC.Api
-  ( ServerTodo
-  , insertSorted
+  ( Saved
+  , Change(..)
+  , changedIds
   , getTodos
-  , addTodo
-  , removeTodo
-  , toggleTodo
-  , toggleAll
-  , clearCompleted
+  , save
   ) where
 
 import Prelude
 
+import Data.Argonaut.Decode (decodeJson, parseJson)
+import Data.Argonaut.Encode (toJsonString)
 import Data.Array as Array
-import Data.Either (Either(..))
-import Data.Maybe (Maybe(..), fromMaybe)
-import Effect.Aff (Milliseconds(..))
-import Effect.Exception (error)
-import Solid.Async as Async
-import Solid.Boundary as Boundary
-import Solid.Browser as Browser
-import Solid.Codec as Codec
-import Solid.Scope as Scope
+import Data.Either (hush)
+import Data.Maybe (fromMaybe)
+import Effect (Effect)
+import Effect.Aff (Aff, Milliseconds(..), delay, error, throwError)
+import Effect.Class (liftEffect)
+import Effect.Random (random)
+import Web.HTML (window)
+import Web.HTML.Window (localStorage)
+import Web.Storage.Storage (getItem, setItem)
 
-type ServerTodo =
-  { id :: String
-  , title :: String
-  , completed :: Boolean
-  }
+type Saved = { id :: Int, title :: String, completed :: Boolean }
 
-storageKey :: String
-storageKey = "TODOS"
+data Change
+  = Add Saved
+  | Remove (Array Int)
+  | Complete Boolean (Array Int)
 
-todosCodec :: Codec.Codec (Array ServerTodo)
-todosCodec = Codec.derived
+changedIds :: Change -> Array Int
+changedIds = case _ of
+  Add todo -> [ todo.id ]
+  Remove ids -> ids
+  Complete _ ids -> ids
 
-readStored :: Scope.Sink (Array ServerTodo)
-readStored = do
-  raw <- Boundary.readStorageSink todosCodec storageKey
-  pure $ case raw of
-    Right (Just list) -> list
-    _ -> []
+getTodos :: Aff (Array Saved)
+getTodos = delay (Milliseconds 400.0) *> liftEffect stored
 
-saveStored :: Array ServerTodo -> Async.Load Unit
-saveStored list = do
-  roll <- Async.perform Browser.random
-  Async.delay (Milliseconds 400.0)
-  if roll < 0.33 then
-    Async.fail (error "Failed to Save")
-  else
-    void (Async.perform (Boundary.writeStorageSink todosCodec storageKey list))
+save :: Change -> Aff Unit
+save change = do
+  delay (Milliseconds 400.0)
+  roll <- liftEffect random
+  when (roll < 0.33) $ throwError $ error "Failed to save"
+  liftEffect do
+    todos <- apply change <$> stored
+    window >>= localStorage >>= setItem "TODOS" (toJsonString todos)
+  where
+  apply = case _ of
+    Add todo -> (_ <> [ todo ])
+    Remove ids -> Array.filter (not <<< (_ `Array.elem` ids) <<< _.id)
+    Complete completed ids -> map \todo -> if todo.id `Array.elem` ids then todo { completed = completed } else todo
 
-insertSorted :: forall r. { id :: String | r } -> Array { id :: String | r } -> Array { id :: String | r }
-insertSorted item xs = case Array.findIndex (\t -> t.id > item.id) xs of
-  Just i -> fromMaybe (Array.snoc xs item) (Array.insertAt i item xs)
-  Nothing -> Array.snoc xs item
-
-getTodos :: Async.Load (Array ServerTodo)
-getTodos = do
-  list <- Async.perform readStored
-  Async.delay (Milliseconds 400.0)
-  pure list
-
-addTodo :: ServerTodo -> Async.Load Unit
-addTodo todo = do
-  current <- Async.perform readStored
-  saveStored (insertSorted todo current)
-
-removeTodo :: String -> Async.Load Unit
-removeTodo id = do
-  current <- Async.perform readStored
-  saveStored (Array.filter (\t -> t.id /= id) current)
-
-toggleTodo :: String -> Boolean -> Async.Load Unit
-toggleTodo id completed = do
-  current <- Async.perform readStored
-  if Array.any (\t -> t.id == id) current then
-    saveStored (map (\t -> if t.id == id then t { completed = completed } else t) current)
-  else do
-    Async.delay (Milliseconds 400.0)
-    Async.fail (error "Failed to Save")
-
-toggleAll :: Array String -> Boolean -> Async.Load Unit
-toggleAll ids completed = do
-  current <- Async.perform readStored
-  saveStored (map (\t -> if Array.elem t.id ids then t { completed = completed } else t) current)
-
-clearCompleted :: Array String -> Async.Load Unit
-clearCompleted ids = do
-  current <- Async.perform readStored
-  saveStored (Array.filter (\t -> not (Array.elem t.id ids)) current)
+stored :: Effect (Array Saved)
+stored = do
+  item <- window >>= localStorage >>= getItem "TODOS"
+  pure $ fromMaybe [] (item >>= hush <<< (parseJson >=> decodeJson))

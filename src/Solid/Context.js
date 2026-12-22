@@ -1,6 +1,14 @@
-import { createContext, useContext } from "solid-js";
+import { createComponent, createContext as solidCreateContext, useContext } from "solid-js";
 
-// Box unit, which Solid would otherwise interpret as a missing value.
-export const createContextImpl = (name, value) => createContext({ value }, { name });
+// Boxed because Solid reads `undefined` (`unit`) as a missing value.
+export const createContext = (value) => solidCreateContext({ value });
 
 export const useContextImpl = (context) => useContext(context).value;
+
+export const provideImpl = (context, value, content) => () =>
+  createComponent(context, {
+    value: { value },
+    get children() {
+      return content();
+    },
+  });

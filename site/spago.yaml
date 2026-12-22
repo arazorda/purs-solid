@@ -4,19 +4,14 @@ package:
     pedanticPackages: true
   dependencies:
     - aff
-    - argonaut-core
     - arrays
-    - dom-indexed
+    - console
     - effect
-    - either
-    - exceptions
     - foldable-traversable
+    - integers
     - maybe
     - prelude
     - purs-solid
     - purs-solid-examples
-    - spec
     - strings
     - tuples
-    - web-dom
-    - web-uievents
