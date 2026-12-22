@@ -45,7 +45,7 @@ export const devServer = (findWorkspace, compiledOutput) => {
       }
       if (existsSync(path.join(workspace, ".spago/BuildInfo.purs"))) sources.push(".spago/BuildInfo.purs");
       sourcesChanged = false;
-      server?.watcher.add(folders());
+      server?.watcher.add([...folders(), ...configFiles()]);
     }
     const { output } = await run("purs", ["compile", "--json-errors", ...sources], workspace, showProgress);
     const { warnings, errors } = JSON.parse(output.slice(output.indexOf("{")));
@@ -60,7 +60,15 @@ export const devServer = (findWorkspace, compiledOutput) => {
     if (failure) logger.error(`\n${failure.message}`);
   };
   const folders = () => sources.filter((glob) => !glob.startsWith(".spago")).map((glob) => path.resolve(workspace, glob.split("*")[0]));
-  const isSource = (file) => /\.(purs|js)$/.test(file) && existsSync(file.replace(/js$/, "purs")) && folders().some((folder) => path.resolve(file).startsWith(folder));
+  const configFiles = () => [...new Set([
+    path.join(workspace, "spago.yaml"),
+    ...folders().map((folder) => path.join(path.dirname(folder), "spago.yaml")).filter(existsSync),
+  ])];
+  const under = (parent, file) => {
+    const prefix = parent.endsWith(path.sep) ? parent : parent + path.sep;
+    return file.startsWith(prefix);
+  };
+  const isSource = (file) => /\.(purs|js)$/.test(file) && existsSync(file.replace(/js$/, "purs")) && folders().some((folder) => under(folder, path.resolve(file)));
 
   // Vite's client reloads the page at the first update after an error. An empty
   // update before the error counts as the first one, which keeps the page.
@@ -143,9 +151,10 @@ export const devServer = (findWorkspace, compiledOutput) => {
         server = devServer;
         logger = server.config.logger;
         if (sourcesChanged) return;
-        server.watcher.add([...folders(), path.join(workspace, "spago.yaml")]);
+        server.watcher.add([...folders(), ...configFiles()]);
         server.watcher.on("all", (_, file) => {
-          if (path.resolve(file) === path.join(workspace, "spago.yaml")) sourcesChanged = true;
+          const resolved = path.resolve(file);
+          if (path.basename(resolved) === "spago.yaml" && under(workspace, resolved) && !/[\\/](node_modules|\.spago)[\\/]/.test(resolved)) sourcesChanged = true;
           else if (!isSource(file)) return;
           updateSoon();
         });

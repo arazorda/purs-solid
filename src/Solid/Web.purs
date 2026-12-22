@@ -1,6 +1,10 @@
 -- | Mounting views in the browser. Each result removes the view.
 module Solid.Web
   ( isServer
+  , isDev
+  , isHydrating
+  , onHydrationEnd
+  , configureClientErrors
   , RenderOptions
   , render
   , renderWith
@@ -13,10 +17,11 @@ module Solid.Web
 
 import Prelude
 
-import Data.Maybe (maybe)
+import Data.Maybe (Maybe, maybe)
+import Data.Nullable (Nullable, toNullable)
 import Effect (Effect)
 import Effect.Exception (Error, throw)
-import Effect.Uncurried (EffectFn3, runEffectFn3)
+import Effect.Uncurried (EffectFn1, EffectFn3, runEffectFn1, runEffectFn3)
 import Prim.Row as Row
 import Solid.JSX (JSX)
 import Web.DOM.Element (Element)
@@ -29,6 +34,24 @@ import Web.HTML.Window (document)
 -- | An `Effect`, so that views can't branch on it: the server and the browser
 -- | must render the same markup.
 foreign import isServer :: Effect Boolean
+
+-- | `true` in Solid's development build.
+foreign import isDev :: Effect Boolean
+
+-- | `true` while claiming server-rendered DOM during hydration.
+foreign import isHydrating :: Effect Boolean
+
+-- | Runs once after hydration finishes (or in the next microtask if not hydrating).
+onHydrationEnd :: Effect Unit -> Effect Unit
+onHydrationEnd = runEffectFn1 onHydrationEndImpl
+
+-- | Registers an ambient client error hook for errors caught by `errored`
+-- | boundaries. Pass `Nothing` to clear it.
+configureClientErrors :: Maybe (Error -> Effect Unit) -> Effect Unit
+configureClientErrors = runEffectFn1 configureClientErrorsImpl <<< toNullable
+
+foreign import onHydrationEndImpl :: EffectFn1 (Effect Unit) Unit
+foreign import configureClientErrorsImpl :: EffectFn1 (Nullable (Error -> Effect Unit)) Unit
 
 type RenderOptions =
   ( -- | Sees the errors that an `errored` handles.

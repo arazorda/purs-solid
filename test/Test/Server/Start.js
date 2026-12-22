@@ -1,4 +1,4 @@
-import { createRequestEvent } from "@solidjs/web";
+import { createRequestEvent, renderToString } from "@solidjs/web";
 import { provideRequestEvent } from "@solidjs/web/storage";
 
 // Runs the effect in a request and reports the response it left behind.
@@ -17,6 +17,19 @@ export const runMiddleware = (middleware) => async () => {
   return `${await response.text()} ${response.headers.get("x-trace")}`;
 };
 
+export const runServerRenderSetup = (setupFn) => (appView) => async () => {
+  const event = createRequestEvent(new Request("https://app.test/"));
+  const App = () => appView();
+  const next = await provideRequestEvent(event, () => setupFn(event, App));
+  const Root = next || App;
+  return provideRequestEvent(event, () => renderToString(() => Root({}), { noScripts: true }));
+};
+
+export const rawResponseFn = (status) => (body) => async () =>
+  body === null
+    ? new Response(null, { status, headers: status >= 300 && status < 400 ? { location: "/r" } : {} })
+    : new Response(body, { status, headers: { "content-type": "application/json" } });
+
 export const newRequest = (url) => () => new Request(url);
 
 export const setHeader = (name) => (value) => (response) => () => response.headers.set(name, value);
@@ -32,5 +45,11 @@ export const rawCall = (fn) => (argument) => async () => {
 
 export const replyInfo = (reply) => {
   const { headers, status, value } = reply;
-  return { status, location: headers.get("location") ?? "", revalidate: headers.get("x-revalidate") ?? "", value: JSON.stringify(value ?? null) };
+  return {
+    status,
+    location: headers.get("location") ?? "",
+    revalidate: headers.get("x-revalidate") ?? "",
+    custom: headers.get("x-custom") ?? "",
+    value: JSON.stringify(value ?? null),
+  };
 };

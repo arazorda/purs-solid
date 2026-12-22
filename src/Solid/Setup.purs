@@ -5,10 +5,14 @@ module Solid.Setup
   , newRef
   , onCleanup
   , onSettled
+  , onSettled_
+  , onSettledEffect
+  , onFlush
   , createRoot
   , Owner
   , getOwner
   , runWithOwner
+  , isDisposed
   ) where
 
 import Prelude
@@ -38,6 +42,20 @@ onCleanup = Setup <<< runEffectFn1 onCleanupImpl
 onSettled :: Effect (Effect Unit) -> Setup Unit
 onSettled = Setup <<< runEffectFn1 onSettledImpl
 
+-- | `onSettled` without a cleanup.
+onSettled_ :: Effect Unit -> Setup Unit
+onSettled_ effect = onSettled (effect $> pure unit)
+
+-- | Schedules an effect to run once the current transition or action settles,
+-- | from an event handler or other `Effect`.
+onSettledEffect :: Effect Unit -> Effect Unit
+onSettledEffect = runEffectFn1 onSettledEffectImpl
+
+-- | Runs right after the pending flush finishes, without joining a held
+-- | transition. Call from event handlers or effects, not during setup.
+onFlush :: Effect Unit -> Effect Unit
+onFlush = runEffectFn1 onFlushImpl
+
 -- | Runs `body` in a new owner, passing it the effect that disposes it.
 createRoot :: forall m a. MonadReactive m => (Effect Unit -> Setup a) -> m a
 createRoot body = liftReactive (runEffectFn1 createRootImpl (mkEffectFn1 (runSetup <<< body)))
@@ -51,8 +69,15 @@ getOwner = Setup getOwnerImpl
 runWithOwner :: forall a. Owner -> Setup a -> Effect a
 runWithOwner owner = runEffectFn2 runWithOwnerImpl owner <<< runSetup
 
+-- | Whether an owner has been disposed.
+isDisposed :: Owner -> Effect Boolean
+isDisposed = runEffectFn1 isDisposedImpl
+
 foreign import onCleanupImpl :: EffectFn1 (Effect Unit) Unit
 foreign import onSettledImpl :: EffectFn1 (Effect (Effect Unit)) Unit
+foreign import onSettledEffectImpl :: EffectFn1 (Effect Unit) Unit
+foreign import onFlushImpl :: EffectFn1 (Effect Unit) Unit
 foreign import createRootImpl :: forall a. EffectFn1 (EffectFn1 (Effect Unit) a) a
 foreign import getOwnerImpl :: Effect Owner
 foreign import runWithOwnerImpl :: forall a. EffectFn2 Owner (Effect a) a
+foreign import isDisposedImpl :: EffectFn1 Owner Boolean

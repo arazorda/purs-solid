@@ -11,7 +11,16 @@ const marker = "useServer";
 const moduleName = /^[A-Z][\w']*(\.[A-Z][\w']*)*$/;
 const compiledModule = /[\\/]output(-es)?[\\/]([^\\/]+)[\\/]index\.js$/;
 const compiledOutput = /[\\/]output(-es)?[\\/][^\\/]+[\\/][^\\/]+\.js$/;
-const entries = { app: "app", middleware: "middleware" };
+const assetImport = /^\s*import\s+(?:[\s\S]*?\s+from\s+)?["'][^"']+\.(?:css|scss|sass|less|styl|pcss)(?:\?[^"']*)?["']/m;
+const entryShims = {
+  app: (compiled) => `export { app as default } from ${JSON.stringify(compiled)};\n`,
+  middleware: (compiled) => `export { middleware as default } from ${JSON.stringify(compiled)};\n`,
+  document: (compiled) =>
+    `import { document } from ${JSON.stringify(compiled)};\nexport default (props) => document(() => props.children)();\n`,
+  serverSetup: (compiled) => `import { serverSetup } from ${JSON.stringify(compiled)};\nserverSetup();\n`,
+  clientSetup: (compiled) => `import { clientSetup } from ${JSON.stringify(compiled)};\nclientSetup();\n`,
+  serverRenderSetup: (compiled) => `export { serverRenderSetup as default } from ${JSON.stringify(compiled)};\n`,
+};
 
 const findWorkspace = (from) => {
   for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
@@ -29,7 +38,7 @@ const entryFile = (root, output, option, module) => {
   if (!existsSync(compiled)) throw new Error(`purs-solid/vite: start.${option} is ${module}, but ${compiled} does not exist`);
   const file = path.join(root, "node_modules", ".purs-solid", `${option}.js`);
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, `export { ${entries[option]} as default } from ${JSON.stringify(compiled)};\n`);
+  writeFileSync(file, entryShims[option](compiled));
   return file;
 };
 
@@ -128,7 +137,15 @@ export default function pursSolid({ strict = true, ...options } = {}) {
       if (!workspace) throw new Error(`purs-solid/vite: no spago workspace above ${root}`);
       const output = path.join(workspace.dir, workspace.backend && command !== "serve" ? "output-es" : "output");
       const app = start.app ?? (existsSync(path.join(output, "App", "index.js")) ? "App" : undefined);
-      for (const [option, module] of Object.entries({ app, middleware: start.middleware })) {
+      const startEntries = {
+        app,
+        middleware: start.middleware,
+        document: start.document,
+        serverSetup: start.serverSetup,
+        clientSetup: start.clientSetup,
+        serverRenderSetup: start.serverRenderSetup,
+      };
+      for (const [option, module] of Object.entries(startEntries)) {
         if (module && moduleName.test(module)) solidOptions.start[option] = entryFile(root, output, option, module);
       }
     },
@@ -199,14 +216,22 @@ export default function pursSolid({ strict = true, ...options } = {}) {
     },
   };
   // Importing a PureScript module does nothing, so the bundler can drop one that
-  // nothing uses, such as `Effect.Aff`, whose FFI runs code to define itself. On
-  // the server, server modules register their functions.
+  // nothing uses, such as `Effect.Aff`, whose FFI runs code to define itself.
+  // Keep side effects on modules whose `foreign.js` imports stylesheets so CSS
+  // isn't tree-shaken away. On the server, server modules register their functions.
+  const hasAssetForeign = (id) => {
+    const foreign = path.join(path.dirname(id), "foreign.js");
+    return existsSync(foreign) && assetImport.test(readFileSync(foreign, "utf8"));
+  };
   const shake = {
     name: "purs-solid:shake",
     transform: {
       filter: { id: compiledOutput },
-      handler(code) {
-        return this.environment.config.consumer === "client" ? { code, map: null, moduleSideEffects: false } : null;
+      handler(code, id) {
+        if (this.environment.config.consumer !== "client") return null;
+        if (/[\\/]foreign\.js$/.test(id) && assetImport.test(code)) return null;
+        if (compiledModule.test(id) && hasAssetForeign(id)) return null;
+        return { code, map: null, moduleSideEffects: false };
       },
     },
   };

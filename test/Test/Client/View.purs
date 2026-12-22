@@ -3,18 +3,25 @@ module Test.Client.View (spec) where
 import Prelude
 
 import DOM.HTML.Indexed.InputType (InputType(..))
+import DOM.HTML.Indexed.MenuType (MenuType(..))
 import Data.Array as Array
-import Data.Maybe (Maybe(..))
+import Data.Date (canonicalDate)
+import Data.DateTime (DateTime(..))
+import Data.Enum (toEnum)
+import Data.Maybe (Maybe(..), fromJust)
+import Data.Time (Time(..))
 import Data.Traversable (traverse)
 import Data.Tuple.Nested ((/\))
+import Effect (Effect)
 import Effect.Aff (Milliseconds(..), delay)
 import Effect.Class (liftEffect)
 import Effect.Exception (message)
 import Effect.Exception.Unsafe (unsafeThrow)
 import Effect.Uncurried (EffectFn1, mkEffectFn1)
+import Partial.Unsafe (unsafePartial)
 import Solid.Async (createAsync)
 import Solid.Component (clientOnly, component, createUniqueId, lazy, setup)
-import Solid.Component.JS (JsComponent, jsElement)
+import Solid.Component.JS (ExportedJsComponent, JsComponent, jsElement, toJsComponent)
 import Solid.Control as C
 import Solid.DOM (targetChecked, targetValue, unsafeTrustedHtml)
 import Solid.DOM.HTML as H
@@ -25,10 +32,11 @@ import Solid.Meta as Meta
 import Solid.Sanitize (sanitize)
 import Solid.Setup (liftSetup, onCleanup)
 import Solid.Signal (Accessor, createSignal, modify, set)
-import Solid.Web (renderWith)
+import Solid.Web (configureClientErrors, isDev, isHydrating, onHydrationEnd, renderWith)
 import Test.Solid (catches, click, element, input, logged, mount, mountWith, newLog, shows, wait, write)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
+import Web.DOM.Document as Web.DOM.Document
 import Web.DOM.Element as Element
 import Web.HTML (window)
 import Web.HTML.HTMLDocument as HTMLDocument
@@ -37,6 +45,16 @@ import Web.HTML.HTMLParagraphElement as Paragraph
 import Web.HTML.Window (document)
 
 foreign import meter :: JsComponent (value :: Accessor Int, label :: String, onReset :: EffectFn1 Int Unit, children :: JSX)
+
+foreign import panel :: JsComponent (value :: Accessor Int, onSave :: Int -> Effect Unit, onClose :: Effect Unit, children :: Array JSX)
+
+foreign import invokeExported
+  :: ExportedJsComponent (count :: Accessor Int, note :: Maybe String, onBump :: Int -> Effect Unit, onDone :: Effect Unit, children :: JSX)
+  -> Accessor Int
+  -> (Int -> Effect Unit)
+  -> Effect Unit
+  -> JSX
+  -> JSX
 
 spec :: Spec Unit
 spec = describe "views" do
@@ -229,3 +247,137 @@ spec = describe "views" do
     shows "" view
     liftEffect (window >>= document >>= HTMLDocument.title) >>= shouldEqual "one!"
     liftEffect view.dispose
+
+  catches "optional attributes stay in the DOM when Nothing, or miss updates" do
+    label /\ setLabel <- liftEffect $ createSignal (Nothing :: Maybe String)
+    expanded /\ setExpanded <- liftEffect $ createSignal (Just false)
+    view <- mount $ H.div
+      { title: label
+      , role: Nothing
+      , "data-state": label
+      , "aria-expanded": expanded
+      }
+      []
+    shows """<div aria-expanded="false"></div>""" view
+    set setLabel (Just "hi")
+    set setExpanded Nothing
+    shows """<div data-state="hi" title="hi"></div>""" view
+    set setLabel Nothing
+    shows "<div></div>" view
+    liftEffect view.dispose
+
+  catches "DateTime, MenuType, modern HTML attributes, or numeric SVG props fail to render" do
+    let
+      date = unsafePartial $ fromJust $ canonicalDate <$> toEnum 2026 <*> toEnum 12 <*> toEnum 22
+      time = unsafePartial $ fromJust $ Time <$> toEnum 9 <*> toEnum 5 <*> toEnum 3 <*> toEnum 0
+      dt = DateTime date time
+    view <- mount $ H.div { popover: "auto", inert: false, enterKeyHint: "done" }
+      [ H.time { datetime: dt } "today"
+      , H.menu { type: MenuToolbar } []
+      , H.img { src: "/a.png", loading: "lazy", decoding: "async", srcSet: "/a.png 1x, /b.png 2x", sizes: "100vw" }
+      , H.slot { name: "header" } []
+      , S.svg { width: 24, height: 24, viewBox: "0 0 24 24" }
+          [ S.circle { cx: 12, cy: 12, r: 6, opacity: 0.5, strokeWidth: 2 } [] ]
+      ]
+    shows
+      """<div enterkeyhint="done" popover="auto"><time datetime="2026-12-22T09:05:03">today</time><menu type="toolbar"></menu><img decoding="async" loading="lazy" sizes="100vw" src="/a.png" srcset="/a.png 1x, /b.png 2x"><slot name="header"></slot><svg height="24" viewBox="0 0 24 24" width="24"><circle cx="12" cy="12" opacity="0.5" r="6" stroke-width="2"></circle></svg></div>"""
+      view
+    liftEffect view.dispose
+
+  catches "a javascript: URL in poster, cite, or srcset reaches the DOM" do
+    view <- mount $ H.div {}
+      [ H.video { poster: "javascript:alert(1)" } []
+      , H.blockquote { cite: " JavaScript:alert(1)" } []
+      , H.img { srcSet: "/ok.png 1x, javascript:alert(1) 2x" }
+      ]
+    shows "<div><video></video><blockquote></blockquote><img></div>" view
+    liftEffect view.dispose
+
+  catches "switch, indexed/fallback lists, repeatWith, or portalTo misbehave" do
+    items /\ setItems <- liftEffect $ createSignal [ "a", "b" ]
+    mode /\ setMode <- liftEffect $ createSignal 1
+    maybeVal /\ setMaybeVal <- liftEffect $ createSignal (Nothing :: Maybe String)
+    target <- liftEffect do
+      doc <- window >>= document
+      el <- HTMLDocument.toDocument doc # \d ->
+        Web.DOM.Document.createElement "section" d
+      pure el
+    view <- mount $ H.div {}
+      [ C.switchElse
+          [ C.match ((_ == 1) <$> mode) (text "one")
+          , C.matchMaybe maybeVal (\v -> text (append "m:" <$> v))
+          ]
+          (text "other")
+      , H.ul {} [ C.forEachWithIndex items \item idx -> H.li {} (idx <#> \i -> show i <> ":" <> item) ]
+      , H.ol {} [ C.forEachElse items (\item -> H.li {} item) (H.li {} "empty") ]
+      , H.p {} [ C.repeatWith { from: 2, fallback: text "none" } (Array.length <$> items) (text <<< show) ]
+      , C.portalTo target (H.b {} "portaled")
+      ]
+    shows "<div>one<ul><li>0:a</li><li>1:b</li></ul><ol><li>a</li><li>b</li></ol><p>23</p></div>" view
+    shows "<b>portaled</b>" { root: target, dispose: pure unit }
+    set setMode 2
+    set setMaybeVal (Just "hi")
+    set setItems []
+    shows "<div>m:hi<ul></ul><ol><li>empty</li></ol><p>none</p></div>" view
+    set setMaybeVal Nothing
+    shows "<div>other<ul></ul><ol><li>empty</li></ol><p>none</p></div>" view
+    liftEffect view.dispose
+
+  catches "JsComponent plain values, Effect callbacks, Array JSX, or toJsComponent fail" do
+    log <- newLog
+    view <- mount $ jsElement panel
+      { value: 5
+      , onSave: \n -> write log ("save " <> show n)
+      , onClose: write log "close"
+      , children: [ H.span {} "a", H.b {} "b" ]
+      }
+    shows "<div><button>5</button><span>a</span><b>b</b></div>" view
+    click "button" view
+    logged [ "save 6", "close" ] log
+    liftEffect view.dispose
+
+    let
+      wrapped = toJsComponent
+        \{ count, note, onBump, onDone, children } ->
+          H.div {}
+            [ H.button { onClick: \_ -> onBump 9 *> onDone } (show <$> count)
+            , H.span {} case note of
+                Nothing -> "none"
+                Just s -> s
+            , children
+            ]
+    count /\ setCount <- liftEffect $ createSignal 3
+    mounted <- mount $ invokeExported wrapped count (\n -> write log ("bump " <> show n)) (write log "done") (H.em {} "hi")
+    shows "<div><button>3</button><span>none</span><em>hi</em></div>" mounted
+    set setCount 7
+    shows "<div><button>7</button><span>none</span><em>hi</em></div>" mounted
+    click "button" mounted
+    logged [ "bump 9", "done" ] log
+    liftEffect mounted.dispose
+
+  catches "defaultValue, defaultChecked, SVG click, forEach*WithIndexElse, or Web hooks fail" do
+    log <- newLog
+    items /\ setItems <- liftEffect $ createSignal [ { id: 1, name: "a" } ]
+    view <- mount $ H.div {}
+      [ H.input { id: "txt", defaultValue: "hello" }
+      , H.input { id: "chk", type: InputCheckbox, defaultChecked: true }
+      , S.svg { viewBox: "0 0 10 10" } [ S.circle { id: "dot", r: 4, onClick: \_ -> write log "svg-click" } [] ]
+      , H.ul {} [ C.forEachByWithIndexElse _.id items (\row idx -> H.li {} ((\r i -> show i <> ":" <> r.name) <$> row <*> idx)) (H.li {} "empty") ]
+      ]
+    txt <- element "#txt" view
+    chk <- element "#chk" view
+    liftEffect (traverse Input.defaultValue (Input.fromElement txt)) >>= shouldEqual (Just "hello")
+    liftEffect (traverse Input.defaultChecked (Input.fromElement chk)) >>= shouldEqual (Just true)
+    click "#dot" view
+    logged [ "svg-click" ] log
+    set setItems []
+    shows "<div><input value=\"hello\" id=\"txt\"><input checked=\"\" id=\"chk\" type=\"checkbox\"><svg viewBox=\"0 0 10 10\"><circle id=\"dot\" r=\"4\"></circle></svg><ul><li>empty</li></ul></div>" view
+    liftEffect view.dispose
+
+    liftEffect isDev >>= shouldEqual true
+    liftEffect isHydrating >>= shouldEqual false
+    liftEffect $ onHydrationEnd (write log "hyd-end")
+    wait 5.0
+    logged [ "hyd-end" ] log
+    liftEffect $ configureClientErrors (Just (write log <<< message))
+    liftEffect $ configureClientErrors Nothing

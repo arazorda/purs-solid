@@ -1,3 +1,4 @@
+-- | Internal.
 module Solid.Internal.Setup
   ( Setup(..)
   , runSetup

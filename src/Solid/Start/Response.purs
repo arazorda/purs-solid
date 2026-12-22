@@ -11,14 +11,19 @@ module Solid.Start.Response
   , reload
   , reloadWith
   , httpStatus
+  , httpStatusWith
   , httpHeader
+  , httpHeaderAppend
+  , markSafeError
   ) where
 
 import Prelude
 
 import Data.Argonaut.Core (Json)
 import Data.Function.Uncurried (Fn2, runFn2)
+import Effect.Exception (Error)
 import Effect.Uncurried (EffectFn1, EffectFn2, runEffectFn1, runEffectFn2)
+import Foreign.Object (Object)
 import Prim.Row as Row
 import Solid.Internal.Serializable (class Serializable, Reply, Server, encode)
 import Solid.Internal.Serializable (Reply) as Exports
@@ -27,6 +32,7 @@ import Solid.Router.Query (QueryKey)
 
 type ReplyOptions =
   ( status :: Int
+  , headers :: Object String
   -- | The queries to reload. Every shown query reloads by default.
   , revalidate :: Array QueryKey
   )
@@ -58,8 +64,22 @@ foreign import reloadImpl :: forall a options. { | options } -> Reply a
 httpStatus :: Int -> Setup Unit
 httpStatus = Setup <<< runEffectFn1 httpStatusImpl
 
+-- | Like `httpStatus`, also setting the HTTP status text.
+httpStatusWith :: Int -> String -> Setup Unit
+httpStatusWith code text = Setup (runEffectFn2 httpStatusWithImpl code text)
+
 httpHeader :: String -> String -> Setup Unit
 httpHeader name = Setup <<< runEffectFn2 httpHeaderImpl name
 
+-- | Like `httpHeader`, appending rather than replacing an existing header.
+httpHeaderAppend :: String -> String -> Setup Unit
+httpHeaderAppend name = Setup <<< runEffectFn2 httpHeaderAppendImpl name
+
+-- | Marks an `Error` as safe to send to the browser verbatim in production
+-- | builds (by default Solid strips server error messages in production).
+foreign import markSafeError :: Error -> Error
+
 foreign import httpStatusImpl :: EffectFn1 Int Unit
+foreign import httpStatusWithImpl :: EffectFn2 Int String Unit
 foreign import httpHeaderImpl :: EffectFn2 String String Unit
+foreign import httpHeaderAppendImpl :: EffectFn2 String String Unit

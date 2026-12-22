@@ -1,5 +1,5 @@
 import { Portal } from "@solidjs/web";
-import { createComponent, Errored, For, Hydration, Loading, NoHydration, Repeat, Reveal, Show } from "solid-js";
+import { createComponent, Errored, For, Hydration, Loading, Match, NoHydration, Repeat, Reveal, Show, Switch } from "solid-js";
 
 // Accessors and `JSX` are zero-argument functions, so they serve as getters.
 const create = (component, getters, props) => () => {
@@ -10,9 +10,20 @@ const create = (component, getters, props) => () => {
 export const showImpl = (when, fallback, render) =>
   create(Show, { when, fallback }, { children: (value) => render(value)() });
 
-export const forImpl = (keyed, each, render) => create(For, { each }, { keyed, children: (item) => render(item)() });
+export const matchImpl = (when, render) =>
+  create(Match, { when }, { children: (value) => render(value)() });
 
-export const repeatImpl = (count, render) => create(Repeat, { count }, { children: (index) => render(index)() });
+export const switchImpl = (branches, fallback) =>
+  create(Switch, { fallback, children: () => branches.map((branch) => branch()) }, {});
+
+export const forImpl = (keyed, each, fallback, render) =>
+  create(For, { each, fallback }, { keyed, children: (item, index) => render(item)(index)() });
+
+export const repeatImpl = (options, count, render) => {
+  const { fallback, ...rest } = options;
+  const getters = fallback ? { count, fallback } : { count };
+  return create(Repeat, getters, { ...rest, children: (index) => render(index)() });
+};
 
 export const loadingImpl = (on, fallback, children) => create(Loading, { on, fallback, children });
 
@@ -24,9 +35,11 @@ const toError = (error) => (error instanceof Error ? error : new Error(String(er
 export const erroredImpl = (render, children) =>
   create(Errored, { children }, { fallback: (error, reset) => render(() => toError(error()))(reset)() });
 
-export const revealImpl = (order, children) => create(Reveal, { children }, { order });
+export const revealImpl = (options, order, children) => create(Reveal, { children }, { ...options, order });
 
 export const portal = (children) => create(Portal, { children });
+
+export const portalToImpl = (mount, children) => create(Portal, { children }, { mount });
 
 export const noHydration = (children) => create(NoHydration, { children });
 

@@ -8,7 +8,9 @@ module Solid.Signal
   , createSignal
   , createSignalWith
   , createOptimistic
+  , createOptimisticWith
   , createOptimisticFrom
+  , createOptimisticFromWith
   , get
   , sample
   , untrack
@@ -21,7 +23,7 @@ import Prelude
 import Data.Tuple.Nested (type (/\), (/\))
 import Effect (Effect)
 import Effect.Class (class MonadEffect, liftEffect)
-import Effect.Uncurried (EffectFn1, EffectFn2, runEffectFn1, runEffectFn2)
+import Effect.Uncurried (EffectFn2, runEffectFn2)
 import Prim.Row as Row
 import Solid.Internal.Equality (Equality)
 import Solid.Internal.Equality (Equality, alwaysNotify, customEquals, eqEquality) as Exports
@@ -55,12 +57,32 @@ createSignalWith options initial = liftReactive (toSignal <$> runEffectFn2 creat
 
 -- | A signal whose writes revert when the `Solid.Action` that made them settles.
 createOptimistic :: forall m a. MonadReactive m => a -> m (Signal a)
-createOptimistic initial = liftReactive (toSignal <$> runEffectFn1 createOptimisticImpl initial)
+createOptimistic = createOptimisticWith {}
+
+-- | Takes any subset of `SignalOptions`.
+createOptimisticWith
+  :: forall m a given missing
+   . MonadReactive m
+  => Row.Union given missing (SignalOptions a)
+  => { | given }
+  -> a
+  -> m (Signal a)
+createOptimisticWith options initial = liftReactive (toSignal <$> runEffectFn2 createOptimisticImpl options initial)
 
 -- | Follows `source`, with writes that revert like `createOptimistic`'s.
 createOptimisticFrom :: forall f a. Tracked f => f a -> Setup (f a /\ Setter a)
-createOptimisticFrom source = Setup do
-  parts <- runEffectFn1 createOptimisticFromImpl (toAccessor source)
+createOptimisticFrom = createOptimisticFromWith {}
+
+-- | Takes any subset of `SignalOptions`.
+createOptimisticFromWith
+  :: forall f a given missing
+   . Tracked f
+  => Row.Union given missing (SignalOptions a)
+  => { | given }
+  -> f a
+  -> Setup (f a /\ Setter a)
+createOptimisticFromWith options source = Setup do
+  parts <- runEffectFn2 createOptimisticFromImpl options (toAccessor source)
   pure (fromAccessor parts.get /\ parts.set)
 
 type Parts a = { get :: Accessor a, set :: Setter a }
@@ -69,8 +91,8 @@ toSignal :: forall a. Parts a -> Signal a
 toSignal parts = parts.get /\ parts.set
 
 foreign import createSignalImpl :: forall options a. EffectFn2 { | options } a (Parts a)
-foreign import createOptimisticImpl :: forall a. EffectFn1 a (Parts a)
-foreign import createOptimisticFromImpl :: forall a. EffectFn1 (Accessor a) (Parts a)
+foreign import createOptimisticImpl :: forall options a. EffectFn2 { | options } a (Parts a)
+foreign import createOptimisticFromImpl :: forall options a. EffectFn2 { | options } (Accessor a) (Parts a)
 
 -- | Reads the current value without subscribing.
 foreign import get :: forall a. Accessor a -> Effect a

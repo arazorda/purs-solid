@@ -7,23 +7,35 @@ const define = (props, name, get) => {
   Object.defineProperty(props, name, { get, enumerable: true });
 };
 
-const urls = new Set(["href", "src", "action", "formaction", "data"]);
+const urls = new Set(["href", "src", "action", "formaction", "data", "poster", "cite"]);
+const srcsets = new Set(["srcset", "imagesrcset"]);
 
-const withoutScript = (url) => (/^javascript:/i.test(String(url).replace(/[\0-\x20]/g, "")) ? undefined : url);
+const isScriptUrl = (url) => /^javascript:/i.test(String(url).replace(/[\0-\x20]/g, ""));
+
+const withoutScript = (url) => (url == null || isScriptUrl(url) ? undefined : url);
+
+const withoutScriptSrcSet = (value) =>
+  value == null || String(value).split(",").some((part) => isScriptUrl(part)) ? undefined : value;
 
 const nothing = () => {};
 
 export const field = (name, toProp) => (record) => (name in record ? toProp(record[name]) : nothing);
 
 export const bindingProp = (convert, name, value) => {
-  const toValue = urls.has(name) ? (raw) => withoutScript(convert(raw)) : convert;
+  const toValue = urls.has(name)
+    ? (raw) => withoutScript(convert(raw))
+    : srcsets.has(name)
+      ? (raw) => withoutScriptSrcSet(convert(raw))
+      : convert;
   return (props) => {
     if (typeof value === "function") define(props, name, () => toValue(value()));
     else props[name] = toValue(value);
   };
 };
 
-export const toText = String;
+export const toText = (value) => (value === undefined ? undefined : String(value));
+
+export const undefinedAttr = undefined;
 
 export const recordProp = (name, record) => (props) => {
   define(props, name, () => Object.fromEntries(Object.entries(record).map(([key, value]) => [key, read(value)])));

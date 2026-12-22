@@ -2,16 +2,20 @@ module Test.Client.Reactivity (spec) where
 
 import Prelude
 
+import Data.Either (isLeft)
 import Data.Maybe (Maybe(..))
 import Data.Tuple.Nested ((/\))
+import Effect.Aff (Milliseconds(..), delay, try)
+import Effect.Aff.Class (liftAff)
 import Effect.Class (liftEffect)
 import Effect.Exception (message)
 import Effect.Exception.Unsafe (unsafeThrow)
-import Solid.Context (createContext, provide, useContext)
+import Solid.Action (action)
 import Solid.Component (setup)
+import Solid.Context (createContext, createRequiredContext, provide, useContext)
 import Solid.JSX (text)
-import Solid.Reactivity (createEffect, createEffectWith, createEffect_, createMemo, createWritableMemo)
-import Solid.Setup (createRoot, getOwner, liftSetup, onCleanup, onSettled, runWithOwner)
+import Solid.Reactivity (createEffect, createEffectWith, createEffect_, createMemo, createReaction, createRenderEffectWith, createRenderEffect_, createWritableMemo, createWritableMemoWith, track)
+import Solid.Setup (createRoot, getOwner, isDisposed, liftSetup, onCleanup, onFlush, onSettled, onSettledEffect, onSettled_, runWithOwner)
 import Solid.Signal (alwaysNotify, createSignal, createSignalWith, eqEquality, get, modify, set, untrack)
 import Test.Solid (catches, logged, mount, newLog, reports, settle, shows, write)
 import Test.Spec (Spec, describe, it)
@@ -155,3 +159,38 @@ spec = describe "reactivity" do
     outside <- mount view
     shows "default(Just unit)unit" outside
     liftEffect (mounted.dispose *> outside.dispose)
+
+  catches "createRequiredContext, isDisposed, onSettled_, onFlush, createRenderEffectWith, or createReaction fail" do
+    log <- newLog
+    let required = createRequiredContext "req"
+    provided <- mount $ provide required "present" $ setup $ text <$> useContext required
+    shows "present" provided
+    liftEffect provided.dispose
+    missingOutcome <- try $ mount $ setup $ text <$> useContext required
+    isLeft missingOutcome `shouldEqual` true
+
+    count /\ setCount <- liftEffect $ createSignal 1
+    owner /\ dispose <- liftEffect $ createRoot \dispose -> do
+      o <- getOwner
+      onSettled_ $ write log "settled_"
+      createRenderEffect_ count \n -> write log ("render " <> show n)
+      createRenderEffectWith { defer: true } count \n -> write log ("defer " <> show n) $> pure unit
+      wm /\ setWm <- createWritableMemoWith { equals: eqEquality, ownedWrite: true } (count <#> \n -> { n })
+      createEffect_ wm \r -> write log ("wm " <> show r.n)
+      reaction <- createReaction (write log "reacted")
+      track reaction (void count)
+      liftSetup $ set setWm { n: 1 }
+      pure (o /\ dispose)
+    liftEffect (isDisposed owner) >>= shouldEqual false
+    logged [ "render 1", "wm 1", "settled_" ] log
+    liftEffect do
+      onFlush (write log "flushed")
+      set setCount 2
+    logged [ "render 2", "defer 2", "reacted", "wm 2", "flushed" ] log
+    liftEffect dispose
+    liftEffect (isDisposed owner) >>= shouldEqual true
+
+    void $ action do
+      liftAff (delay (Milliseconds 2.0))
+      liftEffect $ onSettledEffect (write log "after-action")
+    logged [ "after-action" ] log

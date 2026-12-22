@@ -15,9 +15,10 @@ import Solid.Control as C
 import Solid.DOM.HTML as H
 import Solid.JSX (fragment, text)
 import Solid.Reactivity (createEffect_)
-import Solid.Router (Route, createRouter, href, layout, memoryHistory, route, routeWith, routerView, useBeforeLeave, useMatch, useNavigate, useSearchParam)
-import Solid.Router.Action (actionUrl, formAction, getField, onSubmit, useSubmissions)
-import Solid.Router.Query (prefetch, query, queryKey, revalidate, useQuery)
+import Foreign.Object as Object
+import Solid.Router (PreloadIntent(..), Route, createRouter, eagerPreload, href, intentPreload, layout, layoutWith, memoryHistory, pendingLinks, route, routeWith, routerView, tapPreload, useBeforeLeave, useInRouter, useLinkState, useLinkStateWith, useMatch, useNavigate, useNavigateGo, usePreloadRoute, useSearchParam, useSearchParamAll, useSearchParamWith, useSearchParams, viewportPreload)
+import Solid.Router.Action (actionUrl, formAction, getField, getFields, onSettled, onSubmit, useSubmissions, useSubmissionsWhere)
+import Solid.Router.Query (prefetch, query, queryKey, queryKeyFor, revalidate, revalidateAll, useQuery, useQueryWith)
 import Solid.Setup (liftSetup)
 import Solid.Signal (createOptimistic, set)
 import Solid.Start.Response (redirect, reply)
@@ -173,4 +174,87 @@ spec = describe "router" do
     click "#leave button" view
     wait 20.0
     shows "<main>done</main>" view
+    liftEffect view.dispose
+
+  catches "preloadLinks strategies warn or fail, or router anchor props don't render" do
+    view <- liftEffect do
+      history <- memoryHistory "/"
+      router <- createRouter
+        { routes:
+            [ route @"/" \_ -> H.a { href: "/next", replace: true, noscroll: true, preload: "false" } "next"
+            , route @"/next" \_ -> text "arrived"
+            ]
+        , history
+        , preloadLinks: [ intentPreload { delay: 10 }, tapPreload { data: false }, viewportPreload {}, eagerPreload {} ]
+        , links: pendingLinks
+        }
+      pure $ routerView router identity
+    mounted <- mount view
+    shows """<a href="/next" noscroll="" preload="false" replace="">next</a>""" mounted
+    liftEffect mounted.dispose
+
+  catches "layoutWith preload, preloadWith, useLinkState, useSearchParams, or queryKeyFor fail" do
+    log <- newLog
+    let
+      item = query "by-id" \id -> write log ("q:" <> id) $> id
+    view /\ go <- at "/sec/1?tag=a&tag=b"
+      [ layoutWith @"/sec" { preloadWith: \{ intent } -> write log ("layout:" <> if intent == Initial then "init" else "nav") }
+          (\_ page -> H.div {} [ page ])
+          [ route @"/1" \_ -> setup do
+              inR <- useInRouter
+              tags <- useSearchParamAll "tag"
+              all /\ setAll <- useSearchParams
+              link <- useLinkState (pure "/sec/1")
+              _ /\ _ <- useQueryWith { name: "q1" } item (pure "1")
+              _ /\ _ <- useQuery item (pure "2")
+              exact <- useLinkStateWith { end: true } (pure "/sec")
+              _ /\ _ <- useSearchParamWith { replace: true } "tag"
+              _ <- useNavigateGo
+              _ <- usePreloadRoute
+              pure $ H.section {}
+                [ H.span {} (all <#> \m -> show inR <> ":" <> fromMaybe "" (Object.lookup "a" m) <> fromMaybe "" (Object.lookup "b" m) <> ":" <> fromMaybe "" (Object.lookup "toString" m))
+                , H.p {} (show <$> tags)
+                , H.b {} ((\a e -> show a <> "/" <> show e) <$> link.active <*> exact.active)
+                , H.button { onClick: \_ -> setAll (Object.fromFoldable [ "a" /\ Just "1", "b" /\ Just "2" ]) } "multi"
+                ]
+          ]
+      ]
+    wait 10.0
+    logged [ "layout:init", "q:1", "q:2" ] log
+    liftEffect $ revalidate [ queryKeyFor item "1" ]
+    wait 10.0
+    logged [ "q:1" ] log
+    liftEffect revalidateAll
+    wait 10.0
+    logged [ "q:1", "q:2" ] log
+    click "button" view
+    wait 10.0
+    shows "<main><div><section><span>true:12:</span><p>[\"a\",\"b\"]</p><b>true/false</b><button>multi</button></section></div></main>" view
+    go "/sec/1?toString=ok&tag=x"
+    wait 10.0
+    shows "<main><div><section><span>true::ok</span><p>[\"x\"]</p><b>true/false</b><button>multi</button></section></div></main>" view
+    liftEffect view.dispose
+
+  catches "FormAction getFields, onSettled, or useSubmissionsWhere fail" do
+    log <- newLog
+    let
+      tagAction = formAction "tag-multi" \form -> do
+        tags <- liftEffect $ getFields "tag" form
+        pure $ reply tags
+    view /\ _ <- at "/"
+      [ route @"/" \_ -> setup do
+          subs <- useSubmissionsWhere tagAction (const true)
+          onSettled tagAction \s -> write log ("settled:" <> show s.result)
+          pure $ H.div {}
+            [ H.form { action: actionUrl tagAction, method: POST }
+                [ H.input { name: "tag", value: "one" }
+                , H.input { name: "tag", value: "two" }
+                , H.button {} "save"
+                ]
+            , H.p {} (subs <#> show <<< map _.result)
+            ]
+      ]
+    click "button" view
+    wait 20.0
+    logged [ "settled:(Just [\"one\",\"two\"])" ] log
     liftEffect view.dispose

@@ -1,3 +1,4 @@
+-- | Internal.
 module Solid.Internal.Tracked
   ( Accessor
   , Async(..)

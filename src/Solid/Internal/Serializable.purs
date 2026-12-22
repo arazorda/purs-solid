@@ -1,3 +1,4 @@
+-- | Internal.
 module Solid.Internal.Serializable
   ( class Serializable
   , class EncodeFields
