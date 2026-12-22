@@ -65,7 +65,8 @@ npm install solid-js@2 @solidjs/web@2
 | Views | `Solid.Component`, `Solid.Control`, `Solid.JSX`, `Solid.DOM`, `Solid.DOM.HTML`, `Solid.DOM.SVG`, `Solid.Sanitize`, `Solid.Component.JS` |
 | Rendering | `Solid.Web`, `Solid.Web.SSR`, `Solid.Meta` |
 | Routing | `Solid.Router`, `Solid.Router.Query`, `Solid.Router.Action` |
-| Start mode | `Solid.Start.ServerFunction`, `Solid.Start.UseServer`, `Solid.Start.RequestEvent`, `Solid.Start.Response`, `Solid.Start.Middleware` |
+| Start mode | `Solid.Start.ServerFunction`, `Solid.Start.UseServer`, `Solid.Start.RequestEvent`, `Solid.Start.Response`, `Solid.Start.Middleware`, `Solid.Start.ServerRenderSetup` |
+| Testing | `Solid.Test` |
 
 ## Vite
 
