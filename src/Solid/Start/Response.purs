@@ -20,7 +20,7 @@ import Data.Argonaut.Core (Json)
 import Data.Function.Uncurried (Fn2, runFn2)
 import Effect.Uncurried (EffectFn1, EffectFn2, runEffectFn1, runEffectFn2)
 import Prim.Row as Row
-import Solid.Internal.Serializable (class Serializable, Reply, encode)
+import Solid.Internal.Serializable (class Serializable, Reply, Server, encode)
 import Solid.Internal.Serializable (Reply) as Exports
 import Solid.Internal.Setup (Setup(..))
 import Solid.Router.Query (QueryKey)
@@ -31,12 +31,12 @@ type ReplyOptions =
   , revalidate :: Array QueryKey
   )
 
-reply :: forall a. Serializable a => a -> Reply a
+reply :: forall a. Serializable Server a => a -> Reply a
 reply = replyWith {}
 
 -- | Takes any subset of `ReplyOptions`, as all of these do.
-replyWith :: forall a given missing. Serializable a => Row.Union given missing ReplyOptions => { | given } -> a -> Reply a
-replyWith options value = runFn2 replyImpl (encode value) options
+replyWith :: forall a given missing. Serializable Server a => Row.Union given missing ReplyOptions => { | given } -> a -> Reply a
+replyWith options value = runFn2 replyImpl (encode @Server value) options
 
 redirect :: forall a. String -> Reply a
 redirect = redirectWith {}

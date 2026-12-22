@@ -11,8 +11,10 @@ import Effect.Uncurried (EffectFn2, runEffectFn2)
 import Foreign.Object as Object
 import Partial.Unsafe (unsafePartial)
 import Solid.Component (setup)
+import Solid.DOM.HTML as H
 import Solid.JSX (text)
 import Solid.Router.Query (query, queryKey)
+import Solid.Sanitize (sanitize)
 import Solid.Start.Middleware (MiddlewareFn, middleware)
 import Solid.Start.RequestEvent (RequestEvent, LocalKey, cookies, getLocal, getRequestEvent, localKey, setCookie, setLocal, setResponseHeader, setResponseStatus)
 import Solid.Start.Response (Reply, httpHeader, httpStatus, redirect, redirectWith, reloadWith, replyWith)
@@ -58,6 +60,12 @@ spec = describe "start mode" do
   catches "a server function called on the server changes its argument or result" do
     let echo = serverMutation \value -> pure { value, more: [ Just 1, Nothing ] }
     call echo { a: 1.5 } >>= shouldEqual { value: { a: 1.5 }, more: [ Just 1, Nothing ] }
+
+  catches "HTML sanitized on the server isn't usable in the browser, or a missing field isn't Nothing" do
+    let comment = serverMutation \(input :: { text :: String, by :: Maybe String }) -> pure { by: input.by, html: [ sanitize input.text ] }
+    toAffE (rawCall comment """{"text":"<b onclick=1>a</b>"}""") >>= shouldEqual """{"html":["<b>a</b>"],"by":null}"""
+    { html } <- call comment { text: "<b onclick=1>a</b>", by: Nothing }
+    liftEffect (renderToString {} $ H.div {} $ html <#> \trusted -> H.p { innerHTML: trusted } []) <#> _.html >>= shouldEqual "<div><p><b>a</b></p></div>"
 
   catches "middleware can't rewrite the request or change the response" do
     let

@@ -37,7 +37,7 @@ Each of these is a type error, and each has [a test](test/types/run-types.mjs) t
 | Async | showing a value that is still loading, or reading one in an event handler |
 | Reactivity | reading an accessor once in a component's body, running an effect inside a memo, writing a signal while rendering, using a hook outside a component |
 | Elements | a prop or event that the element doesn't have, a misspelt ARIA attribute, a handler that returns a request nobody starts |
-| HTML | putting a plain string in `innerHTML`, `srcDoc` or a script |
+| HTML | putting a plain string in `innerHTML`, `srcDoc` or a script, accepting HTML from the browser as trusted |
 | Lists and stores | using a row's item as if it never changed, updating a field that isn't there or with another type |
 | Routes | a link with a missing or unknown param, an optional param used as if it were always there |
 | Server | using a function that writes as a cached query, sending a value that can't be encoded or would change on the way, calling a server function with another type |
@@ -55,7 +55,7 @@ spago install purs-solid
 npm install solid-js@2 @solidjs/web@2
 ```
 
-`Solid.Router` also needs `@solidjs/router@2`, `Solid.Meta` needs `@solidjs/meta@2`, and `Solid.Sanitize` needs `sanitize-html@2`. Use Node.js 22.12 or later. Bundle development builds with the `development` export condition to get Solid's warnings.
+`Solid.Router` also needs `@solidjs/router@2`, `Solid.Meta` needs `@solidjs/meta@2`, and `Solid.Sanitize` needs `sanitize-html@2`, which stays out of the browser if you call `sanitize` in a server function. Use Node.js 22.12 or later. Bundle development builds with the `development` export condition to get Solid's warnings.
 
 ## Modules
 

@@ -80,6 +80,7 @@ const rejected = [
   ["a mutation is cached and sent as a GET, which any site can link to", "Server.ServerFunction Server.Write Int Int -> Query.Query Int Int", `Query.queryServer`, "Could not match type Write with type Read"],
   ["a form submits to a function that only reads", "Server.ServerFunction Server.Read FormData (Response.Reply Int) -> FormAction.FormAction Int", `FormAction.serverFormAction`, "Read"],
   ["a Just Nothing arrives as Nothing", "Server.ServerFunction Server.Read Int (Array { note :: Maybe (Maybe Int) })", `Server.serverQuery \\_ -> pure []`, "Can't send a Maybe inside a Maybe"],
+  ["a visitor's HTML is trusted by the server", "Server.ServerFunction Server.Write { html :: DOM.TrustedHtml } Int", `Server.serverMutation \\_ -> pure 1`, "The browser can't send TrustedHtml"],
   ["a query's argument has another type", "Query.Query Int String -> Effect Unit", `\\q -> Query.prefetch q "1"`, "Int"],
   ["a cookie option is misspelt", "Request.RequestEvent -> Effect Unit", `Request.setCookie { httponly: true } "a" "b"`, "httponly"],
   ["a server value that can't be sent is marked as serialized", "Async.AsyncSsr (Effect Unit)", `Async.serialized`, "EncodeJson"],

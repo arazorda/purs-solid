@@ -20,16 +20,18 @@ import Data.Traversable (traverse)
 import Effect.Aff (Aff, error, throwError)
 import Fetch (fetch)
 import JSURI (encodeURIComponent)
+import Solid.DOM (TrustedHtml)
+import Solid.Sanitize (sanitize)
 import Solid.Start.ServerFunction (Read, ServerFunction, serverQuery)
 import Solid.Start.UseServer (useServer)
 
 type Story = { id :: Int, title :: String, url :: Maybe String, points :: Int, by :: String, comments :: Int }
 
-type Comment = { id :: Int, parent :: Int, by :: String, html :: String }
+type Comment = { id :: Int, parent :: Int, by :: String, html :: TrustedHtml }
 
 type StoryPage = { story :: Story, comments :: Array Comment }
 
-type User = { id :: String, karma :: Maybe Int, about :: Maybe String }
+type User = { id :: String, karma :: Maybe Int, about :: TrustedHtml }
 
 type Item =
   { id :: Int
@@ -83,7 +85,10 @@ story = serverQuery \id -> Array.head <$> getItems [ id ] >>= traverse \item ->
         items <- getItems (_.id <$> batch)
         loadComments items $ loaded <> (items >>= toComment batch)
   toComment batch item = Array.filter (\kid -> kid.id == item.id) batch <#> \{ parent } ->
-    { id: item.id, parent, by: fromMaybe "anonymous" item.by, html: fromMaybe "" item.text }
+    { id: item.id, parent, by: fromMaybe "anonymous" item.by, html: sanitize $ fromMaybe "" item.text }
 
 user :: ServerFunction Read String (Maybe User)
-user = serverQuery \id -> getJson $ "user/" <> fromMaybe "" (encodeURIComponent id)
+user = serverQuery \id -> map toUser <$> getJson ("user/" <> fromMaybe "" (encodeURIComponent id))
+  where
+  toUser :: { id :: String, karma :: Maybe Int, about :: Maybe String } -> User
+  toUser found = found { about = sanitize $ fromMaybe "" found.about }
