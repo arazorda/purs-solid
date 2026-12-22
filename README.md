@@ -44,7 +44,7 @@ Each of these is a type error, and each has [a test](test/types/run-types.mjs) t
 
 At run time, `javascript:` URLs are dropped, server functions decode their argument before your code sees it, and cookies are `HttpOnly`, `Secure` and `SameSite=Lax` by default.
 
-Some code steps around the types: `liftSetup`, `untrack`, `unsafeTrustedHtml`, `unsafeCoerce` and your own FFI. With `solid({ strict: true })`, the [Vite plugin](#vite) fails the build if your app or a module it imports from your workspace uses any of them, or anything else called `unsafe…`. Once you have reviewed a module, list it: `strict: { allow: ["App.Db"] }`. Packages you install aren't checked.
+Some code steps around the types: `liftSetup`, `untrack`, `unsafeTrustedHtml`, `unsafeCoerce` and your own FFI. The [Vite plugin](#vite) fails the build if your app or a module it imports from your workspace uses any of them, or anything else called `unsafe…`. Once you have reviewed a module, list it: `solid({ strict: { allow: ["App.Db"] } })`. `strict: false` turns the check off. Packages you install aren't checked.
 
 Nothing can check who may call a server function: do that inside it. `serverQuery` says that a function only reads, and it's up to you that it does.
 

@@ -51,8 +51,8 @@ sections =
             , "Server" /\ "using a function that writes as a cached query, sending a value that can't be encoded or would change on the way, calling a server function with another type."
             ]
         , p "At run time, `javascript:` URLs are dropped, server functions decode their argument before your code sees it, and cookies are `HttpOnly`, `Secure` and `SameSite=Lax` by default."
-        , p "Some code steps around the types: `liftSetup`, `untrack`, `unsafeTrustedHtml`, `unsafeCoerce` and your own FFI. With `strict`, the Vite plugin fails the build if your app uses any of them, or anything else called `unsafe…`, except in the modules that you have reviewed and listed. Packages you install aren't checked."
-        , code $ text "solid({ strict: true })\nsolid({ strict: { allow: [\"App.Db\"] } })"
+        , p "Some code steps around the types: `liftSetup`, `untrack`, `unsafeTrustedHtml`, `unsafeCoerce` and your own FFI. The Vite plugin fails the build if your app uses any of them, or anything else called `unsafe…`, except in the modules that you have reviewed and listed. `strict: false` turns the check off. Packages you install aren't checked."
+        , code $ text "solid({ strict: { allow: [\"App.Db\"] } })"
         , p "Nothing can check who may call a server function: do that inside it. `serverQuery` says that a function only reads, and it's up to you that it does."
         ]
     }

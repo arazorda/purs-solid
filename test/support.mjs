@@ -24,7 +24,7 @@ export const bundle = async (module, outfile, { compiled = true, ssr = false, hy
     root: rootDir,
     configFile: false,
     logLevel: "warn",
-    plugins: [entry, ...solid({ ssr: hydratable }).filter((plugin) => compiled || plugin.name !== "purs-solid:views")],
+    plugins: [entry, ...solid({ ssr: hydratable, strict: { allow: ["Test.Elements"] } }).filter((plugin) => compiled || plugin.name !== "purs-solid:views")],
     build: {
       outDir: dirname(outfile),
       emptyOutDir: false, // Suites build several bundles into one folder at once.

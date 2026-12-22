@@ -10,7 +10,6 @@ export default defineConfig({
     solid({
       start: { app: "Examples.StartMode.App", middleware: "Examples.StartMode.Middleware", nodeServer: true },
       ssr: true,
-      strict: true,
     }),
   ],
   build: { outDir: here("./dist"), emptyOutDir: true },

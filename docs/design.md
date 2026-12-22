@@ -37,7 +37,7 @@ purs-solid is a typed layer over the public APIs of `solid-js`, `@solidjs/web`, 
 
 ## The Vite plugin
 
-- `strict` searches the sources, not the output: both compilers inline functions like `unsafeTrustedHtml`. It finds the files through `output/cache-db.json` and follows imports from each module in the bundle.
+- The check for code that steps around the types (`strict`, on by default) searches the sources, not the output: both compilers inline functions like `unsafeTrustedHtml`. It finds the files through `output/cache-db.json` and follows imports from each module in the bundle.
 - `vite/views.mjs` prints elements as JSX and hands them to `@solidjs/compiler`. It reads only what's literal in the source and leaves the rest to `Solid.Internal.Props`, so both paths convert props the same way. What it doesn't recognise stays as it was, only slower.
 - Compiled views use `td$parts`, never `td`, so the bundler drops `elementImpl` and with it Solid's `dynamic` and `spread`, about 5 kB. One element that isn't compiled brings them back. The smoke test fails if that happens to an example.
 - PureScript modules are marked as free of side effects in the browser, so unused ones are dropped. Don't write FFI that does something just by being imported.

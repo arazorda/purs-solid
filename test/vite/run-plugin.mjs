@@ -57,13 +57,13 @@ for (const [file, source] of Object.values(sources)) write(`purs/${file}`, sourc
 write("purs/output/cache-db.json", JSON.stringify(Object.fromEntries(Object.entries(sources).map(([module, [file]]) => [module, { [file.replace(".purs", ".js")]: [], [file]: [] }]))));
 const strict = (option) => {
   try {
-    return plugin("purs-solid:strict", { strict: option }).transform.handler("", join(root, "purs/output/App.Strict/index.js"));
+    return plugin("purs-solid:strict", option).transform.handler("", join(root, "purs/output/App.Strict/index.js"));
   } catch (error) {
     return error.message.match(/^  .*/gm);
   }
 };
-catches("strict misses unsafe code in an imported module, or reports a comment, a string or a dependency", strict(true), ["  src/App/Html.purs:4 unsafeTrustedHtml", "  src/App/Db.purs:2 foreign import find"]);
-catches("strict rejects a module that was reviewed", strict({ allow: ["App.Html", "App.Db"] }), undefined);
+catches("unsafe code in an imported module passes by default, or a comment, a string or a dependency is reported", strict(), ["  src/App/Html.purs:4 unsafeTrustedHtml", "  src/App/Db.purs:2 foreign import find"]);
+catches("a reviewed module is still rejected", strict({ strict: { allow: ["App.Html", "App.Db"] } }), undefined);
 
 const names = 'export const attributeName = (label) => label.toLowerCase();\nexport const eventName = (label) => label;\n';
 write("purs/output/Solid.Internal.Names/index.js", names);

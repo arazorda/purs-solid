@@ -99,9 +99,9 @@ const markServerModule = (code, id, module, server) => {
 // `@solidjs/vite-plugin` with PureScript defaults: server modules compiled
 // from the spago output, server functions on in start mode, and `start.app`
 // / `start.middleware` given as module names (`app` defaults to module `App`).
-// `strict: true` fails the build if the app uses what the types can't check,
-// except in the modules listed in `strict: { allow: ["My.Module"] }`.
-export default function pursSolid({ strict, ...options } = {}) {
+// Fails the build if the app uses what the types can't check, except in the
+// modules listed in `strict: { allow: ["My.Module"] }`. `strict: false` is off.
+export default function pursSolid({ strict = true, ...options } = {}) {
   const start = options.start === true ? {} : options.start;
   const serverFunctions = options.serverFunctions ?? (start ? true : undefined);
   const include = serverFunctions?.filter?.include ?? "src/**/*.{jsx,tsx,tsrx,ts,js,mjs,cjs}";
@@ -140,7 +140,7 @@ export default function pursSolid({ strict, ...options } = {}) {
       },
     },
   };
-  const check = strictChecker(strict?.allow);
+  const check = strictChecker(strict.allow);
   const strictMode = {
     name: "purs-solid:strict",
     enforce: "pre",
