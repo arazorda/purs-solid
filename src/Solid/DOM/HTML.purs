@@ -2,8 +2,11 @@
 module Solid.DOM.HTML where
 
 import DOM.HTML.Indexed as I
+import DOM.HTML.Indexed.AutocompleteType (AutocompleteType)
+import DOM.HTML.Indexed.CrossOriginValue (CrossOriginValue)
 import Solid.Internal.Props (class Children, class Props, typedElement, typedVoidElement)
 import Solid.JSX (JSX)
+import Web.Event.Event (Event)
 import Web.HTML.HTMLAnchorElement (HTMLAnchorElement)
 import Web.HTML.HTMLAreaElement (HTMLAreaElement)
 import Web.HTML.HTMLAudioElement (HTMLAudioElement)
@@ -64,339 +67,374 @@ import Web.HTML.HTMLTitleElement (HTMLTitleElement)
 import Web.HTML.HTMLTrackElement (HTMLTrackElement)
 import Web.HTML.HTMLUListElement (HTMLUListElement)
 import Web.HTML.HTMLVideoElement (HTMLVideoElement)
+import Web.UIEvent.CompositionEvent (CompositionEvent)
+
+type ExtraGlobal r =
+  ( autocapitalize :: String
+  , enterKeyHint :: String
+  , exportparts :: String
+  , inert :: Boolean
+  , inputMode :: String
+  , is :: String
+  , itemId :: String
+  , itemProp :: String
+  , itemRef :: String
+  , itemScope :: Boolean
+  , itemType :: String
+  , nonce :: String
+  , onAnimationCancel :: Event
+  , onAnimationEnd :: Event
+  , onAnimationIteration :: Event
+  , onAnimationStart :: Event
+  , onBeforeToggle :: Event
+  , onCompositionEnd :: CompositionEvent
+  , onCompositionStart :: CompositionEvent
+  , onCompositionUpdate :: CompositionEvent
+  , onScrollEnd :: Event
+  , onToggle :: Event
+  , onTransitionCancel :: Event
+  , onTransitionRun :: Event
+  , onTransitionStart :: Event
+  , part :: String
+  , popover :: String
+  , property :: String
+  , slot :: String
+  , translate :: String
+  | r
+  )
 
-a :: forall props children. Props ("$element" :: HTMLAnchorElement | I.HTMLa) props => Children children => Record props -> children -> JSX
-a = typedElement @("$element" :: HTMLAnchorElement | I.HTMLa) false "a"
+a :: forall props children. Props (ExtraGlobal ("$element" :: HTMLAnchorElement, autofocus :: Boolean, onScroll :: Event, link :: Boolean, noscroll :: Boolean, ping :: String, preload :: String, referrerPolicy :: String, replace :: Boolean, state :: String | I.HTMLa)) props => Children children => Record props -> children -> JSX
+a = typedElement @(ExtraGlobal ("$element" :: HTMLAnchorElement, autofocus :: Boolean, onScroll :: Event, link :: Boolean, noscroll :: Boolean, ping :: String, preload :: String, referrerPolicy :: String, replace :: Boolean, state :: String | I.HTMLa)) false "a"
 
-abbr :: forall props children. Props ("$element" :: HTMLElement | I.HTMLabbr) props => Children children => Record props -> children -> JSX
-abbr = typedElement @("$element" :: HTMLElement | I.HTMLabbr) false "abbr"
+abbr :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLabbr)) props => Children children => Record props -> children -> JSX
+abbr = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLabbr)) false "abbr"
 
-address :: forall props children. Props ("$element" :: HTMLElement | I.HTMLaddress) props => Children children => Record props -> children -> JSX
-address = typedElement @("$element" :: HTMLElement | I.HTMLaddress) false "address"
+address :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean | I.HTMLaddress)) props => Children children => Record props -> children -> JSX
+address = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean | I.HTMLaddress)) false "address"
 
-area :: forall props. Props ("$element" :: HTMLAreaElement | I.HTMLarea) props => Record props -> JSX
-area = typedVoidElement @("$element" :: HTMLAreaElement | I.HTMLarea) "area"
+area :: forall props. Props (ExtraGlobal ("$element" :: HTMLAreaElement, autofocus :: Boolean, onScroll :: Event | I.HTMLarea)) props => Record props -> JSX
+area = typedVoidElement @(ExtraGlobal ("$element" :: HTMLAreaElement, autofocus :: Boolean, onScroll :: Event | I.HTMLarea)) "area"
 
-article :: forall props children. Props ("$element" :: HTMLElement | I.HTMLarticle) props => Children children => Record props -> children -> JSX
-article = typedElement @("$element" :: HTMLElement | I.HTMLarticle) false "article"
+article :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLarticle)) props => Children children => Record props -> children -> JSX
+article = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLarticle)) false "article"
 
-aside :: forall props children. Props ("$element" :: HTMLElement | I.HTMLaside) props => Children children => Record props -> children -> JSX
-aside = typedElement @("$element" :: HTMLElement | I.HTMLaside) false "aside"
+aside :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLaside)) props => Children children => Record props -> children -> JSX
+aside = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLaside)) false "aside"
 
-audio :: forall props children. Props ("$element" :: HTMLAudioElement | I.HTMLaudio) props => Children children => Record props -> children -> JSX
-audio = typedElement @("$element" :: HTMLAudioElement | I.HTMLaudio) false "audio"
+audio :: forall props children. Props (ExtraGlobal ("$element" :: HTMLAudioElement, autofocus :: Boolean, onScroll :: Event, controlsList :: String, crossOrigin :: CrossOriginValue, defaultMuted :: Boolean, disableRemotePlayback :: Boolean | I.HTMLaudio)) props => Children children => Record props -> children -> JSX
+audio = typedElement @(ExtraGlobal ("$element" :: HTMLAudioElement, autofocus :: Boolean, onScroll :: Event, controlsList :: String, crossOrigin :: CrossOriginValue, defaultMuted :: Boolean, disableRemotePlayback :: Boolean | I.HTMLaudio)) false "audio"
 
-b :: forall props children. Props ("$element" :: HTMLElement | I.HTMLb) props => Children children => Record props -> children -> JSX
-b = typedElement @("$element" :: HTMLElement | I.HTMLb) false "b"
+b :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLb)) props => Children children => Record props -> children -> JSX
+b = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLb)) false "b"
 
-base :: forall props. Props ("$element" :: HTMLBaseElement | I.HTMLbase) props => Record props -> JSX
-base = typedVoidElement @("$element" :: HTMLBaseElement | I.HTMLbase) "base"
+base :: forall props. Props (ExtraGlobal ("$element" :: HTMLBaseElement, autofocus :: Boolean, onScroll :: Event | I.HTMLbase)) props => Record props -> JSX
+base = typedVoidElement @(ExtraGlobal ("$element" :: HTMLBaseElement, autofocus :: Boolean, onScroll :: Event | I.HTMLbase)) "base"
 
-bdi :: forall props children. Props ("$element" :: HTMLElement | I.HTMLbdi) props => Children children => Record props -> children -> JSX
-bdi = typedElement @("$element" :: HTMLElement | I.HTMLbdi) false "bdi"
+bdi :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLbdi)) props => Children children => Record props -> children -> JSX
+bdi = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLbdi)) false "bdi"
 
-bdo :: forall props children. Props ("$element" :: HTMLElement | I.HTMLbdo) props => Children children => Record props -> children -> JSX
-bdo = typedElement @("$element" :: HTMLElement | I.HTMLbdo) false "bdo"
+bdo :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLbdo)) props => Children children => Record props -> children -> JSX
+bdo = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLbdo)) false "bdo"
 
-blockquote :: forall props children. Props ("$element" :: HTMLQuoteElement | I.HTMLblockquote) props => Children children => Record props -> children -> JSX
-blockquote = typedElement @("$element" :: HTMLQuoteElement | I.HTMLblockquote) false "blockquote"
+blockquote :: forall props children. Props (ExtraGlobal ("$element" :: HTMLQuoteElement, autofocus :: Boolean | I.HTMLblockquote)) props => Children children => Record props -> children -> JSX
+blockquote = typedElement @(ExtraGlobal ("$element" :: HTMLQuoteElement, autofocus :: Boolean | I.HTMLblockquote)) false "blockquote"
 
-body :: forall props children. Props ("$element" :: HTMLBodyElement | I.HTMLbody) props => Children children => Record props -> children -> JSX
-body = typedElement @("$element" :: HTMLBodyElement | I.HTMLbody) false "body"
+body :: forall props children. Props (ExtraGlobal ("$element" :: HTMLBodyElement, autofocus :: Boolean | I.HTMLbody)) props => Children children => Record props -> children -> JSX
+body = typedElement @(ExtraGlobal ("$element" :: HTMLBodyElement, autofocus :: Boolean | I.HTMLbody)) false "body"
 
-br :: forall props. Props ("$element" :: HTMLBRElement | I.HTMLbr) props => Record props -> JSX
-br = typedVoidElement @("$element" :: HTMLBRElement | I.HTMLbr) "br"
+br :: forall props. Props (ExtraGlobal ("$element" :: HTMLBRElement, autofocus :: Boolean, onScroll :: Event | I.HTMLbr)) props => Record props -> JSX
+br = typedVoidElement @(ExtraGlobal ("$element" :: HTMLBRElement, autofocus :: Boolean, onScroll :: Event | I.HTMLbr)) "br"
 
-button :: forall props children. Props ("$element" :: HTMLButtonElement | I.HTMLbutton) props => Children children => Record props -> children -> JSX
-button = typedElement @("$element" :: HTMLButtonElement | I.HTMLbutton) false "button"
+button :: forall props children. Props (ExtraGlobal ("$element" :: HTMLButtonElement, onScroll :: Event, command :: String, commandFor :: String, popoverTarget :: String, popoverTargetAction :: String | I.HTMLbutton)) props => Children children => Record props -> children -> JSX
+button = typedElement @(ExtraGlobal ("$element" :: HTMLButtonElement, onScroll :: Event, command :: String, commandFor :: String, popoverTarget :: String, popoverTargetAction :: String | I.HTMLbutton)) false "button"
 
-canvas :: forall props children. Props ("$element" :: HTMLCanvasElement | I.HTMLcanvas) props => Children children => Record props -> children -> JSX
-canvas = typedElement @("$element" :: HTMLCanvasElement | I.HTMLcanvas) false "canvas"
+canvas :: forall props children. Props (ExtraGlobal ("$element" :: HTMLCanvasElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcanvas)) props => Children children => Record props -> children -> JSX
+canvas = typedElement @(ExtraGlobal ("$element" :: HTMLCanvasElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcanvas)) false "canvas"
 
-caption :: forall props children. Props ("$element" :: HTMLTableCaptionElement | I.HTMLcaption) props => Children children => Record props -> children -> JSX
-caption = typedElement @("$element" :: HTMLTableCaptionElement | I.HTMLcaption) false "caption"
+caption :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTableCaptionElement, autofocus :: Boolean | I.HTMLcaption)) props => Children children => Record props -> children -> JSX
+caption = typedElement @(ExtraGlobal ("$element" :: HTMLTableCaptionElement, autofocus :: Boolean | I.HTMLcaption)) false "caption"
 
-cite :: forall props children. Props ("$element" :: HTMLElement | I.HTMLcite) props => Children children => Record props -> children -> JSX
-cite = typedElement @("$element" :: HTMLElement | I.HTMLcite) false "cite"
+cite :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcite)) props => Children children => Record props -> children -> JSX
+cite = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcite)) false "cite"
 
-code :: forall props children. Props ("$element" :: HTMLElement | I.HTMLcode) props => Children children => Record props -> children -> JSX
-code = typedElement @("$element" :: HTMLElement | I.HTMLcode) false "code"
+code :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcode)) props => Children children => Record props -> children -> JSX
+code = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcode)) false "code"
 
-col :: forall props. Props ("$element" :: HTMLTableColElement | I.HTMLcol) props => Record props -> JSX
-col = typedVoidElement @("$element" :: HTMLTableColElement | I.HTMLcol) "col"
+col :: forall props. Props (ExtraGlobal ("$element" :: HTMLTableColElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcol)) props => Record props -> JSX
+col = typedVoidElement @(ExtraGlobal ("$element" :: HTMLTableColElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcol)) "col"
 
-colgroup :: forall props children. Props ("$element" :: HTMLTableColElement | I.HTMLcolgroup) props => Children children => Record props -> children -> JSX
-colgroup = typedElement @("$element" :: HTMLTableColElement | I.HTMLcolgroup) false "colgroup"
+colgroup :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTableColElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcolgroup)) props => Children children => Record props -> children -> JSX
+colgroup = typedElement @(ExtraGlobal ("$element" :: HTMLTableColElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcolgroup)) false "colgroup"
 
-command :: forall props. Props ("$element" :: HTMLElement | I.HTMLcommand) props => Record props -> JSX
-command = typedVoidElement @("$element" :: HTMLElement | I.HTMLcommand) "command"
+command :: forall props. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcommand)) props => Record props -> JSX
+command = typedVoidElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLcommand)) "command"
 
-datalist :: forall props children. Props ("$element" :: HTMLDataListElement | I.HTMLdatalist) props => Children children => Record props -> children -> JSX
-datalist = typedElement @("$element" :: HTMLDataListElement | I.HTMLdatalist) false "datalist"
+datalist :: forall props children. Props (ExtraGlobal ("$element" :: HTMLDataListElement, autofocus :: Boolean, onScroll :: Event | I.HTMLdatalist)) props => Children children => Record props -> children -> JSX
+datalist = typedElement @(ExtraGlobal ("$element" :: HTMLDataListElement, autofocus :: Boolean, onScroll :: Event | I.HTMLdatalist)) false "datalist"
 
-dd :: forall props children. Props ("$element" :: HTMLElement | I.HTMLdd) props => Children children => Record props -> children -> JSX
-dd = typedElement @("$element" :: HTMLElement | I.HTMLdd) false "dd"
+dd :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean | I.HTMLdd)) props => Children children => Record props -> children -> JSX
+dd = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean | I.HTMLdd)) false "dd"
 
-del :: forall props children. Props ("$element" :: HTMLModElement | I.HTMLdel) props => Children children => Record props -> children -> JSX
-del = typedElement @("$element" :: HTMLModElement | I.HTMLdel) false "del"
+del :: forall props children. Props (ExtraGlobal ("$element" :: HTMLModElement, autofocus :: Boolean, onScroll :: Event | I.HTMLdel)) props => Children children => Record props -> children -> JSX
+del = typedElement @(ExtraGlobal ("$element" :: HTMLModElement, autofocus :: Boolean, onScroll :: Event | I.HTMLdel)) false "del"
 
-details :: forall props children. Props ("$element" :: HTMLElement | I.HTMLdetails) props => Children children => Record props -> children -> JSX
-details = typedElement @("$element" :: HTMLElement | I.HTMLdetails) false "details"
+details :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event, name :: String | I.HTMLdetails)) props => Children children => Record props -> children -> JSX
+details = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event, name :: String | I.HTMLdetails)) false "details"
 
-dfn :: forall props children. Props ("$element" :: HTMLElement | I.HTMLdfn) props => Children children => Record props -> children -> JSX
-dfn = typedElement @("$element" :: HTMLElement | I.HTMLdfn) false "dfn"
+dfn :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLdfn)) props => Children children => Record props -> children -> JSX
+dfn = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLdfn)) false "dfn"
 
-dialog :: forall props children. Props ("$element" :: HTMLDialogElement | I.HTMLdialog) props => Children children => Record props -> children -> JSX
-dialog = typedElement @("$element" :: HTMLDialogElement | I.HTMLdialog) false "dialog"
+dialog :: forall props children. Props (ExtraGlobal ("$element" :: HTMLDialogElement, autofocus :: Boolean, onScroll :: Event, closedBy :: String, onCancel :: Event, onClose :: Event | I.HTMLdialog)) props => Children children => Record props -> children -> JSX
+dialog = typedElement @(ExtraGlobal ("$element" :: HTMLDialogElement, autofocus :: Boolean, onScroll :: Event, closedBy :: String, onCancel :: Event, onClose :: Event | I.HTMLdialog)) false "dialog"
 
-div :: forall props children. Props ("$element" :: HTMLDivElement | I.HTMLdiv) props => Children children => Record props -> children -> JSX
-div = typedElement @("$element" :: HTMLDivElement | I.HTMLdiv) false "div"
+div :: forall props children. Props (ExtraGlobal ("$element" :: HTMLDivElement, autofocus :: Boolean | I.HTMLdiv)) props => Children children => Record props -> children -> JSX
+div = typedElement @(ExtraGlobal ("$element" :: HTMLDivElement, autofocus :: Boolean | I.HTMLdiv)) false "div"
 
-dl :: forall props children. Props ("$element" :: HTMLDListElement | I.HTMLdl) props => Children children => Record props -> children -> JSX
-dl = typedElement @("$element" :: HTMLDListElement | I.HTMLdl) false "dl"
+dl :: forall props children. Props (ExtraGlobal ("$element" :: HTMLDListElement, autofocus :: Boolean | I.HTMLdl)) props => Children children => Record props -> children -> JSX
+dl = typedElement @(ExtraGlobal ("$element" :: HTMLDListElement, autofocus :: Boolean | I.HTMLdl)) false "dl"
 
-dt :: forall props children. Props ("$element" :: HTMLElement | I.HTMLdt) props => Children children => Record props -> children -> JSX
-dt = typedElement @("$element" :: HTMLElement | I.HTMLdt) false "dt"
+dt :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean | I.HTMLdt)) props => Children children => Record props -> children -> JSX
+dt = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean | I.HTMLdt)) false "dt"
 
-em :: forall props children. Props ("$element" :: HTMLElement | I.HTMLem) props => Children children => Record props -> children -> JSX
-em = typedElement @("$element" :: HTMLElement | I.HTMLem) false "em"
+em :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLem)) props => Children children => Record props -> children -> JSX
+em = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLem)) false "em"
 
-embed :: forall props. Props ("$element" :: HTMLEmbedElement | I.HTMLembed) props => Record props -> JSX
-embed = typedVoidElement @("$element" :: HTMLEmbedElement | I.HTMLembed) "embed"
+embed :: forall props. Props (ExtraGlobal ("$element" :: HTMLEmbedElement, autofocus :: Boolean, onScroll :: Event | I.HTMLembed)) props => Record props -> JSX
+embed = typedVoidElement @(ExtraGlobal ("$element" :: HTMLEmbedElement, autofocus :: Boolean, onScroll :: Event | I.HTMLembed)) "embed"
 
-fieldset :: forall props children. Props ("$element" :: HTMLFieldSetElement | I.HTMLfieldset) props => Children children => Record props -> children -> JSX
-fieldset = typedElement @("$element" :: HTMLFieldSetElement | I.HTMLfieldset) false "fieldset"
+fieldset :: forall props children. Props (ExtraGlobal ("$element" :: HTMLFieldSetElement, autofocus :: Boolean | I.HTMLfieldset)) props => Children children => Record props -> children -> JSX
+fieldset = typedElement @(ExtraGlobal ("$element" :: HTMLFieldSetElement, autofocus :: Boolean | I.HTMLfieldset)) false "fieldset"
 
-figcaption :: forall props children. Props ("$element" :: HTMLElement | I.HTMLfigcaption) props => Children children => Record props -> children -> JSX
-figcaption = typedElement @("$element" :: HTMLElement | I.HTMLfigcaption) false "figcaption"
+figcaption :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLfigcaption)) props => Children children => Record props -> children -> JSX
+figcaption = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLfigcaption)) false "figcaption"
 
-figure :: forall props children. Props ("$element" :: HTMLElement | I.HTMLfigure) props => Children children => Record props -> children -> JSX
-figure = typedElement @("$element" :: HTMLElement | I.HTMLfigure) false "figure"
+figure :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLfigure)) props => Children children => Record props -> children -> JSX
+figure = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLfigure)) false "figure"
 
-footer :: forall props children. Props ("$element" :: HTMLElement | I.HTMLfooter) props => Children children => Record props -> children -> JSX
-footer = typedElement @("$element" :: HTMLElement | I.HTMLfooter) false "footer"
+footer :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLfooter)) props => Children children => Record props -> children -> JSX
+footer = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLfooter)) false "footer"
 
-form :: forall props children. Props ("$element" :: HTMLFormElement | I.HTMLform) props => Children children => Record props -> children -> JSX
-form = typedElement @("$element" :: HTMLFormElement | I.HTMLform) false "form"
+form :: forall props children. Props (ExtraGlobal ("$element" :: HTMLFormElement, autofocus :: Boolean, onFormData :: Event, rel :: String | I.HTMLform)) props => Children children => Record props -> children -> JSX
+form = typedElement @(ExtraGlobal ("$element" :: HTMLFormElement, autofocus :: Boolean, onFormData :: Event, rel :: String | I.HTMLform)) false "form"
 
-h1 :: forall props children. Props ("$element" :: HTMLHeadingElement | I.HTMLh1) props => Children children => Record props -> children -> JSX
-h1 = typedElement @("$element" :: HTMLHeadingElement | I.HTMLh1) false "h1"
+h1 :: forall props children. Props (ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh1)) props => Children children => Record props -> children -> JSX
+h1 = typedElement @(ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh1)) false "h1"
 
-h2 :: forall props children. Props ("$element" :: HTMLHeadingElement | I.HTMLh2) props => Children children => Record props -> children -> JSX
-h2 = typedElement @("$element" :: HTMLHeadingElement | I.HTMLh2) false "h2"
+h2 :: forall props children. Props (ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh2)) props => Children children => Record props -> children -> JSX
+h2 = typedElement @(ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh2)) false "h2"
 
-h3 :: forall props children. Props ("$element" :: HTMLHeadingElement | I.HTMLh3) props => Children children => Record props -> children -> JSX
-h3 = typedElement @("$element" :: HTMLHeadingElement | I.HTMLh3) false "h3"
+h3 :: forall props children. Props (ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh3)) props => Children children => Record props -> children -> JSX
+h3 = typedElement @(ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh3)) false "h3"
 
-h4 :: forall props children. Props ("$element" :: HTMLHeadingElement | I.HTMLh4) props => Children children => Record props -> children -> JSX
-h4 = typedElement @("$element" :: HTMLHeadingElement | I.HTMLh4) false "h4"
+h4 :: forall props children. Props (ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh4)) props => Children children => Record props -> children -> JSX
+h4 = typedElement @(ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh4)) false "h4"
 
-h5 :: forall props children. Props ("$element" :: HTMLHeadingElement | I.HTMLh5) props => Children children => Record props -> children -> JSX
-h5 = typedElement @("$element" :: HTMLHeadingElement | I.HTMLh5) false "h5"
+h5 :: forall props children. Props (ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh5)) props => Children children => Record props -> children -> JSX
+h5 = typedElement @(ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh5)) false "h5"
 
-h6 :: forall props children. Props ("$element" :: HTMLHeadingElement | I.HTMLh6) props => Children children => Record props -> children -> JSX
-h6 = typedElement @("$element" :: HTMLHeadingElement | I.HTMLh6) false "h6"
+h6 :: forall props children. Props (ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh6)) props => Children children => Record props -> children -> JSX
+h6 = typedElement @(ExtraGlobal ("$element" :: HTMLHeadingElement, autofocus :: Boolean | I.HTMLh6)) false "h6"
 
-head :: forall props children. Props ("$element" :: HTMLHeadElement | I.HTMLhead) props => Children children => Record props -> children -> JSX
-head = typedElement @("$element" :: HTMLHeadElement | I.HTMLhead) false "head"
+head :: forall props children. Props (ExtraGlobal ("$element" :: HTMLHeadElement, autofocus :: Boolean, onScroll :: Event | I.HTMLhead)) props => Children children => Record props -> children -> JSX
+head = typedElement @(ExtraGlobal ("$element" :: HTMLHeadElement, autofocus :: Boolean, onScroll :: Event | I.HTMLhead)) false "head"
 
-header :: forall props children. Props ("$element" :: HTMLElement | I.HTMLheader) props => Children children => Record props -> children -> JSX
-header = typedElement @("$element" :: HTMLElement | I.HTMLheader) false "header"
+header :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLheader)) props => Children children => Record props -> children -> JSX
+header = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLheader)) false "header"
 
-hr :: forall props. Props ("$element" :: HTMLHRElement | I.HTMLhr) props => Record props -> JSX
-hr = typedVoidElement @("$element" :: HTMLHRElement | I.HTMLhr) "hr"
+hr :: forall props. Props (ExtraGlobal ("$element" :: HTMLHRElement, autofocus :: Boolean, onScroll :: Event | I.HTMLhr)) props => Record props -> JSX
+hr = typedVoidElement @(ExtraGlobal ("$element" :: HTMLHRElement, autofocus :: Boolean, onScroll :: Event | I.HTMLhr)) "hr"
 
-html :: forall props children. Props ("$element" :: HTMLHtmlElement | I.HTMLhtml) props => Children children => Record props -> children -> JSX
-html = typedElement @("$element" :: HTMLHtmlElement | I.HTMLhtml) false "html"
+html :: forall props children. Props (ExtraGlobal ("$element" :: HTMLHtmlElement, autofocus :: Boolean | I.HTMLhtml)) props => Children children => Record props -> children -> JSX
+html = typedElement @(ExtraGlobal ("$element" :: HTMLHtmlElement, autofocus :: Boolean | I.HTMLhtml)) false "html"
 
-i :: forall props children. Props ("$element" :: HTMLElement | I.HTMLi) props => Children children => Record props -> children -> JSX
-i = typedElement @("$element" :: HTMLElement | I.HTMLi) false "i"
+i :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLi)) props => Children children => Record props -> children -> JSX
+i = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLi)) false "i"
 
-iframe :: forall props children. Props ("$element" :: HTMLIFrameElement | I.HTMLiframe) props => Children children => Record props -> children -> JSX
-iframe = typedElement @("$element" :: HTMLIFrameElement | I.HTMLiframe) false "iframe"
+iframe :: forall props children. Props (ExtraGlobal ("$element" :: HTMLIFrameElement, autofocus :: Boolean, onScroll :: Event, allow :: String, allowFullscreen :: Boolean, loading :: String, referrerPolicy :: String | I.HTMLiframe)) props => Children children => Record props -> children -> JSX
+iframe = typedElement @(ExtraGlobal ("$element" :: HTMLIFrameElement, autofocus :: Boolean, onScroll :: Event, allow :: String, allowFullscreen :: Boolean, loading :: String, referrerPolicy :: String | I.HTMLiframe)) false "iframe"
 
-img :: forall props. Props ("$element" :: HTMLImageElement | I.HTMLimg) props => Record props -> JSX
-img = typedVoidElement @("$element" :: HTMLImageElement | I.HTMLimg) "img"
+img :: forall props. Props (ExtraGlobal ("$element" :: HTMLImageElement, autofocus :: Boolean, onScroll :: Event, decoding :: String, fetchPriority :: String, loading :: String, referrerPolicy :: String, sizes :: String, srcSet :: String | I.HTMLimg)) props => Record props -> JSX
+img = typedVoidElement @(ExtraGlobal ("$element" :: HTMLImageElement, autofocus :: Boolean, onScroll :: Event, decoding :: String, fetchPriority :: String, loading :: String, referrerPolicy :: String, sizes :: String, srcSet :: String | I.HTMLimg)) "img"
 
-input :: forall props. Props ("$element" :: HTMLInputElement | I.HTMLinput) props => Record props -> JSX
-input = typedVoidElement @("$element" :: HTMLInputElement | I.HTMLinput) "input"
+input :: forall props. Props (ExtraGlobal ("$element" :: HTMLInputElement, onScroll :: Event, capture :: String, defaultChecked :: Boolean, defaultValue :: String, dirName :: String, popoverTarget :: String, popoverTargetAction :: String, webkitdirectory :: Boolean | I.HTMLinput)) props => Record props -> JSX
+input = typedVoidElement @(ExtraGlobal ("$element" :: HTMLInputElement, onScroll :: Event, capture :: String, defaultChecked :: Boolean, defaultValue :: String, dirName :: String, popoverTarget :: String, popoverTargetAction :: String, webkitdirectory :: Boolean | I.HTMLinput)) "input"
 
-ins :: forall props children. Props ("$element" :: HTMLModElement | I.HTMLins) props => Children children => Record props -> children -> JSX
-ins = typedElement @("$element" :: HTMLModElement | I.HTMLins) false "ins"
+ins :: forall props children. Props (ExtraGlobal ("$element" :: HTMLModElement, autofocus :: Boolean, onScroll :: Event | I.HTMLins)) props => Children children => Record props -> children -> JSX
+ins = typedElement @(ExtraGlobal ("$element" :: HTMLModElement, autofocus :: Boolean, onScroll :: Event | I.HTMLins)) false "ins"
 
-kbd :: forall props children. Props ("$element" :: HTMLElement | I.HTMLkbd) props => Children children => Record props -> children -> JSX
-kbd = typedElement @("$element" :: HTMLElement | I.HTMLkbd) false "kbd"
+kbd :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLkbd)) props => Children children => Record props -> children -> JSX
+kbd = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLkbd)) false "kbd"
 
-label :: forall props children. Props ("$element" :: HTMLLabelElement | I.HTMLlabel) props => Children children => Record props -> children -> JSX
-label = typedElement @("$element" :: HTMLLabelElement | I.HTMLlabel) false "label"
+label :: forall props children. Props (ExtraGlobal ("$element" :: HTMLLabelElement, autofocus :: Boolean, onScroll :: Event | I.HTMLlabel)) props => Children children => Record props -> children -> JSX
+label = typedElement @(ExtraGlobal ("$element" :: HTMLLabelElement, autofocus :: Boolean, onScroll :: Event | I.HTMLlabel)) false "label"
 
-legend :: forall props children. Props ("$element" :: HTMLLegendElement | I.HTMLlegend) props => Children children => Record props -> children -> JSX
-legend = typedElement @("$element" :: HTMLLegendElement | I.HTMLlegend) false "legend"
+legend :: forall props children. Props (ExtraGlobal ("$element" :: HTMLLegendElement, autofocus :: Boolean, onScroll :: Event | I.HTMLlegend)) props => Children children => Record props -> children -> JSX
+legend = typedElement @(ExtraGlobal ("$element" :: HTMLLegendElement, autofocus :: Boolean, onScroll :: Event | I.HTMLlegend)) false "legend"
 
-li :: forall props children. Props ("$element" :: HTMLLIElement | I.HTMLli) props => Children children => Record props -> children -> JSX
-li = typedElement @("$element" :: HTMLLIElement | I.HTMLli) false "li"
+li :: forall props children. Props (ExtraGlobal ("$element" :: HTMLLIElement, autofocus :: Boolean | I.HTMLli)) props => Children children => Record props -> children -> JSX
+li = typedElement @(ExtraGlobal ("$element" :: HTMLLIElement, autofocus :: Boolean | I.HTMLli)) false "li"
 
-link :: forall props. Props ("$element" :: HTMLLinkElement | I.HTMLlink) props => Record props -> JSX
-link = typedVoidElement @("$element" :: HTMLLinkElement | I.HTMLlink) "link"
+link :: forall props. Props (ExtraGlobal ("$element" :: HTMLLinkElement, autofocus :: Boolean, onScroll :: Event, as :: String, blocking :: String, color :: String, disabled :: Boolean, fetchPriority :: String, imageSizes :: String, imageSrcSet :: String, integrity :: String, referrerPolicy :: String | I.HTMLlink)) props => Record props -> JSX
+link = typedVoidElement @(ExtraGlobal ("$element" :: HTMLLinkElement, autofocus :: Boolean, onScroll :: Event, as :: String, blocking :: String, color :: String, disabled :: Boolean, fetchPriority :: String, imageSizes :: String, imageSrcSet :: String, integrity :: String, referrerPolicy :: String | I.HTMLlink)) "link"
 
-main :: forall props children. Props ("$element" :: HTMLElement | I.HTMLmain) props => Children children => Record props -> children -> JSX
-main = typedElement @("$element" :: HTMLElement | I.HTMLmain) false "main"
+main :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLmain)) props => Children children => Record props -> children -> JSX
+main = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLmain)) false "main"
 
-map :: forall props children. Props ("$element" :: HTMLMapElement | I.HTMLmap) props => Children children => Record props -> children -> JSX
-map = typedElement @("$element" :: HTMLMapElement | I.HTMLmap) false "map"
+map :: forall props children. Props (ExtraGlobal ("$element" :: HTMLMapElement, autofocus :: Boolean, onScroll :: Event | I.HTMLmap)) props => Children children => Record props -> children -> JSX
+map = typedElement @(ExtraGlobal ("$element" :: HTMLMapElement, autofocus :: Boolean, onScroll :: Event | I.HTMLmap)) false "map"
 
-mark :: forall props children. Props ("$element" :: HTMLElement | I.HTMLmark) props => Children children => Record props -> children -> JSX
-mark = typedElement @("$element" :: HTMLElement | I.HTMLmark) false "mark"
+mark :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLmark)) props => Children children => Record props -> children -> JSX
+mark = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLmark)) false "mark"
 
-menu :: forall props children. Props ("$element" :: HTMLElement | I.HTMLmenu) props => Children children => Record props -> children -> JSX
-menu = typedElement @("$element" :: HTMLElement | I.HTMLmenu) false "menu"
+menu :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean | I.HTMLmenu)) props => Children children => Record props -> children -> JSX
+menu = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean | I.HTMLmenu)) false "menu"
 
-menuitem :: forall props children. Props ("$element" :: HTMLElement | I.HTMLmenuitem) props => Children children => Record props -> children -> JSX
-menuitem = typedElement @("$element" :: HTMLElement | I.HTMLmenuitem) false "menuitem"
+menuitem :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLmenuitem)) props => Children children => Record props -> children -> JSX
+menuitem = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLmenuitem)) false "menuitem"
 
-meta :: forall props. Props ("$element" :: HTMLMetaElement | I.HTMLmeta) props => Record props -> JSX
-meta = typedVoidElement @("$element" :: HTMLMetaElement | I.HTMLmeta) "meta"
+meta :: forall props. Props (ExtraGlobal ("$element" :: HTMLMetaElement, autofocus :: Boolean, onScroll :: Event, media :: String | I.HTMLmeta)) props => Record props -> JSX
+meta = typedVoidElement @(ExtraGlobal ("$element" :: HTMLMetaElement, autofocus :: Boolean, onScroll :: Event, media :: String | I.HTMLmeta)) "meta"
 
-meter :: forall props children. Props ("$element" :: HTMLMeterElement | I.HTMLmeter) props => Children children => Record props -> children -> JSX
-meter = typedElement @("$element" :: HTMLMeterElement | I.HTMLmeter) false "meter"
+meter :: forall props children. Props (ExtraGlobal ("$element" :: HTMLMeterElement, autofocus :: Boolean, onScroll :: Event | I.HTMLmeter)) props => Children children => Record props -> children -> JSX
+meter = typedElement @(ExtraGlobal ("$element" :: HTMLMeterElement, autofocus :: Boolean, onScroll :: Event | I.HTMLmeter)) false "meter"
 
-nav :: forall props children. Props ("$element" :: HTMLElement | I.HTMLnav) props => Children children => Record props -> children -> JSX
-nav = typedElement @("$element" :: HTMLElement | I.HTMLnav) false "nav"
+nav :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLnav)) props => Children children => Record props -> children -> JSX
+nav = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLnav)) false "nav"
 
-noscript :: forall props children. Props ("$element" :: HTMLElement | I.HTMLnoscript) props => Children children => Record props -> children -> JSX
-noscript = typedElement @("$element" :: HTMLElement | I.HTMLnoscript) false "noscript"
+noscript :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLnoscript)) props => Children children => Record props -> children -> JSX
+noscript = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLnoscript)) false "noscript"
 
-object :: forall props children. Props ("$element" :: HTMLObjectElement | I.HTMLobject) props => Children children => Record props -> children -> JSX
-object = typedElement @("$element" :: HTMLObjectElement | I.HTMLobject) false "object"
+object :: forall props children. Props (ExtraGlobal ("$element" :: HTMLObjectElement, autofocus :: Boolean | I.HTMLobject)) props => Children children => Record props -> children -> JSX
+object = typedElement @(ExtraGlobal ("$element" :: HTMLObjectElement, autofocus :: Boolean | I.HTMLobject)) false "object"
 
-ol :: forall props children. Props ("$element" :: HTMLOListElement | I.HTMLol) props => Children children => Record props -> children -> JSX
-ol = typedElement @("$element" :: HTMLOListElement | I.HTMLol) false "ol"
+ol :: forall props children. Props (ExtraGlobal ("$element" :: HTMLOListElement, autofocus :: Boolean | I.HTMLol)) props => Children children => Record props -> children -> JSX
+ol = typedElement @(ExtraGlobal ("$element" :: HTMLOListElement, autofocus :: Boolean | I.HTMLol)) false "ol"
 
-optgroup :: forall props children. Props ("$element" :: HTMLOptGroupElement | I.HTMLoptgroup) props => Children children => Record props -> children -> JSX
-optgroup = typedElement @("$element" :: HTMLOptGroupElement | I.HTMLoptgroup) false "optgroup"
+optgroup :: forall props children. Props (ExtraGlobal ("$element" :: HTMLOptGroupElement, autofocus :: Boolean, onScroll :: Event | I.HTMLoptgroup)) props => Children children => Record props -> children -> JSX
+optgroup = typedElement @(ExtraGlobal ("$element" :: HTMLOptGroupElement, autofocus :: Boolean, onScroll :: Event | I.HTMLoptgroup)) false "optgroup"
 
-option :: forall props children. Props ("$element" :: HTMLOptionElement | I.HTMLoption) props => Children children => Record props -> children -> JSX
-option = typedElement @("$element" :: HTMLOptionElement | I.HTMLoption) false "option"
+option :: forall props children. Props (ExtraGlobal ("$element" :: HTMLOptionElement, autofocus :: Boolean, onScroll :: Event, defaultSelected :: Boolean | I.HTMLoption)) props => Children children => Record props -> children -> JSX
+option = typedElement @(ExtraGlobal ("$element" :: HTMLOptionElement, autofocus :: Boolean, onScroll :: Event, defaultSelected :: Boolean | I.HTMLoption)) false "option"
 
-output :: forall props children. Props ("$element" :: HTMLOutputElement | I.HTMLoutput) props => Children children => Record props -> children -> JSX
-output = typedElement @("$element" :: HTMLOutputElement | I.HTMLoutput) false "output"
+output :: forall props children. Props (ExtraGlobal ("$element" :: HTMLOutputElement, autofocus :: Boolean, onScroll :: Event | I.HTMLoutput)) props => Children children => Record props -> children -> JSX
+output = typedElement @(ExtraGlobal ("$element" :: HTMLOutputElement, autofocus :: Boolean, onScroll :: Event | I.HTMLoutput)) false "output"
 
-p :: forall props children. Props ("$element" :: HTMLParagraphElement | I.HTMLp) props => Children children => Record props -> children -> JSX
-p = typedElement @("$element" :: HTMLParagraphElement | I.HTMLp) false "p"
+p :: forall props children. Props (ExtraGlobal ("$element" :: HTMLParagraphElement, autofocus :: Boolean | I.HTMLp)) props => Children children => Record props -> children -> JSX
+p = typedElement @(ExtraGlobal ("$element" :: HTMLParagraphElement, autofocus :: Boolean | I.HTMLp)) false "p"
 
-param :: forall props. Props ("$element" :: HTMLParamElement | I.HTMLparam) props => Record props -> JSX
-param = typedVoidElement @("$element" :: HTMLParamElement | I.HTMLparam) "param"
+param :: forall props. Props (ExtraGlobal ("$element" :: HTMLParamElement, autofocus :: Boolean, onScroll :: Event | I.HTMLparam)) props => Record props -> JSX
+param = typedVoidElement @(ExtraGlobal ("$element" :: HTMLParamElement, autofocus :: Boolean, onScroll :: Event | I.HTMLparam)) "param"
 
-picture :: forall props children. Props ("$element" :: HTMLElement | I.Interactive ()) props => Children children => Record props -> children -> JSX
-picture = typedElement @("$element" :: HTMLElement | I.Interactive ()) false "picture"
+picture :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.Interactive ())) props => Children children => Record props -> children -> JSX
+picture = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.Interactive ())) false "picture"
 
-pre :: forall props children. Props ("$element" :: HTMLPreElement | I.HTMLpre) props => Children children => Record props -> children -> JSX
-pre = typedElement @("$element" :: HTMLPreElement | I.HTMLpre) false "pre"
+pre :: forall props children. Props (ExtraGlobal ("$element" :: HTMLPreElement, autofocus :: Boolean | I.HTMLpre)) props => Children children => Record props -> children -> JSX
+pre = typedElement @(ExtraGlobal ("$element" :: HTMLPreElement, autofocus :: Boolean | I.HTMLpre)) false "pre"
 
-progress :: forall props children. Props ("$element" :: HTMLProgressElement | I.HTMLprogress) props => Children children => Record props -> children -> JSX
-progress = typedElement @("$element" :: HTMLProgressElement | I.HTMLprogress) false "progress"
+progress :: forall props children. Props (ExtraGlobal ("$element" :: HTMLProgressElement, autofocus :: Boolean, onScroll :: Event | I.HTMLprogress)) props => Children children => Record props -> children -> JSX
+progress = typedElement @(ExtraGlobal ("$element" :: HTMLProgressElement, autofocus :: Boolean, onScroll :: Event | I.HTMLprogress)) false "progress"
 
-q :: forall props children. Props ("$element" :: HTMLQuoteElement | I.HTMLq) props => Children children => Record props -> children -> JSX
-q = typedElement @("$element" :: HTMLQuoteElement | I.HTMLq) false "q"
+q :: forall props children. Props (ExtraGlobal ("$element" :: HTMLQuoteElement, autofocus :: Boolean, onScroll :: Event | I.HTMLq)) props => Children children => Record props -> children -> JSX
+q = typedElement @(ExtraGlobal ("$element" :: HTMLQuoteElement, autofocus :: Boolean, onScroll :: Event | I.HTMLq)) false "q"
 
-rp :: forall props children. Props ("$element" :: HTMLElement | I.HTMLrp) props => Children children => Record props -> children -> JSX
-rp = typedElement @("$element" :: HTMLElement | I.HTMLrp) false "rp"
+rp :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLrp)) props => Children children => Record props -> children -> JSX
+rp = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLrp)) false "rp"
 
-rt :: forall props children. Props ("$element" :: HTMLElement | I.HTMLrt) props => Children children => Record props -> children -> JSX
-rt = typedElement @("$element" :: HTMLElement | I.HTMLrt) false "rt"
+rt :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLrt)) props => Children children => Record props -> children -> JSX
+rt = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLrt)) false "rt"
 
-ruby :: forall props children. Props ("$element" :: HTMLElement | I.HTMLruby) props => Children children => Record props -> children -> JSX
-ruby = typedElement @("$element" :: HTMLElement | I.HTMLruby) false "ruby"
+ruby :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLruby)) props => Children children => Record props -> children -> JSX
+ruby = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLruby)) false "ruby"
 
-samp :: forall props children. Props ("$element" :: HTMLElement | I.HTMLsamp) props => Children children => Record props -> children -> JSX
-samp = typedElement @("$element" :: HTMLElement | I.HTMLsamp) false "samp"
+samp :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsamp)) props => Children children => Record props -> children -> JSX
+samp = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsamp)) false "samp"
 
-script :: forall props children. Props ("$element" :: HTMLScriptElement | I.HTMLscript) props => Children children => Record props -> children -> JSX
-script = typedElement @("$element" :: HTMLScriptElement | I.HTMLscript) false "script"
+script :: forall props children. Props (ExtraGlobal ("$element" :: HTMLScriptElement, autofocus :: Boolean, onScroll :: Event, blocking :: String, crossOrigin :: CrossOriginValue, fetchPriority :: String, integrity :: String, noModule :: Boolean, referrerPolicy :: String | I.HTMLscript)) props => Children children => Record props -> children -> JSX
+script = typedElement @(ExtraGlobal ("$element" :: HTMLScriptElement, autofocus :: Boolean, onScroll :: Event, blocking :: String, crossOrigin :: CrossOriginValue, fetchPriority :: String, integrity :: String, noModule :: Boolean, referrerPolicy :: String | I.HTMLscript)) false "script"
 
-search :: forall props children. Props ("$element" :: HTMLElement | I.Interactive ()) props => Children children => Record props -> children -> JSX
-search = typedElement @("$element" :: HTMLElement | I.Interactive ()) false "search"
+search :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.Interactive ())) props => Children children => Record props -> children -> JSX
+search = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.Interactive ())) false "search"
 
-section :: forall props children. Props ("$element" :: HTMLElement | I.HTMLsection) props => Children children => Record props -> children -> JSX
-section = typedElement @("$element" :: HTMLElement | I.HTMLsection) false "section"
+section :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsection)) props => Children children => Record props -> children -> JSX
+section = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsection)) false "section"
 
-select :: forall props children. Props ("$element" :: HTMLSelectElement | I.HTMLselect) props => Children children => Record props -> children -> JSX
-select = typedElement @("$element" :: HTMLSelectElement | I.HTMLselect) false "select"
+select :: forall props children. Props (ExtraGlobal ("$element" :: HTMLSelectElement, autocomplete :: AutocompleteType | I.HTMLselect)) props => Children children => Record props -> children -> JSX
+select = typedElement @(ExtraGlobal ("$element" :: HTMLSelectElement, autocomplete :: AutocompleteType | I.HTMLselect)) false "select"
 
-slot :: forall props children. Props ("$element" :: HTMLElement | I.Interactive ()) props => Children children => Record props -> children -> JSX
-slot = typedElement @("$element" :: HTMLElement | I.Interactive ()) false "slot"
+slot :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event, name :: String, onSlotChange :: Event | I.Interactive ())) props => Children children => Record props -> children -> JSX
+slot = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event, name :: String, onSlotChange :: Event | I.Interactive ())) false "slot"
 
-small :: forall props children. Props ("$element" :: HTMLElement | I.HTMLsmall) props => Children children => Record props -> children -> JSX
-small = typedElement @("$element" :: HTMLElement | I.HTMLsmall) false "small"
+small :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsmall)) props => Children children => Record props -> children -> JSX
+small = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsmall)) false "small"
 
-source :: forall props. Props ("$element" :: HTMLSourceElement | I.HTMLsource) props => Record props -> JSX
-source = typedVoidElement @("$element" :: HTMLSourceElement | I.HTMLsource) "source"
+source :: forall props. Props (ExtraGlobal ("$element" :: HTMLSourceElement, autofocus :: Boolean, onScroll :: Event, height :: Int, sizes :: String, srcSet :: String, width :: Int | I.HTMLsource)) props => Record props -> JSX
+source = typedVoidElement @(ExtraGlobal ("$element" :: HTMLSourceElement, autofocus :: Boolean, onScroll :: Event, height :: Int, sizes :: String, srcSet :: String, width :: Int | I.HTMLsource)) "source"
 
-span :: forall props children. Props ("$element" :: HTMLSpanElement | I.HTMLspan) props => Children children => Record props -> children -> JSX
-span = typedElement @("$element" :: HTMLSpanElement | I.HTMLspan) false "span"
+span :: forall props children. Props (ExtraGlobal ("$element" :: HTMLSpanElement, autofocus :: Boolean, onScroll :: Event | I.HTMLspan)) props => Children children => Record props -> children -> JSX
+span = typedElement @(ExtraGlobal ("$element" :: HTMLSpanElement, autofocus :: Boolean, onScroll :: Event | I.HTMLspan)) false "span"
 
-strong :: forall props children. Props ("$element" :: HTMLElement | I.HTMLstrong) props => Children children => Record props -> children -> JSX
-strong = typedElement @("$element" :: HTMLElement | I.HTMLstrong) false "strong"
+strong :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLstrong)) props => Children children => Record props -> children -> JSX
+strong = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLstrong)) false "strong"
 
-style :: forall props children. Props ("$element" :: HTMLStyleElement | I.HTMLstyle) props => Children children => Record props -> children -> JSX
-style = typedElement @("$element" :: HTMLStyleElement | I.HTMLstyle) false "style"
+style :: forall props children. Props (ExtraGlobal ("$element" :: HTMLStyleElement, autofocus :: Boolean, onScroll :: Event, blocking :: String | I.HTMLstyle)) props => Children children => Record props -> children -> JSX
+style = typedElement @(ExtraGlobal ("$element" :: HTMLStyleElement, autofocus :: Boolean, onScroll :: Event, blocking :: String | I.HTMLstyle)) false "style"
 
-sub :: forall props children. Props ("$element" :: HTMLElement | I.HTMLsub) props => Children children => Record props -> children -> JSX
-sub = typedElement @("$element" :: HTMLElement | I.HTMLsub) false "sub"
+sub :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsub)) props => Children children => Record props -> children -> JSX
+sub = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsub)) false "sub"
 
-summary :: forall props children. Props ("$element" :: HTMLElement | I.HTMLsummary) props => Children children => Record props -> children -> JSX
-summary = typedElement @("$element" :: HTMLElement | I.HTMLsummary) false "summary"
+summary :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsummary)) props => Children children => Record props -> children -> JSX
+summary = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsummary)) false "summary"
 
-sup :: forall props children. Props ("$element" :: HTMLElement | I.HTMLsup) props => Children children => Record props -> children -> JSX
-sup = typedElement @("$element" :: HTMLElement | I.HTMLsup) false "sup"
+sup :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsup)) props => Children children => Record props -> children -> JSX
+sup = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLsup)) false "sup"
 
-table :: forall props children. Props ("$element" :: HTMLTableElement | I.HTMLtable) props => Children children => Record props -> children -> JSX
-table = typedElement @("$element" :: HTMLTableElement | I.HTMLtable) false "table"
+table :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTableElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtable)) props => Children children => Record props -> children -> JSX
+table = typedElement @(ExtraGlobal ("$element" :: HTMLTableElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtable)) false "table"
 
-tbody :: forall props children. Props ("$element" :: HTMLTableSectionElement | I.HTMLtbody) props => Children children => Record props -> children -> JSX
-tbody = typedElement @("$element" :: HTMLTableSectionElement | I.HTMLtbody) false "tbody"
+tbody :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTableSectionElement, autofocus :: Boolean | I.HTMLtbody)) props => Children children => Record props -> children -> JSX
+tbody = typedElement @(ExtraGlobal ("$element" :: HTMLTableSectionElement, autofocus :: Boolean | I.HTMLtbody)) false "tbody"
 
-td :: forall props children. Props ("$element" :: HTMLTableDataCellElement | I.HTMLtd) props => Children children => Record props -> children -> JSX
-td = typedElement @("$element" :: HTMLTableDataCellElement | I.HTMLtd) false "td"
+td :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTableDataCellElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtd)) props => Children children => Record props -> children -> JSX
+td = typedElement @(ExtraGlobal ("$element" :: HTMLTableDataCellElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtd)) false "td"
 
-template :: forall props children. Props ("$element" :: HTMLTemplateElement | I.Interactive ()) props => Children children => Record props -> children -> JSX
-template = typedElement @("$element" :: HTMLTemplateElement | I.Interactive ()) false "template"
+template :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTemplateElement, autofocus :: Boolean, onScroll :: Event, shadowRootClonable :: Boolean, shadowRootDelegatesFocus :: Boolean, shadowRootMode :: String, shadowRootSerializable :: Boolean | I.Interactive ())) props => Children children => Record props -> children -> JSX
+template = typedElement @(ExtraGlobal ("$element" :: HTMLTemplateElement, autofocus :: Boolean, onScroll :: Event, shadowRootClonable :: Boolean, shadowRootDelegatesFocus :: Boolean, shadowRootMode :: String, shadowRootSerializable :: Boolean | I.Interactive ())) false "template"
 
-textarea :: forall props children. Props ("$element" :: HTMLTextAreaElement | I.HTMLtextarea) props => Children children => Record props -> children -> JSX
-textarea = typedElement @("$element" :: HTMLTextAreaElement | I.HTMLtextarea) false "textarea"
+textarea :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTextAreaElement, autocomplete :: AutocompleteType, defaultValue :: String, dirName :: String, minLength :: Int | I.HTMLtextarea)) props => Children children => Record props -> children -> JSX
+textarea = typedElement @(ExtraGlobal ("$element" :: HTMLTextAreaElement, autocomplete :: AutocompleteType, defaultValue :: String, dirName :: String, minLength :: Int | I.HTMLtextarea)) false "textarea"
 
-tfoot :: forall props children. Props ("$element" :: HTMLTableSectionElement | I.HTMLtfoot) props => Children children => Record props -> children -> JSX
-tfoot = typedElement @("$element" :: HTMLTableSectionElement | I.HTMLtfoot) false "tfoot"
+tfoot :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTableSectionElement, autofocus :: Boolean | I.HTMLtfoot)) props => Children children => Record props -> children -> JSX
+tfoot = typedElement @(ExtraGlobal ("$element" :: HTMLTableSectionElement, autofocus :: Boolean | I.HTMLtfoot)) false "tfoot"
 
-th :: forall props children. Props ("$element" :: HTMLTableHeaderCellElement | I.HTMLth) props => Children children => Record props -> children -> JSX
-th = typedElement @("$element" :: HTMLTableHeaderCellElement | I.HTMLth) false "th"
+th :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTableHeaderCellElement, autofocus :: Boolean, onScroll :: Event | I.HTMLth)) props => Children children => Record props -> children -> JSX
+th = typedElement @(ExtraGlobal ("$element" :: HTMLTableHeaderCellElement, autofocus :: Boolean, onScroll :: Event | I.HTMLth)) false "th"
 
-thead :: forall props children. Props ("$element" :: HTMLTableSectionElement | I.HTMLthead) props => Children children => Record props -> children -> JSX
-thead = typedElement @("$element" :: HTMLTableSectionElement | I.HTMLthead) false "thead"
+thead :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTableSectionElement, autofocus :: Boolean, onScroll :: Event | I.HTMLthead)) props => Children children => Record props -> children -> JSX
+thead = typedElement @(ExtraGlobal ("$element" :: HTMLTableSectionElement, autofocus :: Boolean, onScroll :: Event | I.HTMLthead)) false "thead"
 
-time :: forall props children. Props ("$element" :: HTMLTimeElement | I.HTMLtime) props => Children children => Record props -> children -> JSX
-time = typedElement @("$element" :: HTMLTimeElement | I.HTMLtime) false "time"
+time :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTimeElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtime)) props => Children children => Record props -> children -> JSX
+time = typedElement @(ExtraGlobal ("$element" :: HTMLTimeElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtime)) false "time"
 
-title :: forall props children. Props ("$element" :: HTMLTitleElement | I.HTMLtitle) props => Children children => Record props -> children -> JSX
-title = typedElement @("$element" :: HTMLTitleElement | I.HTMLtitle) false "title"
+title :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTitleElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtitle)) props => Children children => Record props -> children -> JSX
+title = typedElement @(ExtraGlobal ("$element" :: HTMLTitleElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtitle)) false "title"
 
-tr :: forall props children. Props ("$element" :: HTMLTableRowElement | I.HTMLtr) props => Children children => Record props -> children -> JSX
-tr = typedElement @("$element" :: HTMLTableRowElement | I.HTMLtr) false "tr"
+tr :: forall props children. Props (ExtraGlobal ("$element" :: HTMLTableRowElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtr)) props => Children children => Record props -> children -> JSX
+tr = typedElement @(ExtraGlobal ("$element" :: HTMLTableRowElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtr)) false "tr"
 
-track :: forall props. Props ("$element" :: HTMLTrackElement | I.HTMLtrack) props => Record props -> JSX
-track = typedVoidElement @("$element" :: HTMLTrackElement | I.HTMLtrack) "track"
+track :: forall props. Props (ExtraGlobal ("$element" :: HTMLTrackElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtrack)) props => Record props -> JSX
+track = typedVoidElement @(ExtraGlobal ("$element" :: HTMLTrackElement, autofocus :: Boolean, onScroll :: Event | I.HTMLtrack)) "track"
 
-u :: forall props children. Props ("$element" :: HTMLElement | I.HTMLu) props => Children children => Record props -> children -> JSX
-u = typedElement @("$element" :: HTMLElement | I.HTMLu) false "u"
+u :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLu)) props => Children children => Record props -> children -> JSX
+u = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLu)) false "u"
 
-ul :: forall props children. Props ("$element" :: HTMLUListElement | I.HTMLul) props => Children children => Record props -> children -> JSX
-ul = typedElement @("$element" :: HTMLUListElement | I.HTMLul) false "ul"
+ul :: forall props children. Props (ExtraGlobal ("$element" :: HTMLUListElement, autofocus :: Boolean | I.HTMLul)) props => Children children => Record props -> children -> JSX
+ul = typedElement @(ExtraGlobal ("$element" :: HTMLUListElement, autofocus :: Boolean | I.HTMLul)) false "ul"
 
-var :: forall props children. Props ("$element" :: HTMLElement | I.HTMLvar) props => Children children => Record props -> children -> JSX
-var = typedElement @("$element" :: HTMLElement | I.HTMLvar) false "var"
+var :: forall props children. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLvar)) props => Children children => Record props -> children -> JSX
+var = typedElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLvar)) false "var"
 
-video :: forall props children. Props ("$element" :: HTMLVideoElement | I.HTMLvideo) props => Children children => Record props -> children -> JSX
-video = typedElement @("$element" :: HTMLVideoElement | I.HTMLvideo) false "video"
+video :: forall props children. Props (ExtraGlobal ("$element" :: HTMLVideoElement, autofocus :: Boolean, onScroll :: Event, controlsList :: String, crossOrigin :: CrossOriginValue, defaultMuted :: Boolean, disablePictureInPicture :: Boolean, disableRemotePlayback :: Boolean, playsInline :: Boolean | I.HTMLvideo)) props => Children children => Record props -> children -> JSX
+video = typedElement @(ExtraGlobal ("$element" :: HTMLVideoElement, autofocus :: Boolean, onScroll :: Event, controlsList :: String, crossOrigin :: CrossOriginValue, defaultMuted :: Boolean, disablePictureInPicture :: Boolean, disableRemotePlayback :: Boolean, playsInline :: Boolean | I.HTMLvideo)) false "video"
 
-wbr :: forall props. Props ("$element" :: HTMLElement | I.HTMLwbr) props => Record props -> JSX
-wbr = typedVoidElement @("$element" :: HTMLElement | I.HTMLwbr) "wbr"
+wbr :: forall props. Props (ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLwbr)) props => Record props -> JSX
+wbr = typedVoidElement @(ExtraGlobal ("$element" :: HTMLElement, autofocus :: Boolean, onScroll :: Event | I.HTMLwbr)) "wbr"

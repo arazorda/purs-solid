@@ -26,10 +26,34 @@ const entry = (workspace, options) => {
 };
 write("purs/spago.yaml", "package:\n  name: not-purs-backend-es\nworkspace:\n  packageSet:\n    registry: 1.0.0\n");
 write("purs/output/App/index.js", "");
+write("purs/output/App.Doc/index.js", "");
+write("purs/output/App.Setup/index.js", "");
+write("purs/output/App.RenderSetup/index.js", "");
+write("purs/output/App.Css/foreign.js", 'import "./app.css";\nexport const x = 1;\n');
+write("purs/output/App.Css/index.js", 'import { x } from "./foreign.js";\nexport { x };\n');
+write("purs/output/App.Other/foreign.js", "export const x = 1;\n");
+write("purs/output/App.Other/index.js", 'import { x } from "./foreign.js";\nexport { x };\n');
 write("es/spago.yaml", "workspace:\n  backend:\n    cmd: purs-backend-es\n");
 write("es/output-es/App/index.js", "");
 catches("the app is looked up in the wrong output folder", ["purs", "es"].map((dir) => /output[^/]*\/App/.exec(entry(dir, { start: true }))?.[0]), ["output/App", "output-es/App"]);
 catches("an app that isn't compiled fails deep inside Vite", entry("purs", { start: { app: "Missing.App" } }).startsWith("purs-solid/vite: start.app is Missing.App, but"), true);
+plugin("purs-solid", { start: { app: "App", document: "App.Doc", serverSetup: "App.Setup", clientSetup: "App.Setup", serverRenderSetup: "App.RenderSetup" } }).config({ root: join(root, "purs") });
+catches(
+  "start.document or setup entries aren't wrapped as shims",
+  [
+    readFileSync(join(root, "purs", "node_modules", ".purs-solid", "document.js"), "utf8").includes("document(() => props.children)()"),
+    readFileSync(join(root, "purs", "node_modules", ".purs-solid", "serverSetup.js"), "utf8").includes("serverSetup();"),
+    readFileSync(join(root, "purs", "node_modules", ".purs-solid", "clientSetup.js"), "utf8").includes("clientSetup();"),
+    readFileSync(join(root, "purs", "node_modules", ".purs-solid", "serverRenderSetup.js"), "utf8").includes("export { serverRenderSetup as default }"),
+  ],
+  [true, true, true, true]
+);
+
+const shake = (id, code) => plugin("purs-solid:shake").transform.handler.call({ environment: { config: { consumer: "client" } } }, code, join(root, id));
+catches("a CSS import in foreign.js is marked side-effect-free", shake("purs/output/App.Css/foreign.js", 'import "./app.css";\nexport const x = 1;\n'), null);
+catches("index.js importing a side-effecting foreign.js is marked side-effect-free", shake("purs/output/App.Css/index.js", 'import { x } from "./foreign.js";\nexport { x };\n'), null);
+catches("a normal foreign.js loses tree-shaking", shake("purs/output/App.Other/foreign.js", "export const x = 1;\n")?.moduleSideEffects, false);
+catches("a normal index.js loses tree-shaking", shake("purs/output/App.Other/index.js", 'import { x } from "./foreign.js";\nexport { x };\n')?.moduleSideEffects, false);
 
 const split = (code) => plugin("purs-solid:lazy").transform.handler(code)?.code;
 const imports = 'import * as Solid$dComponent from "../Solid.Component/index.js";\nimport * as App$dPage from "../App.Page/index.js";\n';

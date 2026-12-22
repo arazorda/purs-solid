@@ -17,7 +17,7 @@ import Solid.Reactivity (createEffect_)
 import Solid.Setup (createRoot)
 import Solid.Signal (createSignal, get)
 import Solid.Signal as Signal
-import Solid.Store (at, createAsyncStore, createOptimisticStore, createProjection, createSelector, createStore, eachWhere, filter, focus, items, modify, push, reconcile, set, snapshot, update, value)
+import Solid.Store (at, atIndex, createAsyncStore, createOptimisticStore, createProjection, createProjectionWith, createSelector, createSelectorBy, createStore, each, eachWhere, filter, focus, insertAt, items, modify, push, reconcile, reconcileRecord, removeAt, set, snapshot, swap, unshift, update, value)
 import Test.Solid (catches, click, element, logged, mount, newLog, settle, shows, wait, write)
 import Test.Spec (Spec, describe)
 import Test.Spec.Assertions (shouldEqual)
@@ -128,3 +128,29 @@ spec = describe "stores" do
     wait 20.0
     shows "<p>2done by ada</p>" view
     liftEffect view.dispose
+
+  catches "store array/record combinators, Monoid mempty, reconcileRecord with changing id, or createSelectorBy fail" do
+    store /\ setStore <- liftEffect $ createStore { rows: [ 1, 2, 3 ], meta: { id: 1, a: 1, b: 2 } }
+    update setStore $ mempty
+      <> at @"rows" (unshift 0 <> insertAt 2 9 <> atIndex 2 (set 10) <> removeAt 0 <> swap 0 1 <> each (modify (_ * 2)))
+      <> at @"meta" (reconcileRecord { id: 2, a: 1, b: 9 })
+    settle
+    liftEffect (snapshot store) >>= shouldEqual { rows: [ 20, 2, 4, 6 ], meta: { id: 2, a: 1, b: 9 } }
+
+    source /\ setSource <- liftEffect $ createSignal { list: [ { slug: "a", n: 1 }, { slug: "b", n: 2 } ] }
+    proj /\ disposeProj <- liftEffect $ createRoot \d -> (_ /\ d) <$> createProjectionWith { key: "slug", name: "proj" } source
+    Signal.set setSource { list: [ { slug: "b", n: 20 }, { slug: "a", n: 1 } ] }
+    settle
+    liftEffect (snapshot proj) >>= shouldEqual { list: [ { slug: "b", n: 20 }, { slug: "a", n: 1 } ] }
+    liftEffect disposeProj
+
+    selected /\ setSelected <- liftEffect $ createSignal Open
+    log <- newLog
+    dispose <- liftEffect $ createRoot \dispose -> dispose <$ do
+      isSel <- createSelectorBy describeStatus selected
+      createEffect_ (isSel Open) \on -> write log ("open " <> show on)
+      createEffect_ (isSel (Done { by: Just "ada" })) \on -> write log ("ada " <> show on)
+    logged [ "open true", "ada false" ] log
+    Signal.set setSelected (Done { by: Just "ada" })
+    logged [ "open false", "ada true" ] log
+    liftEffect dispose

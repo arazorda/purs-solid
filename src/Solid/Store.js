@@ -1,5 +1,6 @@
 import {
   $PROXY,
+  createMemo,
   createOptimisticStore,
   createProjection,
   createStore,
@@ -24,23 +25,30 @@ const prepare = (value) => {
   return value;
 };
 
-const parts = ([store, setter]) => ({
+const parts = ([store, setter], target = store) => ({
   store: () => store,
   setter,
   // Errors surface where the store is read.
-  refresh: () => { refresh(store).catch(() => {}); },
+  refresh: () => { refresh(target).catch(() => {}); },
 });
 
 export const createStoreImpl = (initial) => parts(createStore(prepare(initial)));
 
 export const createOptimisticStoreImpl = (initial) => parts(createOptimisticStore(prepare(initial)));
 
-export const createProjectionImpl = (source) => {
-  const store = createProjection(() => prepare(source()));
+export const createProjectionImpl = (options, source) => {
+  const store = createProjection(() => prepare(source()), null, options);
   return () => store;
 };
 
-export const createAsyncStoreImpl = (load) => parts(createOptimisticStore(() => load().then(prepare)));
+export const createAsyncStoreImpl = ({ onClient, options }, run) => {
+  const { ssr: { encode, decode } = onClient, deferStream, ...rest } = options;
+  if (!decode) {
+    return parts(createOptimisticStore(() => run(encode)().then(prepare), null, { ...rest, deferStream, ssrSource: "client" }));
+  }
+  const source = createMemo(() => run(encode)(), { name: rest.name, deferStream, ssrSource: "server" });
+  return parts(createOptimisticStore(() => prepare(decode(source())()), null, rest), source);
+};
 
 // A store is a function returning its node, like an `Accessor`.
 export const focusImpl = (label) => (store) => () => store()[label];
@@ -78,12 +86,42 @@ export const appendUpdate = (first) => (second) => (ref) => {
   second(ref);
 };
 
+export const memptyUpdate = () => {};
+
 export const atImpl = (label) => (update) => (ref) => update(field(ref, label));
+
+export const atIndex = (index) => (update) => (ref) => {
+  const array = ref.get();
+  if (index >= 0 && index < array.length) update(field(ref, index));
+};
 
 export const modify = (f) => (ref) => ref.set(prepare(f(plain(ref.get()))));
 
 export const push = (element) => (ref) => {
   ref.get().push(prepare(element));
+};
+
+export const unshift = (element) => (ref) => {
+  ref.get().unshift(prepare(element));
+};
+
+export const insertAt = (index) => (element) => (ref) => {
+  const array = ref.get();
+  if (index >= 0 && index <= array.length) array.splice(index, 0, prepare(element));
+};
+
+export const removeAt = (index) => (ref) => {
+  const array = ref.get();
+  if (index >= 0 && index < array.length) array.splice(index, 1);
+};
+
+export const swap = (i) => (j) => (ref) => {
+  const array = ref.get();
+  if (i >= 0 && i < array.length && j >= 0 && j < array.length && i !== j) {
+    const tmp = array[i];
+    array[i] = array[j];
+    array[j] = tmp;
+  }
 };
 
 export const filter = (keep) => (ref) => {
@@ -93,6 +131,11 @@ export const filter = (keep) => (ref) => {
     if (array[i] !== element) array[i] = element;
   });
   array.length = kept.length;
+};
+
+export const each = (update) => (ref) => {
+  const array = ref.get();
+  for (let i = 0; i < array.length; i += 1) update(field(ref, i));
 };
 
 export const eachWhere = (matches) => (update) => (ref) => {
@@ -105,8 +148,12 @@ export const reconcileImpl = (key) => (next) => (ref) => {
   reconcile(prepare(next), key)(ref.get());
 };
 
-export const createSelectorImpl = (source) => {
+export const reconcileRecord = (next) => (ref) => {
+  reconcile(prepare(next), null)(ref.get());
+};
+
+export const createSelectorImpl = (toKey, source) => {
   // The prefix keeps keys such as "__proto__" ordinary.
-  const selected = createProjection(() => ({ [`key:${source()}`]: true }));
-  return (key) => () => selected[`key:${key}`] === true;
+  const selected = createProjection(() => ({ [`key:${toKey(source())}`]: true }));
+  return (key) => () => selected[`key:${toKey(key)}`] === true;
 };

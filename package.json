@@ -7,6 +7,11 @@
   "exports": {
     "./vite": "./vite/index.mjs"
   },
+  "files": [
+    "vite/",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "test": "npm run test:client && npm run test:server",
     "test:client": "NODE_OPTIONS='--conditions=browser --conditions=development --import=./test/setup-dom.mjs' spago test -p purs-solid",

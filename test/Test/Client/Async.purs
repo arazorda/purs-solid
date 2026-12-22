@@ -3,13 +3,14 @@ module Test.Client.Async (spec) where
 import Prelude
 
 import Data.Either (isLeft)
+import Data.Maybe (Maybe(..))
 import Data.Tuple.Nested ((/\))
 import Effect.Aff (Aff, Milliseconds(..), delay, error, launchAff_, throwError, try)
 import Effect.Aff.Class (liftAff)
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
 import Solid.Action (action)
-import Solid.Async (createAsync, createAsyncWith, isPending, resolve, serialized)
+import Solid.Async (createAsync, createAsyncWith, createAsyncWithInitial, createDeferred, createDeferredWith, isPending, resolve, serialized, until, untilJust, untilWith)
 import Solid.Control as C
 import Solid.DOM.HTML as H
 import Solid.JSX (text)
@@ -111,4 +112,33 @@ spec = describe "async" do
     click "button" view
     wait 5.0
     shows "<button>7</button>" view
+    liftEffect view.dispose
+
+  catches "createAsyncWithInitial, createDeferred, createDeferredWith, or untilWith misbehave" do
+    ready /\ setReady <- liftEffect $ createSignal false
+    never /\ _ <- liftEffect $ createSignal false
+    found /\ setFound <- liftEffect $ createSignal (Nothing :: Maybe String)
+    liftEffect $ launchAff_ $ after 5.0 unit *> set setReady true *> set setFound (Just "ok")
+    until ready
+    untilJust {} found >>= shouldEqual "ok"
+    timedOut <- try (untilWith { timeout: 5 } never)
+    isLeft timedOut `shouldEqual` true
+
+    step /\ setStep <- liftEffect $ createSignal 1
+    view <- mount $ setup do
+      initial /\ _ <- createAsyncWithInitial {} "placeholder" (pure (after 10.0 "loaded"))
+      deferred /\ _ <- createDeferred (pure (after 5.0 "deferred"))
+      lagging /\ _ <- createDeferredWith { name: "lagging" } (step <#> \n -> after 10.0 ("v" <> show n))
+      pure $ H.div {}
+        [ H.span {} initial
+        , C.await (text "...") deferred (H.b {})
+        , C.await (text "lag-init") lagging \v -> H.i { class: { pending: isPending v } } v
+        ]
+    shows "<div><span>placeholder</span>...lag-init</div>" view
+    wait 20.0
+    shows "<div><span>loaded</span><b>deferred</b><i>v1</i></div>" view
+    set setStep 2
+    shows "<div><span>loaded</span><b>deferred</b><i class=\"pending\">v1</i></div>" view
+    wait 20.0
+    shows "<div><span>loaded</span><b>deferred</b><i class=\"\">v2</i></div>" view
     liftEffect view.dispose

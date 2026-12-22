@@ -1,6 +1,7 @@
 module Solid.Context
   ( Context
   , createContext
+  , createRequiredContext
   , useContext
   , provide
   ) where
@@ -16,6 +17,10 @@ type role Context nominal
 
 -- | Define it at the top level with its default value.
 foreign import createContext :: forall a. a -> Context a
+
+-- | Define a context without a default (for signals, stores, and services).
+-- | Reading it outside a `provide` throws `ContextNotFoundError`.
+foreign import createRequiredContext :: forall a. String -> Context a
 
 -- | The nearest provided value, or the default.
 useContext :: forall a. Context a -> Setup a

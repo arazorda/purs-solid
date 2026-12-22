@@ -2,74 +2,125 @@
 module Solid.DOM.SVG where
 
 import DOM.HTML.Indexed as I
+import Solid.DOM.AttrValue (SvgValue)
 import Solid.Internal.Props (class Children, class Props, typedElement)
 import Solid.JSX (JSX)
 import Web.DOM.Element (Element)
+import Web.Event.Event (Event)
 
 type SVGAttributes = I.InteractiveEvents
   ( "$element" :: Element
   , class :: String
-  , height :: String
+  , height :: SvgValue
   , href :: String
   , id :: String
   , lang :: String
+  , onAnimationCancel :: Event
+  , onAnimationEnd :: Event
+  , onAnimationIteration :: Event
+  , onAnimationStart :: Event
+  , onTransitionCancel :: Event
+  , onTransitionRun :: Event
+  , onTransitionStart :: Event
   , style :: String
   , tabIndex :: Int
-  , width :: String
+  , width :: SvgValue
+  , alignmentBaseline :: String
+  , attributeName :: String
+  , baselineShift :: String
+  , begin :: String
+  , calcMode :: String
   , clipPath :: String
+  , clipPathUnits :: String
   , clipRule :: String
-  , cx :: String
-  , cy :: String
+  , colorInterpolationFilters :: String
+  , cx :: SvgValue
+  , cy :: SvgValue
   , d :: String
   , display :: String
   , dominantBaseline :: String
-  , dx :: String
-  , dy :: String
+  , dur :: String
+  , dx :: SvgValue
+  , dy :: SvgValue
   , fill :: String
-  , fillOpacity :: String
+  , fillOpacity :: SvgValue
   , fillRule :: String
   , filter :: String
+  , floodColor :: String
+  , floodOpacity :: SvgValue
+  , focusable :: String
   , fontFamily :: String
-  , fontSize :: String
+  , fontSize :: SvgValue
   , fontWeight :: String
-  , fx :: String
-  , fy :: String
+  , from :: String
+  , fx :: SvgValue
+  , fy :: SvgValue
   , gradientTransform :: String
   , gradientUnits :: String
+  , imageRendering :: String
+  , "in" :: String
+  , in2 :: String
+  , keyTimes :: String
+  , lengthAdjust :: String
+  , letterSpacing :: String
   , markerEnd :: String
+  , markerHeight :: SvgValue
   , markerMid :: String
   , markerStart :: String
+  , markerUnits :: String
+  , markerWidth :: SvgValue
   , mask :: String
-  , offset :: String
-  , opacity :: String
-  , pathLength :: String
+  , maskContentUnits :: String
+  , maskUnits :: String
+  , mode :: String
+  , offset :: SvgValue
+  , opacity :: SvgValue
+  , orient :: String
+  , pathLength :: SvgValue
+  , patternContentUnits :: String
+  , patternTransform :: String
   , patternUnits :: String
   , pointerEvents :: String
   , points :: String
   , preserveAspectRatio :: String
-  , r :: String
-  , rx :: String
-  , ry :: String
+  , r :: SvgValue
+  , refX :: SvgValue
+  , refY :: SvgValue
+  , repeatCount :: String
+  , result :: String
+  , rx :: SvgValue
+  , ry :: SvgValue
+  , shapeRendering :: String
+  , spreadMethod :: String
+  , startOffset :: String
+  , stdDeviation :: SvgValue
   , stopColor :: String
-  , stopOpacity :: String
+  , stopOpacity :: SvgValue
   , stroke :: String
   , strokeDasharray :: String
-  , strokeDashoffset :: String
+  , strokeDashoffset :: SvgValue
   , strokeLinecap :: String
   , strokeLinejoin :: String
-  , strokeOpacity :: String
-  , strokeWidth :: String
+  , strokeOpacity :: SvgValue
+  , strokeWidth :: SvgValue
   , textAnchor :: String
+  , textDecoration :: String
+  , textLength :: SvgValue
+  , to :: String
   , transform :: String
+  , "type" :: String
+  , values :: String
   , vectorEffect :: String
   , viewBox :: String
   , visibility :: String
-  , x :: String
-  , x1 :: String
-  , x2 :: String
-  , y :: String
-  , y1 :: String
-  , y2 :: String
+  , wordSpacing :: String
+  , x :: SvgValue
+  , x1 :: SvgValue
+  , x2 :: SvgValue
+  , xmlns :: String
+  , y :: SvgValue
+  , y1 :: SvgValue
+  , y2 :: SvgValue
   )
 
 a :: forall props children. Props SVGAttributes props => Children children => Record props -> children -> JSX

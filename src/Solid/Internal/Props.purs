@@ -10,6 +10,10 @@ module Solid.Internal.Props
   , propFor
   , class Attribute
   , attribute
+  , class AttrAccepts
+  , renderAttr
+  , class PropBinding
+  , propBinding
   , class Prefix
   , class Entries
   , entries
@@ -26,6 +30,7 @@ import Prelude
 
 import Data.Array as Array
 import Data.Function.Uncurried (Fn2, Fn3, Fn4, runFn2, runFn3, runFn4)
+import Data.Maybe (Maybe, maybe)
 import Data.Symbol (class IsSymbol, reflectSymbol)
 import Effect (Effect)
 import Foreign (Foreign, unsafeToForeign)
@@ -33,8 +38,9 @@ import Prim.Row as Row
 import Prim.RowList as RL
 import Prim.Symbol as Symbol
 import Solid.DOM.Aria (Aria)
-import Solid.DOM.AttrValue (class AttrValue, toAttrValue)
+import Solid.DOM.AttrValue (class AttrValue, SvgValue, toAttrValue)
 import Solid.Internal.Names (attributeName, eventName)
+import Solid.Internal.Tracked (Accessor)
 import Solid.JSX (class Binding, JSX, text)
 import Type.Equality (class TypeEquals, to)
 import Type.Proxy (Proxy(..))
@@ -77,8 +83,8 @@ else instance Binding value TrustedHtml => PropFor row "innerHTML" value where
   propFor = runFn3 bindingProp unsafeToForeign
 else instance Binding value TrustedHtml => PropFor row "srcDoc" value where
   propFor _ = runFn3 bindingProp unsafeToForeign "srcdoc"
-else instance Binding value String => PropFor row "role" value where
-  propFor = runFn3 bindingProp unsafeToForeign
+else instance PropBinding String value => PropFor row "role" value where
+  propFor = propBinding @String identity
 else instance (Prefix label two five, Attribute two five row label value) => PropFor row label value where
   propFor = attribute @two @five @row @label
 
@@ -104,17 +110,47 @@ class Attribute :: Symbol -> Symbol -> Row Type -> Symbol -> Type -> Constraint
 class Attribute two five row label value where
   attribute :: String -> value -> Prop
 
-instance Binding value String => Attribute two "data-" row label value where
-  attribute = runFn3 bindingProp unsafeToForeign
-else instance (Row.Cons label type_ rest Aria, AttrValue type_, Binding value type_) => Attribute two "aria-" row label value where
-  attribute = runFn3 bindingProp (toText <<< (toAttrValue :: type_ -> Foreign))
+instance PropBinding String value => Attribute two "data-" row label value where
+  attribute = propBinding @String identity
+else instance (Row.Cons label type_ rest Aria, PropBinding type_ value) => Attribute two "aria-" row label value where
+  attribute = propBinding @type_ toText
 else instance (Row.Cons label event rest row, TypeEquals value (event -> Effect Unit)) => Attribute "on" five row label value where
   attribute name = runFn2 effectProp (eventName name) <<< to
-else instance (Row.Cons label type_ rest row, AttrValue type_, Binding value type_) => Attribute two five row label value where
-  attribute = runFn3 bindingProp (toAttrValue :: type_ -> Foreign) <<< attributeName
+else instance (Row.Cons label type_ rest row, PropBinding type_ value) => Attribute two five row label value where
+  attribute = propBinding @type_ identity <<< attributeName
 
--- | ARIA booleans are the strings "true" and "false".
+-- | Which concrete PureScript values an attribute row type accepts.
+class AttrAccepts :: Type -> Type -> Constraint
+class AttrAccepts target value where
+  renderAttr :: value -> Foreign
+
+instance AttrAccepts SvgValue String where
+  renderAttr = toAttrValue
+else instance AttrAccepts SvgValue Int where
+  renderAttr = toAttrValue
+else instance AttrAccepts SvgValue Number where
+  renderAttr = toAttrValue
+else instance (TypeEquals value target, AttrValue target) => AttrAccepts target value where
+  renderAttr = toAttrValue <<< to
+
+-- | An attribute value: `a`, `Maybe a`, `Accessor a`, or `Accessor (Maybe a)`.
+-- | `Nothing` omits or removes the attribute.
+class PropBinding :: Type -> Type -> Constraint
+class PropBinding target value where
+  propBinding :: (Foreign -> Foreign) -> String -> value -> Prop
+
+instance AttrAccepts target a => PropBinding target (Accessor (Maybe a)) where
+  propBinding post = runFn3 bindingProp (maybe undefinedAttr (post <<< (renderAttr @target :: a -> Foreign)))
+else instance AttrAccepts target a => PropBinding target (Maybe a) where
+  propBinding post = runFn3 bindingProp (maybe undefinedAttr (post <<< (renderAttr @target :: a -> Foreign)))
+else instance AttrAccepts target a => PropBinding target (Accessor a) where
+  propBinding post = runFn3 bindingProp (post <<< (renderAttr @target :: a -> Foreign))
+else instance AttrAccepts target a => PropBinding target a where
+  propBinding post = runFn3 bindingProp (post <<< (renderAttr @target :: a -> Foreign))
+
+-- | ARIA booleans are the strings "true" and "false"; `undefined` stays `undefined`.
 foreign import toText :: Foreign -> Foreign
+foreign import undefinedAttr :: Foreign
 
 -- | `class` and `style`: text, or a record of class toggles or CSS properties.
 class Entries :: Type -> Type -> Constraint

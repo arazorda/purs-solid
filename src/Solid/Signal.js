@@ -7,9 +7,9 @@ const source = (initial) => (typeof initial === "function" ? () => initial : ini
 
 export const createSignalImpl = (options, initial) => parts(createSignal(source(initial), options));
 
-export const createOptimisticImpl = (initial) => parts(createOptimistic(source(initial)));
+export const createOptimisticImpl = (options, initial) => parts(createOptimistic(source(initial), options));
 
-export const createOptimisticFromImpl = (accessor) => parts(createOptimistic(accessor));
+export const createOptimisticFromImpl = (options, accessor) => parts(createOptimistic(accessor, options));
 
 // An `Accessor` is a zero-argument function, like an `Effect`.
 export const get = (accessor) => accessor;

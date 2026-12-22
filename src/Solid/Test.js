@@ -26,6 +26,11 @@ export const elementImpl = (selector, root) => {
   return element;
 };
 
+export const clickImpl = (element) => {
+  if (typeof element.click === "function") element.click();
+  else element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+};
+
 export const inputImpl = (value, element) => {
   element.value = value;
   element.dispatchEvent(new Event("input", { bubbles: true }));
