@@ -11,7 +11,7 @@ import Solid.JSX (JSX)
 import Solid.Router (href)
 
 landing :: JSX
-landing = page { title: "Solid 2 for PureScript", description: "PureScript bindings for Solid 2, with types that reject incorrect code." } $ H.main {}
+landing = page { path: "/", title: "Solid 2 for PureScript", description: "PureScript bindings for Solid 2, with types that reject incorrect code." } $ H.main {}
   [ H.section { class: "hero" }
       [ H.p { class: "eyebrow" } "PureScript bindings for Solid 2"
       , H.h1 {} "Fine-grained reactivity, checked by the compiler."
