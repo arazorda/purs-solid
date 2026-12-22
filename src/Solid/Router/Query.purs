@@ -22,7 +22,7 @@ import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Effect.Uncurried (EffectFn1, EffectFn2, runEffectFn1, runEffectFn2)
 import Solid.Async (AsyncSsr, createAsyncWith, onClient, serialized)
-import Solid.Internal.Serializable (class Serializable, decodeEffect, encode)
+import Solid.Internal.Serializable (class Serializable, Browser, Server, decodeEffect, encode)
 import Solid.Internal.Serializable (class Serializable) as Exports
 import Solid.Setup (Setup)
 import Solid.Signal (Accessor, Async)
@@ -37,15 +37,15 @@ type role Query nominal nominal
 foreign import data RawQuery :: Type
 
 -- | Define it at the top level, with a name of its own.
-query :: forall a b. Serializable a => String -> (a -> Aff b) -> Query a b
-query name load = Query raw encode (pure <<< unsafeCoerce) onClient
+query :: forall a b. Serializable Browser a => String -> (a -> Aff b) -> Query a b
+query name load = Query raw (encode @Browser) (pure <<< unsafeCoerce) onClient
   where
-  raw = runFn2 queryImpl name \argument -> fromAff (liftEffect (decodeEffect argument) >>= load)
+  raw = runFn2 queryImpl name \argument -> fromAff (liftEffect (decodeEffect @Browser argument) >>= load)
 
 -- | Loads on the server and sends the value with the page. The browser calls
 -- | the function with a `GET`.
-queryServer :: forall a b. Serializable a => Serializable b => ServerFunction Read a b -> Query a b
-queryServer fn = Query (queryServerImpl fn) encode decodeEffect serialized
+queryServer :: forall a b. Serializable Browser a => Serializable Server b => ServerFunction Read a b -> Query a b
+queryServer fn = Query (queryServerImpl fn) (encode @Browser) (decodeEffect @Server) serialized
 
 -- | The effect reloads it.
 useQuery :: forall a b. Query a b -> Accessor a -> Setup (Async b /\ Effect Unit)

@@ -45,7 +45,7 @@ sections =
             [ "Async" /\ "showing a value that is still loading, or reading one in an event handler."
             , "Reactivity" /\ "reading an accessor once in a component's body, running an effect inside a memo, writing a signal while rendering, using a hook outside a component."
             , "Elements" /\ "a prop or event that the element doesn't have, a misspelt ARIA attribute, a handler that returns a request nobody starts."
-            , "HTML" /\ "putting a plain string in `innerHTML`, `srcDoc` or a script. `sanitize` makes HTML from users safe."
+            , "HTML" /\ "putting a plain string in `innerHTML`, `srcDoc` or a script. `sanitize` makes HTML from users safe. Call it in a server function: the result can be sent to the browser, which then doesn't need the library that cleans it. The browser can't send trusted HTML back."
             , "Lists and stores" /\ "using a row's item as if it never changed, updating a field that isn't there or with another type."
             , "Routes" /\ "a link with a missing or unknown param, an optional param used as if it were always there."
             , "Server" /\ "using a function that writes as a cached query, sending a value that can't be encoded or would change on the way, calling a server function with another type."

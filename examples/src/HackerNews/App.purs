@@ -19,7 +19,6 @@ import Solid.JSX (JSX, empty, reactive, text)
 import Solid.Meta as Meta
 import Solid.Router (createRouter, href, route, routerView, useSearchParam)
 import Solid.Router.Query (Query, queryServer, useQuery)
-import Solid.Sanitize (sanitize)
 import Solid.Signal (Accessor, createSignal, modify)
 import Solid.Start.Response (httpStatus)
 
@@ -111,7 +110,7 @@ commentView comments comment = setup do
   open /\ setOpen <- createSignal true
   pure $ H.li { class: "comment" }
     [ H.div { class: "by" } [ H.a { href: href @"/users/:id" { id: comment.by } } comment.by ]
-    , H.div { class: "text", innerHTML: sanitize comment.html } []
+    , H.div { class: "text", innerHTML: comment.html } []
     , if Array.any (\reply -> reply.parent == comment.id) comments then
         H.div {}
           [ H.button { type: ButtonButton, class: "toggle", onClick: \_ -> modify setOpen not }
@@ -130,7 +129,7 @@ userPage id = setup do
     [ Meta.title ("Hacker News | " <> id)
     , H.h1 {} ("User: " <> id)
     , H.p {} (user <#> \{ karma } -> "Karma: " <> show (fromMaybe 0 karma))
-    , H.div { innerHTML: sanitize <<< fromMaybe "" <<< _.about <$> user } []
+    , H.div { innerHTML: _.about <$> user } []
     ]
 
 notFound :: JSX

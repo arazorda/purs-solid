@@ -25,7 +25,7 @@ import Effect.Aff (Aff, error, joinFiber, killFiber, launchAff_, launchSuspended
 import Effect.Uncurried (EffectFn1, EffectFn2, runEffectFn1, runEffectFn2)
 import Prim.Row as Row
 import Solid.Internal.Equality (Equality)
-import Solid.Internal.Serializable (class Serializable, decodeEffect, encode)
+import Solid.Internal.Serializable (class Serializable, Server, decodeEffect, encode)
 import Solid.Internal.Serializable (class Serializable) as Exports
 import Solid.Internal.Setup (Setup(..), runSetup)
 import Solid.Internal.Tracked (class Tracked, Accessor, Async(..), fromAccessor, toAccessor)
@@ -49,8 +49,8 @@ onClient :: forall a. AsyncSsr a
 onClient = AsyncSsr { encode: unsafeCoerce, decode: null }
 
 -- | Load on the server and send the value with the page.
-serialized :: forall a. Serializable a => AsyncSsr a
-serialized = AsyncSsr { encode, decode: notNull decodeEffect }
+serialized :: forall a. Serializable Server a => AsyncSsr a
+serialized = AsyncSsr { encode: encode @Server, decode: notNull (decodeEffect @Server) }
 
 -- | Loads a value. Read dependencies in the accessor: when one changes, the
 -- | running `Aff` is killed and the new one starts. The effect reloads it.
