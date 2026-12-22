@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import pursSolid from "purs-solid/vite";
+import { readBindings } from "../../vite/hot.mjs";
 import { checks } from "../support.mjs";
 
 const { catches, report } = checks("vite-plugin");
@@ -47,6 +48,17 @@ catches("purs-backend-es output exposes a private binding as a server function",
 catches("exporting something else than a server function goes unnoticed", mark("purs/output/App.Api/index.js", pursModule, "server").includes("must be a serverQuery or serverMutation"), true);
 catches("an ordinary module becomes a server module", mark("purs/output/App.Other/index.js", "var x = 1;\nexport {\n    x\n};\n", "client"), undefined);
 
+const hotModule = (pure, helper) => `import * as Solid_Component from "../Solid.Component/index.js";
+import * as Lib from "../Lib/index.js";
+var ${pure} = Lib.pure(Lib.applicative);
+var even = function (n) { return ${helper} || odd(n - 1); };
+var odd = function (n) { return even(n - 1); };
+var app = /* #__PURE__ */ Solid_Component.setup(${pure}(odd));
+export { app };`;
+const signature = (...source) => readBindings(hotModule(...source)).bindings.get("app").signature;
+catches("a component resets because purs renamed a helper", signature("pure", "n === 0") === signature("pure1", "n === 0"), true);
+catches("an edit to a helper doesn't reach the component that uses it", signature("pure", "n === 0") === signature("pure", "n === 2"), false);
+
 const sources = {
   "App.Strict": ["src/App/Strict.purs", 'module App.Strict where\nimport App.Html (bold)\nimport App.Db (find)\nimport Lib (x)\n-- untrack\n{- liftSetup -}\nquote = \'"\'\ntext = "unsafeCoerce"\nforeign import data Db :: Type\n'],
   "App.Html": ["src/App/Html.purs", "module App.Html where\nimport Solid.DOM as DOM\n\nbold = DOM.unsafeTrustedHtml\n"],
@@ -57,7 +69,7 @@ for (const [file, source] of Object.values(sources)) write(`purs/${file}`, sourc
 write("purs/output/cache-db.json", JSON.stringify(Object.fromEntries(Object.entries(sources).map(([module, [file]]) => [module, { [file.replace(".purs", ".js")]: [], [file]: [] }]))));
 const strict = (option) => {
   try {
-    return plugin("purs-solid:strict", option).transform.handler("", join(root, "purs/output/App.Strict/index.js"));
+    return plugin("purs-solid:strict", option).transform.handler.call({ environment: { name: "client" } }, "", join(root, "purs/output/App.Strict/index.js"));
   } catch (error) {
     return error.message.match(/^  .*/gm);
   }
