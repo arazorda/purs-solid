@@ -65,7 +65,7 @@ spec = describe "start mode" do
     let comment = serverMutation \(input :: { text :: String, by :: Maybe String }) -> pure { by: input.by, html: [ sanitize input.text ] }
     toAffE (rawCall comment """{"text":"<b onclick=1>a</b>"}""") >>= shouldEqual """{"html":["<b>a</b>"],"by":null}"""
     { html } <- call comment { text: "<b onclick=1>a</b>", by: Nothing }
-    liftEffect (renderToString {} $ H.div {} $ html <#> \trusted -> H.p { innerHTML: trusted } []) <#> _.html >>= shouldEqual "<div><p><b>a</b></p></div>"
+    liftEffect (renderToString {} $ H.div {} $ html <#> \trusted -> H.p { innerHTML: trusted } []) <#> _.html >>= shouldEqual "<div _hk=1><p _hk=0><b>a</b></p></div>"
 
   catches "middleware can't rewrite the request or change the response" do
     let
