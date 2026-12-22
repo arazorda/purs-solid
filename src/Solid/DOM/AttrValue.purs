@@ -1,13 +1,7 @@
--- | How attribute values are handed to the DOM. Instances cover primitives
--- | and the `dom-indexed` value types; add one for your own types to use them
--- | with the property helpers (e.g. a newtype over `String`).
+-- | How attribute values are handed to the DOM.
 module Solid.DOM.AttrValue
   ( class AttrValue
   , toAttrValue
-  , AttrRep
-  , stringAttr
-  , booleanAttr
-  , numberAttr
   ) where
 
 import Prelude
@@ -20,87 +14,67 @@ import DOM.HTML.Indexed.FormMethod (FormMethod, renderFormMethod)
 import DOM.HTML.Indexed.InputAcceptType (InputAcceptType, renderInputAcceptType)
 import DOM.HTML.Indexed.InputType (InputType, renderInputType)
 import DOM.HTML.Indexed.KindValue (KindValue, renderKindValue)
-import DOM.HTML.Indexed.MenuType (MenuType, renderMenuType)
-import DOM.HTML.Indexed.MenuitemType (MenuitemType, renderMenuitemType)
 import DOM.HTML.Indexed.OrderedListType (OrderedListType, renderOrderedListType)
 import DOM.HTML.Indexed.PreloadValue (PreloadValue, renderPreloadValue)
 import DOM.HTML.Indexed.ScopeValue (ScopeValue, renderScopeValue)
 import DOM.HTML.Indexed.StepValue (StepValue, renderStepValue)
 import DOM.HTML.Indexed.WrapValue (WrapValue, renderWrapValue)
-import Data.MediaType (MediaType(..))
-import Unsafe.Coerce (unsafeCoerce)
-
-foreign import data AttrRep :: Type
-
-stringAttr :: String -> AttrRep
-stringAttr = unsafeCoerce
-
-numberAttr :: Number -> AttrRep
-numberAttr = unsafeCoerce
-
--- | `true` sets the attribute (empty value), `false` removes it.
-booleanAttr :: Boolean -> AttrRep
-booleanAttr = unsafeCoerce
+import Data.MediaType (MediaType)
+import Foreign (Foreign, unsafeToForeign)
 
 class AttrValue a where
-  toAttrValue :: a -> AttrRep
+  toAttrValue :: a -> Foreign
 
 instance AttrValue String where
-  toAttrValue = stringAttr
+  toAttrValue = unsafeToForeign
 
 instance AttrValue Boolean where
-  toAttrValue = booleanAttr
+  toAttrValue = unsafeToForeign
 
 instance AttrValue Int where
-  toAttrValue = unsafeCoerce
+  toAttrValue = unsafeToForeign
 
 instance AttrValue Number where
-  toAttrValue = numberAttr
+  toAttrValue = unsafeToForeign
 
 instance AttrValue MediaType where
-  toAttrValue (MediaType mediaType) = stringAttr mediaType
+  toAttrValue = unsafeToForeign
 
 instance AttrValue AutocompleteType where
-  toAttrValue = stringAttr <<< renderAutocompleteType
+  toAttrValue = unsafeToForeign <<< renderAutocompleteType
 
 instance AttrValue ButtonType where
-  toAttrValue = stringAttr <<< renderButtonType
+  toAttrValue = unsafeToForeign <<< renderButtonType
 
 instance AttrValue CrossOriginValue where
-  toAttrValue = stringAttr <<< renderCrossOriginValue
+  toAttrValue = unsafeToForeign <<< renderCrossOriginValue
 
 instance AttrValue DirValue where
-  toAttrValue = stringAttr <<< renderDirValue
+  toAttrValue = unsafeToForeign <<< renderDirValue
 
 instance AttrValue FormMethod where
-  toAttrValue = stringAttr <<< renderFormMethod
+  toAttrValue = unsafeToForeign <<< renderFormMethod
 
 instance AttrValue InputAcceptType where
-  toAttrValue = stringAttr <<< renderInputAcceptType
+  toAttrValue = unsafeToForeign <<< renderInputAcceptType
 
 instance AttrValue InputType where
-  toAttrValue = stringAttr <<< renderInputType
+  toAttrValue = unsafeToForeign <<< renderInputType
 
 instance AttrValue KindValue where
-  toAttrValue = stringAttr <<< renderKindValue
-
-instance AttrValue MenuType where
-  toAttrValue = stringAttr <<< renderMenuType
-
-instance AttrValue MenuitemType where
-  toAttrValue = stringAttr <<< renderMenuitemType
+  toAttrValue = unsafeToForeign <<< renderKindValue
 
 instance AttrValue OrderedListType where
-  toAttrValue = stringAttr <<< renderOrderedListType
+  toAttrValue = unsafeToForeign <<< renderOrderedListType
 
 instance AttrValue PreloadValue where
-  toAttrValue = stringAttr <<< renderPreloadValue
+  toAttrValue = unsafeToForeign <<< renderPreloadValue
 
 instance AttrValue ScopeValue where
-  toAttrValue = stringAttr <<< renderScopeValue
+  toAttrValue = unsafeToForeign <<< renderScopeValue
 
 instance AttrValue StepValue where
-  toAttrValue = stringAttr <<< renderStepValue
+  toAttrValue = unsafeToForeign <<< renderStepValue
 
 instance AttrValue WrapValue where
-  toAttrValue = stringAttr <<< renderWrapValue
+  toAttrValue = unsafeToForeign <<< renderWrapValue

@@ -1,200 +1,80 @@
--- | Three-layer reactive state architecture for TodoMVC:
--- |   3. Optimistic  (transition-scoped) -- Store.updateOptimistic inside Action
--- |   2. Ephemeral   (UI-scoped)         -- typed TodoError overlay applied under (3)
--- |   1. Persistent  (durable)           -- Api.getTodos from localStorage
+-- | The state of the TodoMVC example: the saved list with the failed changes
+-- | marked on it, plus optimistic writes while a change is being saved.
 module Examples.TodoMVC.Todos
   ( Todo
-  , TodoError(..)
-  , TodoActions
-  , TodosState
-  , errorLabel
+  , Todos
   , createTodos
   ) where
 
 import Prelude
 
 import Data.Array as Array
-import Data.Either (Either(..))
+import Data.Either (either)
 import Data.Foldable (foldl)
-import Data.Generic.Rep (class Generic)
+import Data.Map (Map)
+import Data.Map as Map
 import Data.Maybe (Maybe(..))
-import Examples.TodoMVC.Api (ServerTodo, insertSorted)
-import Examples.TodoMVC.Api as Api
-import Solid.Action as Action
-import Solid.Async as Async
-import Solid.Component (Owned)
-import Solid.Component as Component
-import Solid.Event as Event
-import Solid.KeyedArray as Keyed
-import Solid.Scope as Scope
-import Solid.Setup (newRef)
-import Solid.Store (AsyncStore)
-import Solid.Store as Store
-
--- region ex-todo-types
-data TodoError
-  = RetryAdd ServerTodo
-  | RetryRemove String
-  | RetryToggle String Boolean
-
-derive instance eqTodoError :: Eq TodoError
-derive instance genericTodoError :: Generic TodoError _
-
-errorLabel :: TodoError -> String
-errorLabel = case _ of
-  RetryAdd _ -> "addTodo"
-  RetryRemove _ -> "removeTodo"
-  RetryToggle _ _ -> "toggleTodo"
-
--- endregion
-
-type ErrorEntry =
-  { id :: String
-  , error :: TodoError
-  }
+import Effect (Effect)
+import Effect.Aff (launchAff_, try)
+import Effect.Aff.Class (liftAff)
+import Effect.Class (liftEffect)
+import Effect.Ref as Ref
+import Examples.TodoMVC.Api (Change(..), Saved, changedIds, getTodos, save)
+import Solid.Action (action)
+import Solid.Setup (Setup, liftSetup)
+import Solid.Store (AsyncStore, Update, at, createAsyncStore, eachWhere, filter, push, set, update)
 
 type Todo =
-  { id :: String
+  { id :: Int
   , title :: String
   , completed :: Boolean
   , pending :: Boolean
-  , error :: Maybe TodoError
+  , failed :: Maybe Change
   }
 
-type TodoActions =
-  { addTodo :: String -> Event.Event Unit
-  , removeTodo :: String -> Event.Event Unit
-  , toggleTodo :: String -> Boolean -> Event.Event Unit
-  , toggleAll :: Array String -> Boolean -> Event.Event Unit
-  , clearCompleted :: Array String -> Event.Event Unit
-  , retryTodo :: TodoError -> Event.Event Unit
-  }
+type Todos = { list :: Array Todo }
 
-type TodosState =
-  { store :: AsyncStore (Array Todo)
-  , actions :: TodoActions
-  }
+toTodo :: Saved -> Todo
+toTodo { id, title, completed } = { id, title, completed, pending: false, failed: Nothing }
 
-toViewTodo :: ServerTodo -> Todo
-toViewTodo t = { id: t.id, title: t.title, completed: t.completed, pending: false, error: Nothing }
-
-applyErrors :: Array Todo -> Array ErrorEntry -> Array Todo
-applyErrors = foldl applyOne
+withFailures :: Map Int Change -> Array Saved -> Array Todo
+withFailures failures saved = Array.sortWith _.id (saved <> unsaved) <#> \todo ->
+  (toTodo todo) { failed = Map.lookup todo.id failures }
   where
-  applyOne acc { id, error: err } = case err of
-    RetryAdd serverTodo ->
-      insertSorted ((toViewTodo serverTodo) { error = Just err }) acc
-    RetryRemove _ ->
-      map (\t -> if t.id == id then t { error = Just err } else t) acc
-    RetryToggle _ _ ->
-      map (\t -> if t.id == id then t { error = Just err } else t) acc
+  unsaved = Array.fromFoldable (Map.values failures) >>= case _ of
+    Add todo -> [ todo ]
+    _ -> []
 
-recordError :: String -> TodoError -> Array ErrorEntry -> Array ErrorEntry
-recordError id err entries =
-  if Array.any (\e -> e.id == id) entries then entries
-  else Array.snoc entries { id, error: err }
-
-clearError :: String -> Array ErrorEntry -> Array ErrorEntry
-clearError id = Array.filter (\e -> e.id /= id)
-
-padSeq :: Int -> String
-padSeq n
-  | n < 10 = "00000" <> show n
-  | n < 100 = "0000" <> show n
-  | n < 1000 = "000" <> show n
-  | n < 10000 = "00" <> show n
-  | n < 100000 = "0" <> show n
-  | otherwise = show n
-
-createTodos :: forall s. Owned s TodosState
+-- region ex-todo
+createTodos :: Setup { store :: AsyncStore Todos, run :: Change -> Effect Unit }
 createTodos = do
-  errorsRef <- Component.setup (newRef ([] :: Array ErrorEntry))
-  seqRef <- Component.setup (newRef 0)
-  task <- Component.setup (Event.createTask Event.Parallel)
-
-  -- region ex-todo-layers
-  todos <- Component.setup $ Store.createOptimisticProjectionAsync
-    ( pure do
-        persisted <- Api.getTodos
-        errors <- Async.perform (Scope.readRef errorsRef)
-        let merged = applyErrors (map toViewTodo persisted) errors
-        pure case Keyed.fromArray @"id" merged of
-          Right keyed -> Store.reconcileKeyed keyed
-          Left _ -> Store.reconcileByPosition merged
-    )
-    ([] :: Array Todo)
-
+  failures <- liftSetup $ Ref.new Map.empty
+  todos <- createAsyncStore $ pure do
+    saved <- getTodos
+    failed <- liftEffect $ Ref.read failures
+    pure { list: withFailures failed saved }
   let
-    runAction :: forall a. (a -> Action.Action Unit) -> a -> Event.Event Unit
-    runAction act arg = Action.dispatch task act arg (const (pure unit))
+    run change = launchAff_ $ action do
+      update todos.setter $ at @"list" $ optimistic change
+      outcome <- liftAff $ try $ save change
+      liftEffect $ Ref.modify_ (\failed -> foldl (record change outcome) failed (changedIds change)) failures
+      liftEffect todos.refresh
+  pure { store: todos.store, run }
+  where
+  record change outcome failed id = case change, Map.lookup id failed of
+    Complete _ _, Just (Add _) -> failed -- It still has to be added.
+    _, _ -> either (\_ -> Map.insert id (retry id change) failed) (\_ -> Map.delete id failed) outcome
 
-    addTodoAction todo = do
-      Store.updateOptimistic todos.setter $
-        Store.modify \list ->
-          if Array.any (\x -> x.id == todo.id) list then
-            map (\x -> if x.id == todo.id then x { pending = true } else x) list
-          else
-            Array.snoc list ((toViewTodo todo) { pending = true })
-      outcome <- Action.await (Async.tryLoad (Api.addTodo todo))
-      case outcome of
-        Right _ -> Action.perform (Scope.modifyRef (clearError todo.id) errorsRef)
-        Left _ -> Action.perform (Scope.modifyRef (recordError todo.id (RetryAdd todo)) errorsRef)
-      Async.refresh todos.refresh
-    -- endregion
+  retry id = case _ of
+    Add todo -> Add todo
+    Remove _ -> Remove [ id ]
+    Complete completed _ -> Complete completed [ id ]
 
-    removeTodoAction id = do
-      Store.updateOptimistic todos.setter (Store.filter \t -> t.id /= id)
-      outcome <- Action.await (Async.tryLoad (Api.removeTodo id))
-      case outcome of
-        Right _ -> Action.perform (Scope.modifyRef (clearError id) errorsRef)
-        Left _ -> Action.perform (Scope.modifyRef (recordError id (RetryRemove id)) errorsRef)
-      Async.refresh todos.refresh
+optimistic :: Change -> Update (Array Todo)
+optimistic = case _ of
+  Add todo -> filter (\{ id } -> id /= todo.id) <> push (toTodo todo) { pending = true }
+  Remove ids -> filter \{ id } -> not (Array.elem id ids)
+  Complete completed ids -> eachWhere (\{ id } -> Array.elem id ids) $
+    at @"completed" (set completed) <> at @"pending" (set true)
 
-    toggleTodoAction { id, completed } = do
-      Store.updateOptimistic todos.setter $
-        Store.eachWhere (\t -> t.id == id)
-          (Store.atKey @"completed" (Store.set completed) <> Store.atKey @"pending" (Store.set true))
-      outcome <- Action.await (Async.tryLoad (Api.toggleTodo id completed))
-      case outcome of
-        Right _ -> Action.perform (Scope.modifyRef (clearError id) errorsRef)
-        Left _ -> Action.perform (Scope.modifyRef (recordError id (RetryToggle id completed)) errorsRef)
-      Async.refresh todos.refresh
-
-    toggleAllAction { ids, completed } = do
-      Store.updateOptimistic todos.setter $
-        Store.eachWhere (\t -> Array.elem t.id ids)
-          (Store.atKey @"completed" (Store.set completed) <> Store.atKey @"pending" (Store.set true))
-      outcome <- Action.await (Async.tryLoad (Api.toggleAll ids completed))
-      case outcome of
-        Right _ -> Action.perform (Scope.modifyRef (\es -> foldl (flip clearError) es ids) errorsRef)
-        Left _ -> Action.perform (Scope.modifyRef (\es -> foldl (\acc id -> recordError id (RetryToggle id completed) acc) es ids) errorsRef)
-      Async.refresh todos.refresh
-
-    clearCompletedAction ids = do
-      Store.updateOptimistic todos.setter (Store.filter (not <<< _.completed))
-      outcome <- Action.await (Async.tryLoad (Api.clearCompleted ids))
-      case outcome of
-        Right _ -> Action.perform (Scope.modifyRef (\es -> foldl (flip clearError) es ids) errorsRef)
-        Left _ -> Action.perform (Scope.modifyRef (\es -> foldl (\acc id -> recordError id (RetryRemove id) acc) es ids) errorsRef)
-      Async.refresh todos.refresh
-
-    addTodo title = do
-      seq <- Event.modifyRef (_ + 1) seqRef
-      runAction addTodoAction { id: padSeq seq, title, completed: false }
-
-    retryTodo = case _ of
-      RetryAdd serverTodo -> runAction addTodoAction serverTodo
-      RetryRemove id -> runAction removeTodoAction id
-      RetryToggle id completed -> runAction toggleTodoAction { id, completed }
-
-  pure
-    { store: todos.store
-    , actions:
-        { addTodo
-        , removeTodo: runAction removeTodoAction
-        , toggleTodo: \id completed -> runAction toggleTodoAction { id, completed }
-        , toggleAll: \ids completed -> runAction toggleAllAction { ids, completed }
-        , clearCompleted: runAction clearCompletedAction
-        , retryTodo
-        }
-    }
+-- endregion

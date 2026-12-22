@@ -1,11 +1,20 @@
 module Test.Solid
-  ( keyed
-  , solidIt
-  , expectDiagnostic
-  , jsxValue
-  , mountFirstText
-  , waitForHtml
-  , module Exports
+  ( catches
+  , reports
+  , settle
+  , wait
+  , Mounted
+  , mount
+  , mountWith
+  , html
+  , shows
+  , element
+  , click
+  , input
+  , newLog
+  , Log
+  , write
+  , logged
   ) where
 
 import Prelude
@@ -13,66 +22,95 @@ import Prelude
 import Control.Monad.Error.Class (throwError, try)
 import Data.Array as Array
 import Data.Either (either)
-import Data.String (joinWith)
+import Data.Foldable (for_)
+import Data.Maybe (isJust)
+import Data.String (Pattern(..), joinWith, stripPrefix)
 import Effect (Effect)
-import Effect.Aff (Aff, Milliseconds(..), delay)
-import Effect.Class (liftEffect)
-import Effect.Exception (throw)
+import Effect.Aff (Aff, Milliseconds(..), delay, error)
+import Effect.Class (class MonadEffect, liftEffect)
+import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import Partial.Unsafe (unsafeCrashWith)
-import Prim.Row as Row
+import Effect.Uncurried (EffectFn1, EffectFn2, runEffectFn1, runEffectFn2)
 import Solid.JSX (JSX)
-import Solid.KeyedArray (KeyedArray, class StableIdentity, fromArray)
 import Solid.Reactivity (flush)
-import Solid.Testing (Mounted, click, html, inputText, mount, mountUsing, query, settle) as Exports
-import Solid.Testing (Mounted, collectDiagnostics, html, ignoreDiagnostic, mountUsing, settle)
 import Solid.Web as Web
 import Test.Spec (Spec, it)
 import Test.Spec.Assertions (shouldEqual)
-import Web.DOM.Element as Element
-import Web.DOM.Node (textContent)
+import Web.DOM.Element (Element)
+import Web.HTML.HTMLElement as HTMLElement
 
-keyed :: forall rest k. Row.Lacks "id" rest => StableIdentity k => Array (Record (id :: k | rest)) -> KeyedArray "id" k (Record (id :: k | rest))
-keyed xs = either (\_ -> unsafeCrashWith "unexpected duplicate in fixture") identity (fromArray @"id" xs)
-
--- | A spec that fails on any Solid diagnostic above `info`.
-solidIt :: String -> Aff Unit -> Spec Unit
-solidIt name body = it name do
+-- | A test named after the bug it catches. It also fails on any diagnostic
+-- | that Solid's dev build reports.
+catches :: String -> Aff Unit -> Spec Unit
+catches bug body = it bug do
   stop <- liftEffect collectDiagnostics
   outcome <- try (body *> settle)
   diagnostics <- liftEffect stop
   either throwError pure outcome
-  let reported = Array.filter (\d -> d.severity /= "info") diagnostics
-  unless (Array.null reported) do
-    liftEffect $ throw $ "Solid reported diagnostics:\n" <> joinWith "\n" (reported <#> \d -> d.code <> ": " <> d.message)
+  unless (Array.null diagnostics) $ throwError $ error $ joinWith "\n" diagnostics
 
-expectDiagnostic :: String -> Aff Unit -> Aff Unit
-expectDiagnostic code body = do
+-- | Expects a diagnostic.
+reports :: String -> Aff Unit -> Aff Unit
+reports code body = do
   stop <- liftEffect collectDiagnostics
   _ <- try (body *> settle)
   diagnostics <- liftEffect stop
-  unless (Array.any (\d -> d.code == code) diagnostics) do
-    liftEffect $ throw $ "Expected diagnostic " <> code <> ", got: " <> joinWith ", " (_.code <$> diagnostics)
-  liftEffect (ignoreDiagnostic code)
+  Array.any (isJust <<< stripPrefix (Pattern code)) diagnostics `shouldEqual` true
 
-foreign import jsxValue :: JSX -> Effect String
+foreign import collectDiagnostics :: Effect (Effect (Array String))
 
--- | Mounts `view` and also returns its text right after the first render,
--- | before async work (a lazy import, say) can finish, however fast it is.
-mountFirstText :: JSX -> Aff { mounted :: Mounted, first :: String }
-mountFirstText view = do
-  first <- liftEffect (Ref.new "")
-  mounted <- mountUsing
-    (\jsx element -> Web.render jsx element <* (flush *> textContent (Element.toNode element) >>= flip Ref.write first))
-    view
-  { mounted, first: _ } <$> liftEffect (Ref.read first)
+-- | Applies pending writes, lets queued work run, and applies what it wrote.
+settle :: Aff Unit
+settle = liftEffect flush *> delay (Milliseconds 0.0) *> liftEffect flush
 
--- | Waits until the container's HTML is `expected`, for work whose timing is
--- | outside the test's control (a real module import); fails after 2 seconds.
-waitForHtml :: String -> Mounted -> Aff Unit
-waitForHtml expected mounted = go 400
-  where
-  go tries = do
-    current <- html mounted
-    if current == expected || tries == 0 then current `shouldEqual` expected
-    else delay (Milliseconds 5.0) *> go (tries - 1)
+wait :: Number -> Aff Unit
+wait ms = settle *> delay (Milliseconds ms) *> settle
+
+type Mounted = { root :: Element, dispose :: Effect Unit }
+
+mount :: JSX -> Aff Mounted
+mount = mountWith Web.render
+
+mountWith :: (JSX -> Element -> Effect (Effect Unit)) -> JSX -> Aff Mounted
+mountWith render view = liftEffect (runEffectFn2 mountImpl render view) <* settle
+
+html :: Mounted -> Aff String
+html { root } = settle *> liftEffect (runEffectFn1 htmlImpl root)
+
+shows :: String -> Mounted -> Aff Unit
+shows expected mounted = html mounted >>= (_ `shouldEqual` expected)
+
+element :: String -> Mounted -> Aff Element
+element selector { root } = settle *> liftEffect (runEffectFn2 elementImpl selector root)
+
+click :: String -> Mounted -> Aff Unit
+click selector mounted = do
+  target <- element selector mounted
+  liftEffect $ for_ (HTMLElement.fromElement target) HTMLElement.click
+  settle
+
+input :: String -> String -> Mounted -> Aff Unit
+input selector text mounted = do
+  target <- element selector mounted
+  liftEffect $ runEffectFn2 inputImpl text target
+  settle
+
+foreign import mountImpl :: EffectFn2 (JSX -> Element -> Effect (Effect Unit)) JSX Mounted
+foreign import htmlImpl :: EffectFn1 Element String
+foreign import elementImpl :: EffectFn2 String Element Element
+foreign import inputImpl :: EffectFn2 String Element Unit
+
+type Log = Ref (Array String)
+
+newLog :: Aff Log
+newLog = liftEffect (Ref.new [])
+
+write :: forall m. MonadEffect m => Log -> String -> m Unit
+write log entry = liftEffect (Ref.modify_ (_ <> [ entry ]) log)
+
+-- | The entries since the last call.
+logged :: Array String -> Log -> Aff Unit
+logged expected log = do
+  settle
+  entries <- liftEffect (Ref.read log <* Ref.write [] log)
+  entries `shouldEqual` expected

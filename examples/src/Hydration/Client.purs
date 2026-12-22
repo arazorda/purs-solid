@@ -4,25 +4,21 @@ module Examples.Hydration.Client
 
 import Prelude
 
-import Data.Argonaut.Parser (jsonParser)
-import Data.Either (either)
-import Effect.Exception (throw, throwException)
-import Solid.Application as Application
-import Web.DOM.Node (textContent)
-import Web.DOM.Element as Element
+import Data.Foldable (for_)
 import Effect (Effect)
 import Examples.Hydration.App (app)
-import Solid.Scope as Scope
-import Solid.Web (requireElementById)
+import Solid.Web (hydrate)
 import Web.DOM.Element (setAttribute)
+import Web.DOM.NonElementParentNode (getElementById)
+import Web.HTML (window)
+import Web.HTML.HTMLDocument (toNonElementParentNode)
+import Web.HTML.Window (document)
 
--- | Marks `#app` for the hydration test: `data-fetched` if the client fetched
--- | the greeting itself, `data-hydrated` once hydrated.
+-- | Marks `#app` for the test: `data-fetched` if the browser loaded the
+-- | greeting itself, and `data-hydrated` once it's done.
 main :: Effect Unit
 main = do
-  root <- requireElementById "app" >>= either throwException pure
-  script <- requireElementById "payload" >>= either throwException pure
-  raw <- textContent (Element.toNode script) >>= either throw pure <<< jsonParser
-  let client = app { onFetch: Scope.setDataAttribute "fetched" "" root }
-  _ <- Application.hydrate client raw root >>= either throwException pure
-  setAttribute "data-hydrated" "" root
+  found <- window >>= document >>= getElementById "app" <<< toNonElementParentNode
+  for_ found \root -> do
+    _ <- hydrate (app { onFetch: setAttribute "data-fetched" "" root }) root
+    setAttribute "data-hydrated" "" root

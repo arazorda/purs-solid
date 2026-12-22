@@ -1,109 +1,66 @@
-// The purs-solid/vite plugin's own logic, without a Vite build.
+// What purs-solid/vite does to compiled modules, for both backends. The
+// start-mode suites cover a whole build.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import pursSolid from "purs-solid/vite";
 import { checks } from "../support.mjs";
 
-const { expect, report } = checks("vite-plugin");
+const { catches, report } = checks("vite-plugin");
 
-const workspace = (spago, modules) => {
-  const root = mkdtempSync(join(tmpdir(), "purs-solid-vite-"));
-  writeFileSync(join(root, "spago.yaml"), spago);
-  for (const [dir, module] of Object.entries(modules)) {
-    mkdirSync(join(root, dir, module), { recursive: true });
-    writeFileSync(join(root, dir, module, "index.js"), "export const app = () => null;\n");
-  }
-  return root;
+const root = mkdtempSync(join(tmpdir(), "purs-solid-vite-"));
+const write = (path, text) => {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
 };
+const plugin = (name, options = { start: true }) => pursSolid(options).find((p) => p.name === name);
 
-const configure = (options, root) => {
-  const plugin = pursSolid(options).find((p) => p.name === "purs-solid");
+const entry = (workspace, options) => {
   try {
-    plugin.config({ root });
-    return readFileSync(join(root, "node_modules", ".purs-solid", "app.js"), "utf8");
+    plugin("purs-solid", options).config({ root: join(root, workspace) });
+    return readFileSync(join(root, workspace, "node_modules", ".purs-solid", "app.js"), "utf8");
   } catch (error) {
     return error.message;
   }
 };
+write("purs/spago.yaml", "package:\n  name: not-purs-backend-es\nworkspace:\n  packageSet:\n    registry: 1.0.0\n");
+write("purs/output/App/index.js", "");
+write("es/spago.yaml", "workspace:\n  backend:\n    cmd: purs-backend-es\n");
+write("es/output-es/App/index.js", "");
+catches("the app is looked up in the wrong output folder", ["purs", "es"].map((dir) => /output[^/]*\/App/.exec(entry(dir, { start: true }))?.[0]), ["output/App", "output-es/App"]);
+catches("an app that isn't compiled fails deep inside Vite", entry("purs", { start: { app: "Missing.App" } }).startsWith("purs-solid/vite: start.app is Missing.App, but"), true);
 
-const plain = workspace("package:\n  name: purs-backend-es-demo\nworkspace:\n  packageSet:\n    registry: 1.0.0\n", { output: "App" });
-expect(
-  "start.app defaults to the module App",
-  configure({ start: true, ssr: true }, plain),
-  `export { app as default } from ${JSON.stringify(join(plain, "output", "App", "index.js"))};\n`
-);
-expect(
-  "a named app module that isn't compiled fails clearly",
-  configure({ start: { app: "Missing.App" } }, plain).startsWith("purs-solid/vite: start.app is Missing.App, but"),
-  true
-);
+const split = (code) => plugin("purs-solid:lazy").transform.handler(code)?.code;
+const imports = 'import * as Solid$dComponent from "../Solid.Component/index.js";\nimport * as App$dPage from "../App.Page/index.js";\n';
+const lazy = 'Solid$dComponent.lazy({ name: "view", load: () => import("../App.Page/index.js") })';
+catches("a lazy component stays in the main bundle", split(`${imports}const page = Solid$dComponent.lazy(App$dPage.view);\n`), `import * as Solid$dComponent from "../Solid.Component/index.js";\nconst page = ${lazy};\n`);
+catches("a module that is also used directly loses its import", split(`${imports}const page = Solid$dComponent.lazy(App$dPage.view);\nconst title = App$dPage.title;\n`), `${imports}const page = ${lazy};\nconst title = App$dPage.title;\n`);
+catches("another module's lazy is rewritten", split('import * as Control_Lazy from "../Control.Lazy/index.js";\nimport * as A from "../A/index.js";\nvar x = Control_Lazy.lazy(A.b);\n'), undefined);
 
-const es = workspace("workspace:\n  backend:\n    cmd: purs-backend-es\n", { "output-es": "App" });
-expect("purs-backend-es output is output-es", configure({ start: true }, es).includes(join("output-es", "App")), true);
+const mark = (id, code, consumer) => plugin("purs-solid").transform.handler.call({ environment: { config: { consumer } } }, code, join(root, id))?.code;
+const pursModule = 'var greet = f();\nvar secret = 1;\nexport {\n    greet\n};\nexport {\n    useServer\n} from "../Solid.Start.UseServer/index.js";\n';
+const esModule = "const greet$p = f();\nconst secret = 1;\nexport {greet$p, secret};\n";
+write("es/output/App.Api/corefn.json", JSON.stringify({ exports: ["greet'"], reExports: { "Solid.Start.UseServer": ["useServer"] } }));
+const exported = (code) => [code.startsWith('"use server";'), /export \{ (.*) \};/.exec(code)?.[1]];
+catches("a server module ships to the browser", exported(mark("purs/output/App.Api/index.js", pursModule, "client")), [true, "greet"]);
+catches("purs-backend-es output exposes a private binding as a server function", exported(mark("es/output-es/App.Api/index.js", esModule, "client")), [true, "greet$p"]);
+catches("exporting something else than a server function goes unnoticed", mark("purs/output/App.Api/index.js", pursModule, "server").includes("must be a serverFunction"), true);
+catches("an ordinary module becomes a server module", mark("purs/output/App.Other/index.js", "var x = 1;\nexport {\n    x\n};\n", "client"), undefined);
 
-const split = pursSolid({}).find((p) => p.name === "purs-solid:lazy").transform.handler;
-for (const [module, call] of [["Solid.Component", "lazy()"], ["Solid.Internal.View", "clientOnlyImpl"], ["Solid.Router", "lazyRoutes"]]) {
-  const code = 'import * as UI from "../' + module + '/index.js";\n' +
-    'import * as Page from "../App.Page/index.js";\n' +
-    'const page = UI.' + call + '(Page.view);';
-  const result = split(code).code;
-  expect(call + " splits the referenced module", result.includes('import("../App.Page/index.js")'), true);
-  expect(call + " removes an unused namespace", result.includes("import * as Page"), false);
-  expect(call + " keeps shared eager imports", split(code + "\nconst title = Page.title;").code.includes("import * as Page"), true);
-}
-
-const hoisted = split(`import * as UI from "../Solid.Component/index.js";
-import * as Page from "../App.Page/index.js";
-var lazy = UI.lazy();
-var first = lazy(Page.first);
-var second = lazy(Page.second);`).code;
-expect("both calls through a shared dictionary split", hoisted.match(/load: /g)?.length, 2);
-expect("shared dictionary removes the eager import", hoisted.includes("import * as Page"), false);
-
-const propSameName = split(`import * as UI from "../Solid.Component/index.js";
-import * as Page from "../App.Page/index.js";
-var meta = { Page: 1 };
-var view = UI.lazy()(Page.view);`).code;
-expect("object property with the same name as namespace still drops eager import", propSameName.includes("import * as Page"), false);
-
-const esMutationRoot = workspace("workspace:\n  backend:\n    cmd: purs-backend-es\n", { "output-es": "App.Mut" });
-mkdirSync(join(esMutationRoot, "output", "App.Mut"), { recursive: true });
-writeFileSync(join(esMutationRoot, "output", "App.Mut", "corefn.json"), JSON.stringify({
-  exports: ["issueTicket"],
-  reExports: { "Solid.Start.UseServer": ["useServer"] },
-}));
-const esMutationCode = `import * as Solid$dStart$dMutation from "../Solid.Start.Mutation/index.js";
-const issueTicket = Solid$dStart$dMutation.idempotent();
-export { issueTicket };`;
-const esMutationClient = pursSolid({ start: true }).find((p) => p.name === "purs-solid").transform.handler
-  .call({ environment: { config: { consumer: "client" } } }, esMutationCode, join(esMutationRoot, "output-es", "App.Mut", "index.js"));
-expect("purs-backend-es mutation-only server module becomes use server", esMutationClient?.code?.startsWith('"use server";'), true);
-rmSync(esMutationRoot, { recursive: true, force: true });
-
-const serverTransform = (code, id, consumer) => {
-  const plugin = pursSolid({ start: true }).find((p) => p.name === "purs-solid");
-  return plugin.transform.handler.call({ environment: { config: { consumer } } }, code, id);
+const names = 'export const attributeName = (label) => label.toLowerCase();\nexport const eventName = (label) => label;\n';
+write("purs/output/Solid.Internal.Names/index.js", names);
+const compile = async (code) => {
+  const handler = plugin("purs-solid:views", {}).transform.handler;
+  const result = await handler.call({ environment: { config: { consumer: "client" } } }, code, join(root, "purs/output/App.View/index.js"));
+  return result?.code ?? "";
 };
-const serverModule = `var greet = Solid_Start_ServerFunction.serverFunction()()(function (name) { return name; });
-export {
-    greet
-};
-export {
-    useServer
-} from "../Solid.Start.UseServer/index.js";
-`;
-const client = serverTransform(serverModule, "/app/output/App.Api/index.js", "client");
-expect("a server module becomes a use server module", client.code.startsWith('"use server";'), true);
-expect("its marker export is dropped", client.code.includes("useServer"), false);
-expect("the client gets no export check", client.code.includes("purs-solid/server-function"), false);
-const server = serverTransform(serverModule, "/app/output/App.Api/index.js", "server");
-expect("the server checks each export is a server function", server.code.includes('"greet": greet'), true);
-expect(
-  "other modules are left alone",
-  serverTransform("var x = 1;\nexport {\n    x\n};\n", "/app/output/App.Other/index.js", "client"),
-  null
-);
+const templates = (code) => [...code.matchAll(/template\(`(.*?)`/g)].map((match) => match[1]);
+const pursView = (props, children) => `import * as Solid_DOM_HTML from "../Solid.DOM.HTML/index.js";\nvar p = Solid_DOM_HTML.p(d1);\nvar p1 = p(d2);\nvar b = Solid_DOM_HTML.b(d1)(d2);\nvar a = Solid_DOM_HTML.a(d1)(d2);\nvar view = function (x) { return p1(${props})(${children}); };\n`;
+const esView = 'const p = (() => { const d = f(1); return dict => Solid$dInternal$dProps.elementImpl(false, "p", d, dict.toChildren); })();\nconst p1 = p(d2);\nconst b = (() => Solid$dInternal$dProps.elementImpl(false, "b", d1, d2))();\nconst view = x => p1({class: "c"})([b({})("t")]);\n';
+catches("a view isn't compiled, so rows are slow to create", [templates(await compile(pursView('{ "class": "c" }', '[ b({})("t") ]'))), templates(await compile(esView))], [["<p class=c><b>t"], ["<p class=c><b>t"]]);
+const converted = await compile(pursView('{ "aria-hidden": true }', '[ a({ href: "java\\nscript:x" })("t") ]'));
+catches("a compiled view skips a prop's conversion", [templates(converted), converted.includes('a.attributes({ "href": "java\\nscript:x" })')], [["<p aria-hidden=true><a>t"], true]);
+catches("HTML that the browser would rearrange fails while hydrating", await compile(pursView("{}", '[ p1({})("t") ]')).catch((error) => /malformed/.test(error.message)), true);
 
-for (const root of [plain, es]) rmSync(root, { recursive: true, force: true });
+rmSync(root, { recursive: true, force: true });
 report();

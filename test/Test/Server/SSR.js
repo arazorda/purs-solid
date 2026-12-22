@@ -1,2 +1,1 @@
-export const readAllImpl = (stream) => () => new Response(stream).text();
-
+export const readAll = (stream) => () => new Response(stream).text();

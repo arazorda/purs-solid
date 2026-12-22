@@ -1,7 +1,7 @@
-export const undefinedValue = undefined;
+import { createComponent } from "solid-js";
 
-const jsCallbackTag = Symbol.for("purs-solid/js-callback");
+export const jsField = (reactive, name, value) =>
+  [name, reactive ? { get: value, enumerable: true } : { value, enumerable: true }];
 
-export const tagCallback = (fn) => ({ [jsCallbackTag]: fn });
-
-export const lazyRealize = (realize) => (jsx) => () => realize(jsx);
+export const jsElementImpl = (component, fields) => () =>
+  createComponent(component, Object.defineProperties({}, Object.fromEntries(fields)));

@@ -2,64 +2,54 @@
 -- |
 -- | ```purescript
 -- | H.div { id: "card", class: { selected: isSelected }, "data-testid": "card" }
--- |   [ H.a { href: urlOrHash "/docs", onClick: Event.handler \_ -> track } "Docs"
+-- |   [ H.a { href: "/docs", onClick: \_ -> track } "Docs"
 -- |   , H.span {} (show <$> count)
 -- |   ]
 -- | ```
 -- |
 -- | Each field is checked against the element's row (`Solid.DOM.HTML`,
--- | `Solid.DOM.SVG`), and every attribute takes a value or an `Accessor`.
--- | Event fields (`onClick`, …) take `event -> Dispatch`. Besides the row:
+-- | `Solid.DOM.SVG`). Attributes take a value or an `Accessor`, events take
+-- | `event -> Effect Unit`. Besides the row:
 -- |
--- | - `ref`: gets the element once it's created, typed by the element
--- |   (`HTMLInputElement` on `H.input`). It runs before the element is
--- |   attached, without an owner.
--- | - `class`: a string, or a record of class toggles (`{ done: isDone }`).
+-- | - `ref`: runs with the element, typed as its DOM type, before it's attached.
+-- | - `class`: a string, or a record of toggles (`{ done: isDone }`).
 -- | - `style`: CSS text, or a record of properties (`{ color: colour }`).
--- | - `bindValue` / `bindChecked`: bind a field's value or a checkbox's
--- |   checked state to an opaque Binding created by createBinding.
--- | - onValueInput and onCheckedChange deliver the value synchronously.
--- | - Pass html (sanitize input) as the entire child for rich content.
--- | - `role`, and the `"aria-*"` attributes in `Solid.DOM.Aria`, typed by the
--- |   spec (`"aria-expanded": isOpen`, `"aria-checked": Aria.Mixed`).
--- | - `"data-*"`: any such attribute, as a string.
--- | - `"on:name"`: any event by DOM name. Solid delegates it when it's one of
--- |   the events Solid delegates.
+-- | - `innerHTML`: a `TrustedHtml`. Leave the children empty.
+-- | - `"aria-*"`, typed by `Solid.DOM.Aria`, `role` and `"data-*"`.
 -- |
--- | Children are one element, text (a `String` or an `Accessor String`) or an
--- | array of elements; mix text into an array with `Solid.JSX.text`.
+-- | A URL attribute with a `javascript:` URL is dropped.
 module Solid.DOM
   ( module Exports
+  , unsafeTrustedHtml
   , customElement
-  , customEvent
+  , targetValue
+  , targetChecked
   ) where
 
-import Prelude
-
 import DOM.HTML.Indexed as I
-import Data.Argonaut.Core (Json)
-import Data.Either (Either)
-import Data.Maybe (Maybe(..))
-import Solid.Codec (Codec, decode)
-import Solid.Event as Event
-import Solid.Internal.Html (TrustedHtml) as Exports
-import Solid.Internal.Props (class Children, class Props, typedElement)
-import Solid.Internal.Props (class Children, class Props, Html, html, targetChecked, targetValue) as Exports
-import Solid.Internal.View (JSX, htmlNamespace)
-import Solid.Internal.View (class ToBinding, JSX) as Exports
+import Effect (Effect)
+import Solid.Internal.Props (class Children, class Props, TrustedHtml(..), typedElement)
+import Solid.Internal.Props (class Children, class Props, TrustedHtml) as Exports
+import Solid.JSX (JSX)
 import Web.DOM.Element (Element)
-import Web.Event.Event as DOM
+import Web.Event.Event (Event)
 
--- | Accept a conservative subset of custom element names. Standard events
--- | keep their DOM types. Use data-* for data and on:name for custom events.
-customElement :: forall props children. Props ("$element" :: Element | I.Interactive ()) props => Children children => String -> Record props -> children -> Maybe JSX
-customElement tag attrs children
-  | validTag tag = Just (typedElement @("$element" :: Element | I.Interactive ()) htmlNamespace tag attrs children)
-  | otherwise = Nothing
+-- | For HTML that is safe to insert: sanitized, or written by you.
+unsafeTrustedHtml :: String -> TrustedHtml
+unsafeTrustedHtml = TrustedHtml
 
--- | Decode CustomEvent.detail before delivering it to application code.
-customEvent :: forall s a. Codec a -> (Either String a -> Event.EventFor s Unit) -> DOM.Event -> Event.DispatchFor s
-customEvent codec respond = Event.handler (respond <<< decode codec <<< detail)
+customElement
+  :: forall props children
+   . Props ("$element" :: Element | I.Interactive ()) props
+  => Children children
+  => String
+  -> Record props
+  -> children
+  -> JSX
+customElement = typedElement @("$element" :: Element | I.Interactive ()) false
 
-foreign import validTag :: String -> Boolean
-foreign import detail :: DOM.Event -> Json
+-- | The value of the input the handler is on.
+foreign import targetValue :: Event -> Effect String
+
+-- | Whether the checkbox the handler is on is checked.
+foreign import targetChecked :: Event -> Effect Boolean

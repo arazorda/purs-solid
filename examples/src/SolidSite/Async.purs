@@ -1,5 +1,5 @@
--- | Solid 2.0 homepage Async example: cascading async memos and derived
--- | writable signals with pending state and no sync effects.
+-- | Async, from the Solid 2.0 homepage: a request that depends on another one,
+-- | and selections that follow the loaded lists.
 module Examples.SolidSite.Async
   ( app
   , main
@@ -8,32 +8,25 @@ module Examples.SolidSite.Async
 import Prelude
 
 import Data.Array as Array
-import Data.Maybe (fromMaybe, maybe)
+import Data.Maybe (fromMaybe)
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
-import Effect.Aff (Milliseconds(..))
-import Solid.Async as Async
-import Solid.Component as Component
-import Solid.Control as Control
+import Effect.Aff (Aff, Milliseconds(..), delay)
+import Solid.Async (awaited, createAsync, isPending)
+import Solid.Component (setup)
+import Solid.Control as C
 import Solid.DOM (targetValue)
 import Solid.DOM.HTML as H
-import Solid.Event as Event
-import Solid.JSX (text)
-import Solid.JSX as JSX
-import Solid.Owned as Owned
-import Solid.Reactivity (deriveWritableMemo, setMemo)
+import Solid.JSX (JSX, fragment, text)
+import Solid.Reactivity (createWritableMemo)
+import Solid.Signal (set)
 import Solid.Web (mountAt)
 
-getStates :: Async.Load (Array String)
-getStates = Async.delay (Milliseconds 500.0) $>
-  [ "California"
-  , "Florida"
-  , "New York"
-  , "Texas"
-  ]
+getStates :: Aff (Array String)
+getStates = delay (Milliseconds 500.0) $> [ "California", "Florida", "New York", "Texas" ]
 
-getCities :: String -> Async.Load (Array String)
-getCities state = Async.delay (Milliseconds 500.0) $> case state of
+getCities :: String -> Aff (Array String)
+getCities state = delay (Milliseconds 500.0) $> case state of
   "California" -> [ "Los Angeles", "San Francisco", "San Diego" ]
   "Florida" -> [ "Miami", "Orlando", "Tampa" ]
   "New York" -> [ "New York City", "Buffalo", "Rochester" ]
@@ -41,35 +34,25 @@ getCities state = Async.delay (Milliseconds 500.0) $> case state of
   _ -> []
 
 -- region ex-async
-app :: Component.Component {}
-app = Component.scoped \_ -> do
-  states <- Owned.async (pure getStates)
-  state /\ setState <- deriveWritableMemo (fromMaybe "" <<< Array.head <$> states.data)
-  cities <- Owned.asyncFrom (getCities <$> state)
-  city /\ setCity <- deriveWritableMemo (fromMaybe "" <<< Array.head <$> cities.data)
+app :: JSX
+app = setup do
+  states /\ _ <- createAsync (pure getStates)
+  state /\ setState <- createWritableMemo (first <$> states)
+  cities /\ _ <- createAsync (getCities <$> awaited state)
+  city /\ setCity <- createWritableMemo (first <$> cities)
 
-  let
-    ready =
-      { states: _, cities: _, state: _, city: _ }
-        <$> states.data
-        <*> cities.data
-        <*> state
-        <*> city
-
-  pure $ Control.awaitMemo (H.p {} "Loading…") ready \view ->
-    JSX.fragment
-      [ H.select { onChange: Event.handler \ev -> targetValue ev >>= maybe (pure unit) (setMemo setState) }
-          [ Control.forEachMemo (_.states <$> view) \name -> pure (H.option {} name) ]
+  pure $ C.await (H.p {} "Loading…") ({ states: _, state: _, cities: _, city: _ } <$> states <*> state <*> cities <*> city) \view ->
+    fragment
+      [ H.select { onChange: targetValue >=> set setState } [ C.forEach (_.states <$> view) (H.option {}) ]
       , text " "
-      , H.select
-          { disabled: Owned.isPending cities.data
-          , onChange: Event.handler \ev -> targetValue ev >>= maybe (pure unit) (setMemo setCity)
-          }
-          [ Control.forEachMemo (_.cities <$> view) \name -> pure (H.option {} name) ]
-      , H.p {} ((\v -> "Selection: " <> v.city <> ", " <> v.state) <$> view)
+      , H.select { disabled: isPending (_.cities <$> view), onChange: targetValue >=> set setCity }
+          [ C.forEach (_.cities <$> view) (H.option {}) ]
+      , H.p {} (view <#> \{ city: name, state: of' } -> "Selection: " <> name <> ", " <> of')
       ]
+  where
+  first = fromMaybe "" <<< Array.head
 
 -- endregion
 
 main :: Effect Unit
-main = mountAt "app" (Component.element app {})
+main = mountAt "app" app

@@ -12,6 +12,9 @@
               "aff-promise": ">=4.0.0 <5.0.0"
             },
             {
+              "argonaut-codecs": ">=9.1.0 <10.0.0"
+            },
+            {
               "argonaut-core": ">=7.0.0 <8.0.0"
             },
             {
@@ -19,12 +22,6 @@
             },
             {
               "arrays": ">=7.3.0 <8.0.0"
-            },
-            {
-              "bifunctors": ">=6.1.1 <7.0.0"
-            },
-            {
-              "console": ">=6.1.0 <7.0.0"
             },
             {
               "dom-indexed": ">=13.0.0 <14.0.0"
@@ -39,10 +36,10 @@
               "exceptions": ">=6.1.0 <7.0.0"
             },
             {
-              "fetch": ">=4.1.0 <5.0.0"
+              "foldable-traversable": ">=6.0.0 <7.0.0"
             },
             {
-              "foldable-traversable": ">=6.0.0 <7.0.0"
+              "foreign": ">=7.0.0 <8.0.0"
             },
             {
               "foreign-object": ">=4.1.0 <5.0.0"
@@ -51,40 +48,22 @@
               "functions": ">=6.0.0 <7.0.0"
             },
             {
-              "integers": ">=6.0.0 <7.0.0"
-            },
-            {
               "maybe": ">=6.0.0 <7.0.0"
             },
             {
               "media-types": ">=6.0.0 <7.0.0"
             },
             {
-              "newtype": ">=5.0.0 <6.0.0"
-            },
-            {
               "nullable": ">=6.0.0 <7.0.0"
             },
             {
-              "parallel": ">=7.0.0 <8.0.0"
-            },
-            {
               "prelude": ">=6.0.2 <7.0.0"
-            },
-            {
-              "record": ">=4.0.1 <5.0.0"
-            },
-            {
-              "refs": ">=6.0.0 <7.0.0"
             },
             {
               "strings": ">=6.0.1 <7.0.0"
             },
             {
               "tailrec": ">=6.1.0 <7.0.0"
-            },
-            {
-              "transformers": ">=6.1.0 <7.0.0"
             },
             {
               "tuples": ">=7.0.0 <8.0.0"
@@ -94,9 +73,6 @@
             },
             {
               "unsafe-coerce": ">=6.0.0 <7.0.0"
-            },
-            {
-              "web-clipboard": ">=6.0.0 <7.0.0"
             },
             {
               "web-dom": ">=6.0.0 <7.0.0"
@@ -111,16 +87,7 @@
               "web-html": ">=4.1.1 <5.0.0"
             },
             {
-              "web-pointerevents": ">=2.0.0 <3.0.0"
-            },
-            {
               "web-streams": ">=4.0.0 <5.0.0"
-            },
-            {
-              "web-touchevents": ">=4.0.0 <5.0.0"
-            },
-            {
-              "web-uievents": ">=5.0.0 <6.0.0"
             },
             {
               "web-xhr": ">=5.0.1 <6.0.0"
@@ -130,10 +97,9 @@
         "test": {
           "dependencies": [
             "partial",
-            "purs-solid-unsafe",
+            "refs",
             "spec",
-            "spec-node",
-            "unsafe-reference"
+            "spec-node"
           ]
         }
       },
@@ -144,23 +110,32 @@
             "aff",
             "aff-promise",
             "argonaut-codecs",
-            "argonaut-core",
             "arrays",
             "dom-indexed",
             "effect",
             "either",
             "exceptions",
+            "fetch",
             "foldable-traversable",
+            "integers",
+            "js-timers",
             "js-uri",
             "maybe",
+            "numbers",
             "ordered-collections",
+            "parallel",
             "prelude",
             "purs-solid",
+            "random",
             "refs",
             "strings",
             "tuples",
             "web-dom",
-            "web-uievents"
+            "web-events",
+            "web-html",
+            "web-storage",
+            "web-uievents",
+            "web-xhr"
           ]
         },
         "test": {
@@ -172,41 +147,17 @@
         "core": {
           "dependencies": [
             "aff",
-            "argonaut-core",
             "arrays",
-            "dom-indexed",
+            "console",
             "effect",
-            "either",
-            "exceptions",
             "foldable-traversable",
+            "integers",
             "maybe",
             "prelude",
             "purs-solid",
             "purs-solid-examples",
-            "spec",
             "strings",
-            "tuples",
-            "web-dom",
-            "web-uievents"
-          ]
-        },
-        "test": {
-          "dependencies": []
-        }
-      },
-      "purs-solid-unsafe": {
-        "path": "unsafe",
-        "core": {
-          "dependencies": [
-            "aff",
-            "argonaut-core",
-            "bifunctors",
-            "effect",
-            "either",
-            "prelude",
-            "purs-solid",
-            "tuples",
-            "web-dom"
+            "tuples"
           ]
         },
         "test": {
@@ -1470,6 +1421,15 @@
         "transformers"
       ]
     },
+    "js-timers": {
+      "type": "registry",
+      "version": "6.1.0",
+      "integrity": "sha256-mYEL4zjFOzrDeVCnR9Hg3pcZaBZilB6zPGaZ4fzRmzg=",
+      "dependencies": [
+        "effect",
+        "prelude"
+      ]
+    },
     "js-uri": {
       "type": "registry",
       "version": "3.1.0",
@@ -1856,6 +1816,16 @@
         "tuples"
       ]
     },
+    "random": {
+      "type": "registry",
+      "version": "6.0.1",
+      "integrity": "sha256-ouP2PmeKqGlRwoy7KTDK4zb+dMZ+F4CyqtwCbzU4zpE=",
+      "dependencies": [
+        "effect",
+        "integers",
+        "prelude"
+      ]
+    },
     "record": {
       "type": "registry",
       "version": "4.0.1",
@@ -2063,14 +2033,6 @@
       "version": "6.0.1",
       "integrity": "sha256-EWQVn1FKBk8WggRQhs+5oYkj5r9BNmb2j1gDITxhH6o=",
       "dependencies": []
-    },
-    "unsafe-reference": {
-      "type": "registry",
-      "version": "5.0.0",
-      "integrity": "sha256-ttSJTQUnK8AK2eGOsfRxLUJEDPL6pnmExjbiOqfwC6I=",
-      "dependencies": [
-        "prelude"
-      ]
     },
     "web-clipboard": {
       "type": "registry",

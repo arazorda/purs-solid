@@ -1,331 +1,140 @@
--- | Control flow. A branch is only created while it's shown; render callbacks
--- | run in `Setup`, so each item or branch owns its state until it leaves.
--- |
--- | Use await to supply a loading fallback for async inputs.
+-- | Control flow. A branch or row exists only while it's shown. Use
+-- | `Solid.Component.setup` in one that needs its own state.
 module Solid.Control
   ( when
   , whenElse
-  , whenMemo
-  , whenMemoElse
-  , awaitMemo
   , showMaybe
   , showMaybeElse
-  , showMaybeKeyed
-  , showMaybeKeyedElse
-  , forEach
-  , forEachElse
-  , forEachMemo
-  , forEachMemoElse
-  , forEachWithIndex
-  , forEachWithIndexElse
-  , forEachByReference
-  , forEachByReferenceElse
-  , forEachByReferenceWithIndex
-  , forEachByReferenceWithIndexElse
-  , forEachUnkeyed
-  , forEachUnkeyedElse
-  , forEachBy
-  , forEachRow
-  , forEachByElse
-  , forEachByWithIndex
-  , forEachByWithIndexElse
-  , repeat
-  , repeatElse
-  , Case
-  , match
-  , matchMaybe
-  , switch
-  , switch_
   , caseOn
-  , constructorName
-  , class ConstructorName
-  , constructorNameOf
+  , forEach
+  , forEachBy
+  , forEachUnkeyed
+  , repeat
   , loading
   , loadingOn
-  , Boundary
-  , loadingScope
-  , suspend
-  , suspendStore
-  , module DataBoundary
   , await
-  , awaitOn
+  , suspend
   , awaitStore
   , errored
-  , RevealOrder
-  , sequential
-  , together
-  , natural
-  , RevealOptions
+  , RevealOrder(..)
   , reveal
   , portal
-  , portalAt
-  , dynamic
-  , module Exports
   , noHydration
   , hydration
   ) where
 
 import Prelude hiding (when)
 
-import Solid.Internal.Dependency (class Dependency)
-import Solid.Internal.Dependency (class Dependency, class Dependencies, class DependencyRep) as DataBoundary
-import Data.Function.Uncurried (runFn2, runFn3, runFn4)
-import Data.Generic.Rep (class Generic, Constructor, Sum(..), from)
-import Data.Maybe (Maybe(..), maybe)
-import Data.Nullable (Nullable, notNull, null, toNullable)
-import Data.Symbol (class IsSymbol, reflectSymbol)
+import Data.Function.Uncurried (Fn2, Fn3, runFn2, runFn3)
+import Data.Maybe (Maybe(..))
+import Data.Nullable (toNullable)
+import Effect (Effect)
 import Effect.Exception (Error)
-import Prim.Row as Row
-import Solid.Component (Component)
-import Solid.Component as Component
+import Solid.Component (setup)
 import Solid.Internal.Equality (eqEquality)
-import Solid.Internal.Identity (class StableIdentity, KeyedArray, Reference(..), entries)
-import Solid.Internal.Identity (class StableIdentity) as Exports
-import Solid.Internal.Scope (class CanWrite, write)
-import Solid.Internal.Store (Store, AsyncStore)
-import Solid.Internal.Tracked (Accessor, Async, Memo(..), toAccessor)
-import Solid.Internal.View (JSX, WhenValue, empty, erroredImpl, forImpl, forWithIndexImpl, hydrationImpl, keyedBy, keyedByIdentity, keyedByPosition, loadingImpl, matchImpl, matchMaybeImpl, noHydrationImpl, portalImpl, repeatImpl, revealImpl, showImpl, showMaybeImpl, switchImpl, whenValue)
-import Solid.Internal.View as View
-import Solid.Internal.Memo (createMemoWith)
-import Solid.Store as Store
-import Solid.Internal.Setup (Setup, runSetup)
-import Type.Proxy (Proxy(..))
+import Solid.Internal.Tracked (Accessor, Async, toAccessor)
+import Solid.JSX (JSX, empty, fragment, reactive)
+import Solid.Reactivity (createMemoWith)
+import Solid.Store (AsyncStore, Store)
 import Unsafe.Coerce (unsafeCoerce)
-import Web.DOM.Element (Element)
 
 when :: Accessor Boolean -> JSX -> JSX
-when condition content = runFn3 showImpl condition empty content
+when condition content = whenElse condition content empty
 
 whenElse :: Accessor Boolean -> JSX -> JSX -> JSX
-whenElse condition content fallback = runFn3 showImpl condition fallback content
+whenElse condition content fallback = runFn3 showImpl condition fallback (const content)
 
-whenMemo :: forall s. Memo s Accessor Boolean -> JSX -> JSX
-whenMemo (Memo input) = when input
-
-whenMemoElse :: forall s. Memo s Accessor Boolean -> JSX -> JSX -> JSX
-whenMemoElse (Memo input) = whenElse input
-
-awaitMemo :: forall s a. JSX -> Memo s Async a -> (Memo s Accessor a -> JSX) -> JSX
-awaitMemo fallback (Memo source) render = await fallback source (render <<< Memo)
-
-toWhen :: forall a. Accessor (Maybe a) -> Accessor (Nullable (WhenValue a))
-toWhen = map (maybe null (notNull <<< whenValue))
-
--- | The branch is created once and reads the current value through the accessor.
-showMaybe :: forall a. Accessor (Maybe a) -> (Accessor a -> Setup JSX) -> JSX
+-- | The branch is created once and reads the current value from the accessor.
+showMaybe :: forall a. Accessor (Maybe a) -> (Accessor a -> JSX) -> JSX
 showMaybe value render = showMaybeElse value render empty
 
-showMaybeElse :: forall a. Accessor (Maybe a) -> (Accessor a -> Setup JSX) -> JSX -> JSX
-showMaybeElse value render fallback = runFn4 showMaybeImpl false (toWhen value) fallback (runSetup <<< render)
+showMaybeElse :: forall a. Accessor (Maybe a) -> (Accessor a -> JSX) -> JSX -> JSX
+showMaybeElse value render fallback =
+  -- In a record, because Solid hides falsy values such as `0`.
+  runFn3 showImpl (toNullable <<< map { just: _ } <$> value) fallback (render <<< map _.just)
 
--- | Re-creates the branch whenever the value changes (by identity).
-showMaybeKeyed :: forall a. Accessor (Maybe a) -> (a -> Setup JSX) -> JSX
-showMaybeKeyed value render = showMaybeKeyedElse value render empty
+-- | Shows `content` while `when` is truthy, passing it that value.
+foreign import showImpl :: forall when a. Fn3 (Accessor when) JSX (Accessor a -> JSX) JSX
 
-showMaybeKeyedElse :: forall a. Accessor (Maybe a) -> (a -> Setup JSX) -> JSX -> JSX
-showMaybeKeyedElse value render fallback = runFn4 showMaybeImpl true (toWhen value) fallback (runSetup <<< render)
+-- | Creates a branch for the key of `value`, and a new one only when the key
+-- | changes. Read the fields that change from the accessor.
+caseOn :: forall a k. Eq k => (a -> k) -> Accessor a -> (k -> Accessor a -> JSX) -> JSX
+caseOn toKey value render = setup do
+  key <- createMemoWith { equals: eqEquality } (toKey <$> value)
+  pure $ reactive (key <#> \current -> render current value)
 
--- | Keyed by the items themselves: an item's view is created once and moved
--- | with the item. For primitives and store cursors (`Store.items`).
--- | The `WithIndex` variants also pass each row's current index, which costs
--- | a signal per row and Solid's fast path for small moves.
-forEach :: forall a. StableIdentity a => Accessor (Array a) -> (a -> Setup JSX) -> JSX
-forEach items render = forEachElse items render empty
+-- | A row per item, matched by reference: for primitives and store items. A
+-- | rebuilt record gets a new row; use `forEachBy` for those.
+forEach :: forall a. Accessor (Array a) -> (a -> JSX) -> JSX
+forEach items = runFn3 forImpl (unsafeCoerce true) items
 
-forEachElse :: forall a. StableIdentity a => Accessor (Array a) -> (a -> Setup JSX) -> JSX -> JSX
-forEachElse items render fallback = runFn4 forImpl keyedByIdentity items fallback (runSetup <<< render)
+-- | A row per key. The accessor has the row's current item.
+forEachBy :: forall a k. (a -> k) -> Accessor (Array a) -> (Accessor a -> JSX) -> JSX
+forEachBy key items = runFn3 forImpl (unsafeCoerce key) items
 
-forEachMemo :: forall s a. StableIdentity a => Memo s Accessor (Array a) -> (a -> Setup JSX) -> JSX
-forEachMemo (Memo items) render = forEach items render
+-- | A row per position. The accessor has the current item there.
+forEachUnkeyed :: forall a. Accessor (Array a) -> (Accessor a -> JSX) -> JSX
+forEachUnkeyed items = runFn3 forImpl (unsafeCoerce false) items
 
-forEachMemoElse :: forall s a. StableIdentity a => Memo s Accessor (Array a) -> (a -> Setup JSX) -> JSX -> JSX
-forEachMemoElse (Memo items) render fallback = forEachElse items render fallback
+-- | Solid's `keyed` prop: `true`, `false` or a key function.
+foreign import data Keyed :: Type
 
-forEachWithIndex :: forall a. StableIdentity a => Accessor (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX
-forEachWithIndex items render = forEachWithIndexElse items render empty
+foreign import forImpl :: forall a row. Fn3 Keyed (Accessor (Array a)) (row -> JSX) JSX
 
-forEachWithIndexElse :: forall a. StableIdentity a => Accessor (Array a) -> (a -> Accessor Int -> Setup JSX) -> JSX -> JSX
-forEachWithIndexElse items render fallback = runFn4 forWithIndexImpl keyedByIdentity items fallback (\item index -> runSetup (render item index))
+-- | Renders the indices from `0` to `count - 1`.
+repeat :: Accessor Int -> (Int -> JSX) -> JSX
+repeat = runFn2 repeatImpl
 
--- | `forEach` for any values, keyed by reference (`===`). Rows survive only
--- | while the list keeps the same values (moving or filtering them, not
--- | rebuilding them).
-forEachByReference :: forall a. Accessor (Array (Reference a)) -> (a -> Setup JSX) -> JSX
-forEachByReference items render = forEachByReferenceElse items render empty
+foreign import repeatImpl :: Fn2 (Accessor Int) (Int -> JSX) JSX
 
-forEachByReferenceElse :: forall a. Accessor (Array (Reference a)) -> (a -> Setup JSX) -> JSX -> JSX
-forEachByReferenceElse items render fallback = runFn4 forImpl keyedByIdentity items fallback (\(Reference item) -> runSetup (render item))
-
-forEachByReferenceWithIndex :: forall a. Accessor (Array (Reference a)) -> (a -> Accessor Int -> Setup JSX) -> JSX
-forEachByReferenceWithIndex items render = forEachByReferenceWithIndexElse items render empty
-
-forEachByReferenceWithIndexElse :: forall a. Accessor (Array (Reference a)) -> (a -> Accessor Int -> Setup JSX) -> JSX -> JSX
-forEachByReferenceWithIndexElse items render fallback = runFn4 forWithIndexImpl keyedByIdentity items fallback (\(Reference item) index -> runSetup (render item index))
-
--- | Keyed by position: the view at each index stays and its item accessor updates.
-forEachUnkeyed :: forall a. Accessor (Array a) -> (Accessor a -> Int -> Setup JSX) -> JSX
-forEachUnkeyed items render = forEachUnkeyedElse items render empty
-
-forEachUnkeyedElse :: forall a. Accessor (Array a) -> (Accessor a -> Int -> Setup JSX) -> JSX -> JSX
-forEachUnkeyedElse items render fallback = runFn4 forWithIndexImpl keyedByPosition items fallback (\item index -> runSetup (render item index))
-
--- | Keyed by the validated keys from Solid.KeyedArray; the item accessor updates to the newest value.
-forEachRow :: forall mode field k a. Store.Collection mode field k a -> (Accessor a -> JSX) -> JSX
-forEachRow collection render = forEachBy (Store.rows collection) (pure <<< render)
-
-forEachBy :: forall field a k. Accessor (KeyedArray field k a) -> (Accessor a -> Setup JSX) -> JSX
-forEachBy items render = forEachByElse items render empty
-
-forEachByElse :: forall field a k. Accessor (KeyedArray field k a) -> (Accessor a -> Setup JSX) -> JSX -> JSX
-forEachByElse items render fallback = runFn4 forImpl (keyedBy _.key) (entries <$> items) fallback (runSetup <<< render <<< map _.value)
-
-forEachByWithIndex :: forall field a k. Accessor (KeyedArray field k a) -> (Accessor a -> Accessor Int -> Setup JSX) -> JSX
-forEachByWithIndex items render = forEachByWithIndexElse items render empty
-
-forEachByWithIndexElse :: forall field a k. Accessor (KeyedArray field k a) -> (Accessor a -> Accessor Int -> Setup JSX) -> JSX -> JSX
-forEachByWithIndexElse items render fallback = runFn4 forWithIndexImpl (keyedBy _.key) (entries <$> items) fallback (\item index -> runSetup (render (_.value <$> item) index))
-
--- | Renders the indices `0 .. count - 1`.
-repeat :: Accessor Int -> (Int -> Setup JSX) -> JSX
-repeat count render = repeatElse count render empty
-
-repeatElse :: Accessor Int -> (Int -> Setup JSX) -> JSX -> JSX
-repeatElse count render fallback = runFn3 repeatImpl count fallback (runSetup <<< render)
-
-newtype Case = Case JSX
-
-match :: Accessor Boolean -> JSX -> Case
-match condition content = Case (runFn2 matchImpl condition content)
-
-matchMaybe :: forall a. Accessor (Maybe a) -> (a -> Setup JSX) -> Case
-matchMaybe value render = Case (runFn2 matchMaybeImpl (toWhen value) (runSetup <<< render))
-
--- | The first case whose condition holds, else `fallback`.
-switch :: Array Case -> JSX -> JSX
-switch cases fallback = runFn2 switchImpl (caseJsx <$> cases) fallback
-  where
-  caseJsx (Case jsx) = jsx
-
-switch_ :: Array Case -> JSX
-switch_ cases = switch cases empty
-
--- | Renders a branch per key of `value`, rebuilding it only when the key
--- | changes (by `Eq`). Use the key to choose a branch and the accessor
--- | for every changing field within it.
-caseOn :: forall a k. Eq k => (a -> k) -> Accessor a -> (k -> Accessor a -> Setup JSX) -> JSX
-caseOn toKey value render = Component.element branches {}
-  where
-  branches = Component.component \_ -> do
-    key <- createMemoWith { equals: eqEquality } (toKey <$> value)
-    pure $ showMaybeKeyed (Just <$> key) \current -> render current value
-
--- | The name of a value's constructor, e.g. to key `caseOn` by constructor.
-constructorName :: forall a rep. Generic a rep => ConstructorName rep => a -> String
-constructorName = constructorNameOf <<< from
-
-class ConstructorName rep where
-  constructorNameOf :: rep -> String
-
-instance (ConstructorName a, ConstructorName b) => ConstructorName (Sum a b) where
-  constructorNameOf (Inl a) = constructorNameOf a
-  constructorNameOf (Inr b) = constructorNameOf b
-
-instance IsSymbol name => ConstructorName (Constructor name arguments) where
-  constructorNameOf _ = reflectSymbol (Proxy :: Proxy name)
-
--- | Shows `fallback` only on the first load; later updates keep the current
--- | content visible (use `Solid.Async.isPending` to show them).
+-- | Shows `fallback` until the async values `content` reads have loaded. Later
+-- | changes keep the current content (see `Solid.Async.isPending`).
 loading :: JSX -> JSX -> JSX
-loading fallback content = runFn3 loadingImpl null fallback content
+loading = runFn3 loadingImpl (pure unit)
 
--- | The reads in the dependency expression trigger this boundary. Solid
--- | ignores its return value.
-loadingOn :: forall a. Dependency a => Accessor a -> JSX -> JSX -> JSX
-loadingOn key fallback content = runFn3 loadingImpl (notNull key) fallback content
+-- | Shows `fallback` again whenever `key` changes.
+loadingOn :: forall a. Accessor a -> JSX -> JSX -> JSX
+loadingOn = runFn3 loadingImpl
 
--- | Proof that an enclosing `Loading` boundary catches suspended `Async` reads.
-data Boundary = Boundary
+foreign import loadingImpl :: forall a. Fn3 (Accessor a) JSX JSX JSX
 
--- | Creates a `Loading` boundary and hands its `Boundary` token to descendants
--- | so nested components can read `Async` values with `suspend` under one
--- | shared boundary.
-loadingScope :: JSX -> (Boundary -> JSX) -> JSX
-loadingScope fallback render = loading fallback (render Boundary)
-
--- | Read an `Async` value inside an enclosing `loadingScope`.
-suspend :: forall a. Boundary -> Async a -> Accessor a
-suspend _ = toAccessor
-
--- | Read an `AsyncStore` inside an enclosing `loadingScope`.
-suspendStore :: forall s. Boundary -> AsyncStore s -> Store s
-suspendStore _ = unsafeCoerce
-
--- | Expose the source to a view under a loading boundary. The view stays
--- | reactive across refreshes and can contain several reads of the source.
+-- | Shows an async value under a `loading` of its own.
 await :: forall a. JSX -> Async a -> (Accessor a -> JSX) -> JSX
-await fallback source render = loading fallback (readyView source render)
+await fallback source = loading fallback <<< suspend source
 
-awaitOn :: forall key a. Dependency key => Accessor key -> JSX -> Async a -> (Accessor a -> JSX) -> JSX
-awaitOn key fallback source render = loadingOn key fallback (readyView source render)
+-- | Shows an async value under the nearest `loading`.
+suspend :: forall a. Async a -> (Accessor a -> JSX) -> JSX
+suspend source = showMaybe (Just <$> toAccessor source)
 
--- Force the first read even when the view only reads in a later handler.
--- Non-keyed Show retains the branch across subsequent values.
-readyView :: forall a. Async a -> (Accessor a -> JSX) -> JSX
-readyView source render = showMaybe (Just <$> toAccessor source) (pure <<< render)
-
--- | Store cursors use the same representation before and after loading.
--- | Uses a shallow readiness probe instead of walking the whole store tree.
 awaitStore :: forall s. JSX -> AsyncStore s -> (Store s -> JSX) -> JSX
-awaitStore fallback source render = loading fallback (readyView (Store.ready source) (const (render (unsafeCoerce source))))
+awaitStore fallback source render = loading fallback (whenElse (ready source) (render (unsafeCoerce source)) empty)
 
--- | The fallback receives the error and a `reset` action (callable from an
--- | event handler or Effect) that retries.
-errored :: (Accessor Error -> (forall m. CanWrite m => m Unit) -> Setup JSX) -> JSX -> JSX
-errored renderFallback content =
-  runFn2 erroredImpl (\error reset -> runSetup (renderFallback error (write reset))) content
+foreign import ready :: forall s. AsyncStore s -> Accessor Boolean
 
-newtype RevealOrder = RevealOrder String
+-- | The effect retries `content`.
+errored :: (Accessor Error -> Effect Unit -> JSX) -> JSX -> JSX
+errored = runFn2 erroredImpl
 
-derive newtype instance Eq RevealOrder
+foreign import erroredImpl :: Fn2 (Accessor Error -> Effect Unit -> JSX) JSX JSX
 
--- | In order: each waits for the ones before it.
-sequential :: RevealOrder
-sequential = RevealOrder "sequential"
+data RevealOrder = Sequential | Together | Natural
 
--- | All at once, when all are ready.
-together :: RevealOrder
-together = RevealOrder "together"
+-- | The order in which sibling `loading` boundaries show their content.
+reveal :: RevealOrder -> Array JSX -> JSX
+reveal order children = runFn2 revealImpl name (fragment children)
+  where
+  name = case order of
+    Sequential -> "sequential"
+    Together -> "together"
+    Natural -> "natural"
 
--- | Each as soon as it's ready.
-natural :: RevealOrder
-natural = RevealOrder "natural"
+foreign import revealImpl :: Fn2 String JSX JSX
 
-type RevealOptions =
-  ( order :: RevealOrder
-  -- | Unrevealed boundaries show nothing instead of their fallbacks.
-  , collapsed :: Boolean
-  )
-
--- | Coordinates the loading boundaries among `children`. Takes any subset of
--- | `RevealOptions`.
-reveal :: forall given missing. Row.Union given missing RevealOptions => { | given } -> Array JSX -> JSX
-reveal = runFn2 revealImpl
-
--- | Renders `content` into `document.body` (client only).
-portal :: JSX -> JSX
-portal = runFn2 portalImpl null
-
--- | Renders `content` into `mount` (client only).
-portalAt :: Element -> JSX -> JSX
-portalAt mount = runFn2 portalImpl (toNullable (Just mount))
-
-dynamic :: forall props. Accessor (Component { | props }) -> { | props } -> JSX
-dynamic source props = runFn2 View.dynamicImpl source props
+-- | Renders into `document.body`, in the browser only.
+foreign import portal :: JSX -> JSX
 
 -- | Server-rendered content that isn't hydrated.
-noHydration :: JSX -> JSX
-noHydration = noHydrationImpl
+foreign import noHydration :: JSX -> JSX
 
--- | Re-enables hydration inside `noHydration`.
-hydration :: JSX -> JSX
-hydration = hydrationImpl
+-- | Hydrates content inside `noHydration`.
+foreign import hydration :: JSX -> JSX

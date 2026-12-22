@@ -7,20 +7,18 @@ import Prelude
 
 import DOM.HTML.Indexed.ButtonType (ButtonType(..))
 import Data.Array as Array
-import Data.Foldable (for_)
+import Data.FoldableWithIndex (forWithIndex_)
 import Data.Maybe (fromMaybe)
-import Data.Traversable (traverse)
+import Data.Traversable (for)
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
 import Effect.Ref as Ref
-import Solid.Component as Component
-import Solid.Control as Control
+import Solid.Component (setup)
+import Solid.Control as C
 import Solid.DOM.HTML as H
-import Solid.Event as Event
 import Solid.JSX (JSX)
-import Solid.KeyedArray (Reference, reference, deref)
-import Solid.Setup (Setup, newRef)
-import Solid.Signal (Accessor, Setter, createSignal, modify_, set)
+import Solid.Setup (liftSetup)
+import Solid.Signal (Accessor, Setter, createSignal, get, modify, set)
 import Solid.Store (createSelector)
 import Solid.Web (mountAt)
 
@@ -32,32 +30,7 @@ type RowItem =
 
 adjectives :: Array String
 adjectives =
-  [ "pretty"
-  , "large"
-  , "big"
-  , "small"
-  , "tall"
-  , "short"
-  , "long"
-  , "handsome"
-  , "plain"
-  , "quaint"
-  , "clean"
-  , "elegant"
-  , "easy"
-  , "angry"
-  , "crazy"
-  , "helpful"
-  , "mushy"
-  , "odd"
-  , "unsightly"
-  , "adorable"
-  , "important"
-  , "inexpensive"
-  , "cheap"
-  , "expensive"
-  , "fancy"
-  ]
+  [ "pretty", "large", "big", "small", "tall", "short", "long", "handsome", "plain", "quaint", "clean", "elegant", "easy", "angry", "crazy", "helpful", "mushy", "odd", "unsightly", "adorable", "important", "inexpensive", "cheap", "expensive", "fancy" ]
 
 colours :: Array String
 colours =
@@ -65,81 +38,50 @@ colours =
 
 nouns :: Array String
 nouns =
-  [ "table"
-  , "chair"
-  , "house"
-  , "bbq"
-  , "desk"
-  , "car"
-  , "pony"
-  , "cookie"
-  , "sandwich"
-  , "burger"
-  , "pizza"
-  , "mouse"
-  , "keyboard"
-  ]
+  [ "table", "chair", "house", "bbq", "desk", "car", "pony", "cookie", "sandwich", "burger", "pizza", "mouse", "keyboard" ]
 
-nextIndex :: Ref.Ref Int -> Int -> Event.Event Int
-nextIndex seed bound = do
-  current <- Event.modifyRef (\s -> (s * 75 + 74) `mod` 65537) seed
-  pure (current `mod` bound)
+buildRows :: Ref.Ref Int -> Ref.Ref Int -> Int -> Effect (Array RowItem)
+buildRows seed nextId count = for (Array.range 1 count) \_ -> do
+  id <- Ref.modify (_ + 1) nextId
+  adjective <- pick adjectives
+  colour <- pick colours
+  noun <- pick nouns
+  label /\ setLabel <- createSignal (adjective <> " " <> colour <> " " <> noun)
+  pure { id, label, setLabel }
+  where
+  pick words = do
+    next <- Ref.modify (\n -> (n * 75 + 74) `mod` 65537) seed
+    pure $ fromMaybe "" $ Array.index words (next `mod` Array.length words)
 
-pick :: Ref.Ref Int -> Array String -> Event.Event String
-pick seed words = do
-  index <- nextIndex seed (Array.length words)
-  pure (fromMaybe "" (Array.index words index))
-
-buildRows :: Ref.Ref Int -> Ref.Ref Int -> Int -> Event.Event (Array (Reference RowItem))
-buildRows seed nextId count = do
-  traverse
-    ( \_ -> do
-        id <- Event.modifyRef (_ + 1) nextId
-        adjective <- pick seed adjectives
-        colour <- pick seed colours
-        noun <- pick seed nouns
-        label /\ setLabel <- createSignal (adjective <> " " <> colour <> " " <> noun)
-        reference { id, label, setLabel }
-    )
-    (Array.range 1 count)
-
-swapAt :: Int -> Int -> Array (Reference RowItem) -> Array (Reference RowItem)
+swapAt :: Int -> Int -> Array RowItem -> Array RowItem
 swapAt i j rows = fromMaybe rows do
   a <- Array.index rows i
   b <- Array.index rows j
   Array.updateAt i b rows >>= Array.updateAt j a
 
-app :: Component.Component {}
-app = Component.component \_ -> do
-  seed <- newRef 42
-  nextId <- newRef 0
-  rows /\ setRows <- createSignal ([] :: Array (Reference RowItem))
+app :: JSX
+app = setup do
+  seed <- liftSetup $ Ref.new 42
+  nextId <- liftSetup $ Ref.new 0
+  rows /\ setRows <- createSignal []
   selected /\ setSelected <- createSignal 0
-  isSelected <- createSelector identity selected
+  isSelected <- createSelector selected
 
   let
-    replaceWith count = buildRows seed nextId count >>= set setRows
+    build = buildRows seed nextId
 
-    append count = do
-      fresh <- buildRows seed nextId count
-      modify_ setRows (_ <> fresh)
-
-    updateEveryTenth current = do
-      for_ (Array.range 0 ((Array.length current - 1) / 10)) \i ->
-        for_ (Array.index current (i * 10)) \row ->
-          modify_ (deref row).setLabel (_ <> " !!!")
-
-    removeRow id = modify_ setRows (Array.filter (\row -> (deref row).id /= id))
+    updateEveryTenth = do
+      current <- get rows
+      forWithIndex_ current \i row -> when (i `mod` 10 == 0) $ modify row.setLabel (_ <> " !!!")
 
     button id label action = H.div { class: "col-sm-6 smallpad" }
-      [ H.button { id, type: ButtonButton, class: "btn btn-primary btn-block", onClick: Event.handle rows \current _ -> action current } label ]
+      [ H.button { id, type: ButtonButton, class: "btn btn-primary btn-block", onClick: \_ -> action } label ]
 
-    renderRow :: RowItem -> Setup JSX
-    renderRow row = pure $ H.tr { class: { danger: isSelected row.id } }
+    renderRow row = H.tr { class: { danger: isSelected row.id } }
       [ H.td { class: "col-md-1" } (show row.id)
-      , H.td { class: "col-md-4" } [ H.a { onClick: Event.handler \_ -> set setSelected row.id } row.label ]
+      , H.td { class: "col-md-4" } [ H.a { onClick: \_ -> set setSelected row.id } row.label ]
       , H.td { class: "col-md-1" }
-          [ H.a { onClick: Event.handler \_ -> removeRow row.id }
+          [ H.a { onClick: \_ -> modify setRows (Array.filter \{ id } -> id /= row.id) }
               [ H.span { class: "glyphicon glyphicon-remove", "aria-hidden": true } [] ]
           ]
       , H.td { class: "col-md-6" } []
@@ -151,20 +93,20 @@ app = Component.component \_ -> do
             [ H.div { class: "col-md-6" } [ H.h1 {} "purs-solid" ]
             , H.div { class: "col-md-6" }
                 [ H.div { class: "row" }
-                    [ button "run" "Create 1,000 rows" (const (replaceWith 1000))
-                    , button "runlots" "Create 10,000 rows" (const (replaceWith 10000))
-                    , button "add" "Append 1,000 rows" (const (append 1000))
+                    [ button "run" "Create 1,000 rows" $ build 1000 >>= set setRows
+                    , button "runlots" "Create 10,000 rows" $ build 10000 >>= set setRows
+                    , button "add" "Append 1,000 rows" $ build 1000 >>= \fresh -> modify setRows (_ <> fresh)
                     , button "update" "Update every 10th row" updateEveryTenth
-                    , button "clear" "Clear" (const (set setRows []))
-                    , button "swaprows" "Swap Rows" (const (modify_ setRows (swapAt 1 998)))
+                    , button "clear" "Clear" $ set setRows []
+                    , button "swaprows" "Swap Rows" $ modify setRows (swapAt 1 998)
                     ]
                 ]
             ]
         ]
     , H.table { class: "table table-hover table-striped test-data" }
-        [ H.tbody { id: "tbody" } [ Control.forEachByReference rows renderRow ] ]
+        [ H.tbody { id: "tbody" } [ C.forEach rows renderRow ] ]
     , H.span { class: "preloadicon glyphicon glyphicon-remove", "aria-hidden": true } []
     ]
 
 main :: Effect Unit
-main = mountAt "main" (Component.element app {})
+main = mountAt "main" app

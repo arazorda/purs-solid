@@ -1,5 +1,5 @@
--- | Solid 2.0 homepage Optimistic Actions example: optimistic todo list with
--- | automatic rollback on failed saves and zero undo code.
+-- | Optimistic Actions, from the Solid 2.0 homepage: failed saves roll back
+-- | without any undo code.
 module Examples.SolidSite.Actions
   ( app
   , main
@@ -12,125 +12,94 @@ import Data.Either (either)
 import Data.String as String
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
-import Effect.Aff (Milliseconds(..))
-import Effect.Exception as Exception
-import Solid.Action as Action
-import Solid.Async as Async
-import Solid.Component as Component
-import Solid.Control as Control
+import Effect.Aff (Milliseconds(..), delay, error, launchAff_, message, throwError, try)
+import Effect.Aff.Class (liftAff)
+import Effect.Class (liftEffect)
+import Effect.Ref as Ref
+import Solid.Action (action)
+import Solid.Component (setup)
+import Solid.Control as C
+import Solid.DOM (targetChecked, targetValue)
 import Solid.DOM.HTML as H
-import Solid.Event as Event
-import Solid.JSX (text)
-import Solid.JSX as JSX
-import Solid.Scope as Scope
-import Solid.Setup (newRef)
-import Solid.Signal (bindingSetter, bindingValue, createBinding, createSignal, set)
-import Solid.Store (focusKey, value)
+import Solid.JSX (JSX, fragment, text)
+import Solid.Reactivity (flush)
+import Solid.Setup (liftSetup)
+import Solid.Signal (createSignal, get, set)
+import Solid.Store (at, createAsyncStore, eachWhere, focus, items, modify, push, update, value)
 import Solid.Store as Store
 import Solid.Web (mountAt)
+import Web.Event.Event (preventDefault)
 
-type Todo =
-  { id :: Int
-  , text :: String
-  , done :: Boolean
-  , pending :: Boolean
-  }
-
-initialTodos :: Array Todo
-initialTodos =
-  [ { id: 1, text: "Read the docs", done: true, pending: false }
-  , { id: 2, text: "Try optimistic actions", done: false, pending: false }
-  ]
+type Todo = { id :: Int, text :: String, done :: Boolean, pending :: Boolean }
 
 -- region ex-actions
-app :: Component.Component {}
-app = Component.scoped \_ -> do
-  saved <- Component.setup (newRef initialTodos)
-  nextId <- Component.setup (newRef 2)
-  failNext <- Component.setup (newRef false)
-  draft <- createBinding ""
-  errorMsg /\ setError <- createSignal ""
-  task <- Event.createTask Event.Parallel
-
-  todos <- Component.setup $ Store.createOptimisticProjectionAsync
-    ( pure do
-        Async.delay (Milliseconds 200.0)
-        list <- Async.perform (Scope.readRef saved)
-        pure (Store.set list)
-    )
-    ([] :: Array Todo)
+app :: JSX
+app = setup do
+  saved <- liftSetup $ Ref.new
+    [ { id: 1, text: "Read the docs", done: true, pending: false }
+    , { id: 2, text: "Try optimistic actions", done: false, pending: false }
+    ]
+  nextId <- liftSetup $ Ref.new 2
+  failNext <- liftSetup $ Ref.new false
+  draft /\ setDraft <- createSignal ""
+  failure /\ setFailure <- createSignal ""
+  todos <- createAsyncStore $ pure do
+    delay (Milliseconds 200.0)
+    { list: _ } <$> liftEffect (Ref.read saved)
 
   let
-    save updateList = do
-      Async.delay (Milliseconds 1000.0)
-      shouldFail <- Async.perform (Scope.readRef failNext)
-      if shouldFail then do
-        Async.perform (Scope.writeRef false failNext)
-        Async.fail (Exception.error "The server rejected that change.")
-      else
-        Async.perform (Scope.modifyRef updateList saved)
+    save change = do
+      delay (Milliseconds 1000.0)
+      fails <- liftEffect $ Ref.read failNext <* Ref.write false failNext
+      when fails $ throwError $ error "The server rejected that change."
+      liftEffect $ Ref.modify_ change saved
 
-    toggle id = do
-      Store.updateOptimistic todos.setter $
-        Store.eachWhere (\todo -> todo.id == id)
-          (Store.atKey @"done" (Store.modify not) <> Store.atKey @"pending" (Store.set true))
-      Action.await (save (map (\t -> if t.id == id then t { done = not t.done } else t)))
-      Async.refresh todos.refresh
+    run optimistic change = launchAff_ do
+      set setFailure ""
+      outcome <- try $ action do
+        update todos.setter $ at @"list" optimistic
+        liftAff $ save change
+        liftEffect todos.refresh
+      set setFailure $ either message (const "") outcome
 
-    add item = do
-      Store.updateOptimistic todos.setter (Store.push (item { pending = true }))
-      Action.await (save (_ <> [ item ]))
-      Async.refresh todos.refresh
+    toggle id = run
+      (eachWhere (\todo -> todo.id == id) $ at @"done" (modify not) <> at @"pending" (Store.set true))
+      (map \todo -> if todo.id == id then todo { done = not todo.done } else todo)
 
-    runAction :: forall a. (a -> Action.Action Unit) -> a -> Event.EventFor _ Unit
-    runAction act arg = do
-      set setError ""
-      Action.dispatch task act arg (either (set setError <<< Exception.message) (const (pure unit)))
+    add title = do
+      id <- Ref.modify (_ + 1) nextId
+      let todo = { id, text: title, done: false, pending: false }
+      run (push todo { pending = true }) (_ <> [ todo ])
 
-    onSubmit raw ev = do
-      Event.preventDefault ev
-      set (bindingSetter draft) ""
-      Event.flush
-      let trimmed = String.trim raw
-      when (trimmed /= "") do
-        id <- Event.modifyRef (_ + 1) nextId
-        runAction add { id, text: trimmed, done: false, pending: false }
+    submit event = do
+      preventDefault event
+      title <- String.trim <$> get draft
+      set setDraft ""
+      flush -- Or the action that follows would hold this write back.
+      when (title /= "") $ add title
 
-    renderTodo row = pure $
-      H.label
-        { style:
-            { display: "block"
-            , opacity: value (focusKey @"pending" row) <#> \p -> if p then "0.5" else "1"
-            }
-        }
-        [ H.input
-            { type: InputCheckbox
-            , checked: value (focusKey @"done" row)
-            , onCheckedChange: Event.handle (value (focusKey @"id" row)) \id _ -> runAction toggle id
-            }
-        , text " "
-        , text (value (focusKey @"text" row))
-        ]
-
-  pure $ Control.awaitStore (H.p {} "Loading todos…") todos.store \ready ->
-    JSX.fragment
-      [ H.form { onSubmit: Event.handle (bindingValue draft) onSubmit }
-          [ H.input { name: "text", placeholder: "New todo", bindValue: draft }
-          , text " "
-          , H.button {} "Add"
-          ]
-      , Control.forEach (Store.items ready) renderTodo
-      , H.label {}
-          [ H.input
-              { type: InputCheckbox
-              , onCheckedChange: Event.handler \checked -> Event.perform (Scope.writeRef checked failNext)
-              }
-          , text " Fail the next save"
-          ]
-      , H.p { role: "alert" } errorMsg
+    todoItem row = H.label
+      { style: { display: "block", opacity: value (focus @"pending" row) <#> if _ then "0.5" else "1" } }
+      [ H.input { type: InputCheckbox, checked: value (focus @"done" row), onChange: \_ -> get (value (focus @"id" row)) >>= toggle }
+      , text " "
+      , text (value (focus @"text" row))
       ]
+
+  pure $ C.awaitStore (H.p {} "Loading todos…") todos.store \store -> fragment
+    [ H.form { onSubmit: submit }
+        [ H.input { name: "text", placeholder: "New todo", value: draft, onInput: targetValue >=> set setDraft }
+        , text " "
+        , H.button {} "Add"
+        ]
+    , C.forEach (items (focus @"list" store)) todoItem
+    , H.label {}
+        [ H.input { type: InputCheckbox, onChange: targetChecked >=> flip Ref.write failNext }
+        , text " Fail the next save"
+        ]
+    , H.p { role: "alert" } failure
+    ]
 
 -- endregion
 
 main :: Effect Unit
-main = mountAt "app" (Component.element app {})
+main = mountAt "app" app

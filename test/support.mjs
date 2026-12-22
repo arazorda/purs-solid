@@ -1,19 +1,37 @@
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { cwd, env } from "node:process";
+import { chromium } from "playwright";
+import solid from "purs-solid/vite";
+import { build } from "vite";
 
 export const rootDir = cwd();
 
 export const run = (command, args) =>
   execFileSync(command, args, {
-    stdio: "inherit",
+    stdio: ["ignore", "ignore", "inherit"],
     env: { ...env, PATH: `${join(rootDir, "node_modules", ".bin")}${delimiter}${env.PATH}` },
   });
 
-export const bundle = (module, outfile) =>
-  run("spago", ["bundle", "-p", "purs-solid-examples", "--module", module, "--bundle-type", "app", "--platform", "browser", "--minify", "--outfile", outfile]);
+// Bundles an example, from `OUTPUT=output-es` for purs-backend-es. `compiled` is
+// whether the Vite plugin compiles its views.
+export const bundle = async (module, outfile, { compiled = true, ssr = false, hydratable = ssr } = {}) => {
+  const input = join(rootDir, env.OUTPUT ?? "output", module, "index.js");
+  const entry = { name: "entry", resolveId: (id) => (id === "entry" ? id : null), load: (id) => (id === "entry" ? `import { main } from ${JSON.stringify(input)}; main();` : null) };
+  await build({
+    root: rootDir,
+    configFile: false,
+    logLevel: "warn",
+    plugins: [entry, ...solid({ ssr: hydratable }).filter((plugin) => compiled || plugin.name !== "purs-solid:views")],
+    build: {
+      outDir: dirname(outfile),
+      ssr,
+      rollupOptions: { input: ssr ? input : "entry", output: { format: ssr ? "es" : "iife", entryFileNames: basename(outfile) } },
+    },
+  });
+};
 
 export const page = (script) =>
   `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="main"></div><script src="${script}"></script></body></html>`;
@@ -31,7 +49,20 @@ export const serve = (routes) =>
     server.listen(0, "127.0.0.1", () => resolve({ server, origin: `http://127.0.0.1:${server.address().port}` }));
   });
 
-export const launch = async () => (await import("playwright")).chromium.launch();
+export const launch = () => chromium.launch();
+
+// Opens a page and collects its errors and warnings.
+export const open = async (browser, { timeout = 5000, ...options } = {}) => {
+  const context = await browser.newContext(options);
+  context.setDefaultTimeout(timeout);
+  const tab = await context.newPage();
+  const problems = [];
+  tab.on("pageerror", (error) => problems.push(error.message));
+  tab.on("console", (message) => {
+    if (["error", "warning"].includes(message.type())) problems.push(message.text());
+  });
+  return { tab, problems };
+};
 
 // An unused port the OS picks. Its ephemeral range sits above the ports
 // `fetch` and browsers refuse to connect to (e.g. 4045, 5060).
@@ -45,23 +76,15 @@ export const freePort = () =>
     });
   });
 
-export const watchProblems = (tab) => {
-  const problems = [];
-  tab.on("pageerror", (error) => problems.push(error.message));
-  tab.on("console", (message) => {
-    if (message.type() === "error" || message.type() === "warning") problems.push(message.text());
-  });
-  return problems;
-};
-
+// Each check is named after the bug it catches.
 export const checks = (name) => {
   let count = 0;
   const failures = [];
   return {
-    expect(label, actual, expected) {
+    catches(bug, actual, expected) {
       count += 1;
       if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-        failures.push(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+        failures.push(`${bug}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
       }
     },
     report() {

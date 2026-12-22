@@ -5,21 +5,30 @@ package:
   dependencies:
     - aff
     - aff-promise
-    - argonaut-core
     - argonaut-codecs
     - arrays
     - dom-indexed
     - effect
     - either
     - exceptions
+    - fetch
     - foldable-traversable
+    - integers
+    - js-timers
     - js-uri
     - maybe
+    - numbers
     - ordered-collections
+    - parallel
     - prelude
     - purs-solid
+    - random
     - refs
     - strings
     - tuples
     - web-dom
+    - web-events
+    - web-html
+    - web-storage
     - web-uievents
+    - web-xhr

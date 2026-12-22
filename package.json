@@ -1,38 +1,31 @@
 {
   "name": "purs-solid",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "description": "PureScript bindings for Solid 2.0",
   "type": "module",
-  "bin": { "purs-solid": "./scripts/check-safe.mjs" },
   "exports": {
-    "./check-safe": "./scripts/check-safe.mjs",
     "./vite": "./vite/index.mjs"
   },
   "scripts": {
     "test": "npm run test:client && npm run test:server",
     "test:client": "NODE_OPTIONS='--conditions=browser --conditions=development --import=./test/setup-dom.mjs' spago test -p purs-solid",
     "test:server": "NODE_OPTIONS=--conditions=development spago test -p purs-solid --main Test.Server.Main",
-    "test:purescript:es": "purs-backend-es build && NODE_OPTIONS='--conditions=browser --conditions=development --import=./test/setup-dom.mjs' node --input-type=module -e \"import('./output-es/Test.Main/index.js').then((m) => m.main())\" && NODE_OPTIONS=--conditions=development node --input-type=module -e \"import('./output-es/Test.Server.Main/index.js').then((m) => m.main())\"",
+    "test:purescript:es": "purs-backend-es build && NODE_OPTIONS='--conditions=browser --conditions=development --import=./test/setup-dom.mjs' node --input-type=module -e \"import('./output-es/Test.Main/index.js').then((m) => m.main())\" && NODE_OPTIONS=--conditions=development node --input-type=module -e \"import('./output-es/Test.Server.Main/index.js').then((m) => m.main())\" && OUTPUT=output-es node test/browser/run-smoke.mjs && OUTPUT=output-es node test/hydration/run-hydration.mjs",
     "test:browser-smoke": "spago build && node test/browser/run-smoke.mjs",
     "test:hydration": "spago build && node test/hydration/run-hydration.mjs",
     "test:start": "spago build && node test/start/run-start-mode.mjs",
     "test:dev": "spago build && node test/dev/run-dev.mjs",
-    "test:apps:runtime": "spago build && PURS_SOLID_COMPILE_VIEWS=0 node test/start/run-start-mode.mjs && PURS_SOLID_COMPILE_VIEWS=0 node test/dev/run-dev.mjs",
     "test:vite": "node test/vite/run-plugin.mjs",
-    "check:safe": "spago build && node scripts/check-safe.mjs check --strict examples/src site/src",
     "test:types": "spago build && node test/types/run-types.mjs",
-    "test:compiled": "spago build && node test/compiled/run-compiled.mjs",
-    "test:parity": "spago build && node test/parity/run-parity.mjs",
-    "test:all": "npm test && npm run test:browser-smoke && npm run test:hydration && npm run test:start && npm run test:dev && npm run test:vite && npm run test:types && npm run test:compiled && npm run test:parity && npm run test:apps:runtime",
+    "test:all": "npm test && npm run test:browser-smoke && npm run test:hydration && npm run test:start && npm run test:dev && npm run test:vite && npm run test:types",
     "bench": "spago build && node test/bench/run-bench.mjs",
     "bench:reference": "node test/bench/run-bench.mjs --reference",
-    "bench:jfb": "node test/bench/js-framework-benchmark/run.mjs",
     "gen:dom": "node scripts/gen-dom.mjs",
     "build:site": "spago build && node site/build.mjs",
     "test:site": "npm run build:site && node test/site/run-site.mjs",
-    "format": "purs-tidy format-in-place \"src/**/*.purs\" \"test/**/*.purs\" \"unsafe/src/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
-    "format:check": "purs-tidy check \"src/**/*.purs\" \"test/**/*.purs\" \"unsafe/src/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
+    "format": "purs-tidy format-in-place \"src/**/*.purs\" \"test/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
+    "format:check": "purs-tidy check \"src/**/*.purs\" \"test/**/*.purs\" \"examples/src/**/*.purs\" \"site/src/**/*.purs\"",
     "build:example:hackernews": "spago build && vite build --config examples/src/HackerNews/Host/vite.config.mjs",
     "start:example:hackernews": "node examples/src/HackerNews/Host/dist/server/node.js"
   },
@@ -41,9 +34,6 @@
     "node": ">=22.12.0"
   },
   "dependencies": {
-    "@babel/generator": "7.29.16",
-    "@babel/parser": "7.29.15",
-    "@babel/types": "7.29.15",
     "@solidjs/compiler": "^2.0.0"
   },
   "devDependencies": {
@@ -67,7 +57,6 @@
     "@solidjs/router": "^2.0.0",
     "@solidjs/vite-plugin": "^3.0.0",
     "@solidjs/web": "^2.0.5",
-    "sanitize-html": "^2.18.2",
     "solid-js": "^2.0.5",
     "vite": "^8.3.8"
   },
@@ -82,9 +71,6 @@
       "optional": true
     },
     "vite": {
-      "optional": true
-    },
-    "sanitize-html": {
       "optional": true
     }
   }

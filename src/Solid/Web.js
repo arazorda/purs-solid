@@ -2,12 +2,8 @@ import { hydrate, isServer as solidIsServer, render } from "@solidjs/web";
 
 export const isServer = () => solidIsServer;
 
-const toError = (error) => (error instanceof Error ? error : new Error(String(error)));
+const toSolid = ({ onError, ...options }) => ({ ...options, onError: onError && ((error) => onError(error)()) });
 
-const toSolid = ({ onError, ...rest }) =>
-  onError === undefined ? rest : { ...rest, onError: (error) => onError(toError(error))() };
+export const renderImpl = (options, view, element) => render(view, element, undefined, toSolid(options));
 
-export const renderImpl = (realize, options, view, mount) =>
-  render(() => realize(view), mount, undefined, toSolid(options));
-
-export const hydrateImpl = (realize, options, view, mount) => hydrate(() => realize(view), mount, toSolid(options));
+export const hydrateImpl = (options, view, element) => hydrate(view, element, toSolid(options));

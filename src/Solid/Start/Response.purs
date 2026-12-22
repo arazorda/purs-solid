@@ -1,89 +1,65 @@
--- | Responses. `httpStatus` / `httpHeader` declare the response head while
--- | server rendering; they're withdrawn if their scope is disposed before the
--- | head is sent, and do nothing on the client. A `Reply` is what a router
--- | action or server function returns to redirect, revalidate, or set a status.
+-- | A `Reply` is what a form action returns to redirect, revalidate queries or
+-- | set a status. `httpStatus` and `httpHeader` set the response of a page
+-- | while it renders, and do nothing in the browser.
 module Solid.Start.Response
-  ( httpStatus
-  , httpStatusText
-  , httpHeader
-  , appendHttpHeader
-  , module Exports
+  ( module Exports
   , ReplyOptions
   , reply
+  , replyWith
   , redirect
   , redirectWith
   , reload
   , reloadWith
-  , respond
-  , respondWith
+  , httpStatus
+  , httpHeader
   ) where
 
 import Prelude
 
-import Effect.Uncurried (EffectFn1, EffectFn2, EffectFn3, runEffectFn1, runEffectFn2, runEffectFn3)
+import Data.Argonaut.Core (Json)
+import Data.Function.Uncurried (Fn2, runFn2)
+import Effect.Uncurried (EffectFn1, EffectFn2, runEffectFn1, runEffectFn2)
 import Prim.Row as Row
-import Solid.Internal.Reply (Reply)
-import Solid.Internal.Reply (Reply) as Exports
-import Solid.Internal.Setup (class ServerResponse, serverDecl)
-import Solid.Internal.Setup (ServerDecl, class ServerResponse) as Exports
-import Solid.Refined (SafeUrl)
-import Solid.Refined as Refined
+import Solid.Internal.Serializable (class Serializable, Reply, encode)
+import Solid.Internal.Serializable (Reply) as Exports
+import Solid.Internal.Setup (Setup(..))
 import Solid.Router.Query (QueryKey)
-import Unsafe.Coerce (unsafeCoerce)
-
-httpStatus :: forall m. ServerResponse m => Int -> m Unit
-httpStatus code = serverDecl (runEffectFn1 httpStatusImpl code)
-
-httpStatusText :: forall m. ServerResponse m => Int -> String -> m Unit
-httpStatusText code text = serverDecl (runEffectFn2 httpStatusTextImpl code text)
-
-httpHeader :: forall m. ServerResponse m => String -> String -> m Unit
-httpHeader name value = serverDecl (runEffectFn3 httpHeaderImpl name value false)
-
-appendHttpHeader :: forall m. ServerResponse m => String -> String -> m Unit
-appendHttpHeader name value = serverDecl (runEffectFn3 httpHeaderImpl name value true)
-
-foreign import httpStatusImpl :: EffectFn1 Int Unit
-
-foreign import httpStatusTextImpl :: EffectFn2 Int String Unit
-
-foreign import httpHeaderImpl :: EffectFn3 String String Boolean Unit
 
 type ReplyOptions =
   ( status :: Int
-  , statusText :: String
-  -- | The queries the mutation invalidated; `[]` revalidates nothing. Left
-  -- | out, the router revalidates everything.
+  -- | The queries to reload. Every shown query reloads by default.
   , revalidate :: Array QueryKey
   )
 
--- | A plain result.
-reply :: forall b. b -> Reply b
-reply = unsafeCoerce
+reply :: forall a. Serializable a => a -> Reply a
+reply = replyWith {}
 
-redirect :: forall b. SafeUrl -> Reply b
+-- | Takes any subset of `ReplyOptions`, as all of these do.
+replyWith :: forall a given missing. Serializable a => Row.Union given missing ReplyOptions => { | given } -> a -> Reply a
+replyWith options value = runFn2 replyImpl (encode value) options
+
+redirect :: forall a. String -> Reply a
 redirect = redirectWith {}
 
--- | Takes any subset of `ReplyOptions`.
-redirectWith :: forall b given missing. Row.Union given missing ReplyOptions => { | given } -> SafeUrl -> Reply b
-redirectWith options url = redirectImpl (Refined.href url) options
+redirectWith :: forall a given missing. Row.Union given missing ReplyOptions => { | given } -> String -> Reply a
+redirectWith options url = runFn2 redirectImpl url options
 
--- | Revalidates the page's data without a value.
-reload :: forall b. Reply b
-reload = reloadImpl {}
+-- | Reloads queries without a result.
+reload :: forall a. Reply a
+reload = reloadWith {}
 
-reloadWith :: forall b given missing. Row.Union given missing ReplyOptions => { | given } -> Reply b
+reloadWith :: forall a given missing. Row.Union given missing ReplyOptions => { | given } -> Reply a
 reloadWith = reloadImpl
 
--- | A result with a status or revalidation keys.
-respond :: forall b. b -> Reply b
-respond = respondWith {}
+foreign import replyImpl :: forall a options. Fn2 Json { | options } (Reply a)
+foreign import redirectImpl :: forall a options. Fn2 String { | options } (Reply a)
+foreign import reloadImpl :: forall a options. { | options } -> Reply a
 
-respondWith :: forall b given missing. Row.Union given missing ReplyOptions => { | given } -> b -> Reply b
-respondWith options value = respondImpl value options
+httpStatus :: Int -> Setup Unit
+httpStatus = Setup <<< runEffectFn1 httpStatusImpl
 
-foreign import redirectImpl :: forall b options. String -> { | options } -> Reply b
+httpHeader :: String -> String -> Setup Unit
+httpHeader name = Setup <<< runEffectFn2 httpHeaderImpl name
 
-foreign import reloadImpl :: forall b options. { | options } -> Reply b
-
-foreign import respondImpl :: forall b options. b -> { | options } -> Reply b
+foreign import httpStatusImpl :: EffectFn1 Int Unit
+foreign import httpHeaderImpl :: EffectFn2 String String Unit

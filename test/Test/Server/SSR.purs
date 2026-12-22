@@ -1,191 +1,107 @@
-module Test.Server.SSR
-  ( spec
-  ) where
+module Test.Server.SSR (spec) where
 
 import Prelude
 
 import Control.Promise (Promise, toAffE)
+import Data.Array as Array
 import Data.ArrayBuffer.Types (Uint8Array)
-import Data.Either (Either(..), either)
-import Data.Generic.Rep (class Generic)
-import Data.String (Pattern(..), contains)
+import Data.Maybe (Maybe(..))
+import Data.String (Pattern(..), contains, split)
 import Data.Tuple.Nested ((/\))
 import Effect (Effect)
-import Effect.Aff (Aff, Milliseconds(..), throwError)
+import Effect.Aff (Aff, Milliseconds(..), delay)
 import Effect.Class (liftEffect)
-import Effect.Exception (Error, message)
-import Effect.Ref as Ref
-import Partial.Unsafe (unsafeCrashWith)
-import Solid.Application as Application
-import Solid.Async (Load, delay, createAsync, createAsyncWith, serialized, withCodec)
-import Solid.Codec as Codec
-import Solid.Component as Component
-import Solid.Control as Control
+import Effect.Exception (message)
+import Effect.Exception.Unsafe (unsafeThrow)
+import Solid.Async (createAsync, createAsyncWith, serialized)
+import Solid.Component (clientOnly, setup)
+import Solid.Control as C
+import Solid.DOM (unsafeTrustedHtml)
 import Solid.DOM.HTML as H
 import Solid.DOM.SVG as S
-import Solid.Event as Event
-import Solid.JSX (JSX, text)
-import Solid.Scope as Scope
-import Solid.Signal (createSignal)
-import Solid.Unsafe (trustHtml)
+import Solid.JSX (JSX, reactive, text)
+import Solid.Meta as Meta
 import Solid.Web.SSR as SSR
-import Test.Core.Component.Chart as Chart
-import Test.Solid (expectDiagnostic, solidIt)
-import Test.Spec (Spec, describe)
+import Test.Solid (catches, logged, newLog, write)
+import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual, shouldSatisfy)
 import Web.Streams.ReadableStream (ReadableStream)
 
-render :: JSX -> Aff String
-render view = liftEffect (SSR.renderToString view) >>= orFail
+foreign import readAll :: ReadableStream Uint8Array -> Effect (Promise String)
 
-renderAsync :: JSX -> Aff String
-renderAsync view = SSR.renderToStringAsync view >>= orFail
-
-orFail :: forall a. Either Error a -> Aff a
-orFail = either throwError pure
+html :: JSX -> Aff String
+html view = _.html <$> liftEffect (SSR.renderToString { noScripts: true } (C.noHydration view))
 
 has :: String -> String -> Boolean
-has fragment = contains (Pattern fragment)
+has = contains <<< Pattern
 
-foreign import readAllImpl :: ReadableStream Uint8Array -> Effect (Promise String)
-
-readAll :: ReadableStream Uint8Array -> Aff String
-readAll = toAffE <<< readAllImpl
-
-later :: forall a. a -> Load a
-later value = delay (Milliseconds 10.0) $> value
-
-data Status = Online | Offline String
-
-renderStatus :: Status -> String
-renderStatus = case _ of
-  Online -> "online"
-  Offline reason -> "offline: " <> reason
-
-derive instance Generic Status _
-
-statusCodec :: Codec.Codec Status
-statusCodec = Codec.generic (Codec.sum Codec.nullary (Codec.constructor Codec.string))
+count :: String -> String -> Int
+count part whole = Array.length (split (Pattern part) whole) - 1
 
 spec :: Spec Unit
-spec = describe "Solid.Web.SSR" do
-  solidIt "a shared application renders the decoded props with a named schema" do
+spec = describe "server rendering" do
+  catches "text or an attribute isn't escaped, or a javascript: URL is rendered" do
+    page <- html $ H.a { title: "\"<b>", href: "javascript:alert(1)" } [ text "<script>", text "&" ]
+    page `shouldEqual` """<a title="&quot;&lt;b>">&lt;script>&amp;</a>"""
+
+  catches "an event handler, ref or false attribute is rendered" do
+    page <- html $ H.button { onClick: \_ -> pure unit, ref: \_ -> pure unit, disabled: false, "aria-expanded": false, class: { on: true, off: false } } "x"
+    page `shouldEqual` """<button aria-expanded="false" class="on">x</button>"""
+
+  catches "an SVG element renders its attributes in lower case" do
+    page <- html $ S.svg { viewBox: "0 0 1 1" } [ S.linearGradient { gradientUnits: "u" } [] ]
+    page `shouldEqual` """<svg viewBox="0 0 1 1"><linearGradient gradientUnits="u"></linearGradient></svg>"""
+
+  catches "the server runs a client-only load or component" do
+    log <- newLog
     let
-      app = Application.application @"hello" @"v1" "build-A" {} (Codec.record { name: Codec.string })
-        (Application.component \props -> pure (H.p {} props.name))
-    result <- Application.render app { name: "Ada" }
-    case result of
-      Left err -> throwError err
-      Right page -> do
-        shouldSatisfy page.html (has "Ada")
-        shouldEqual (_.props <$> Application.inspect app page.props) (Right { name: "Ada" })
-        let
-          other = Application.application @"hello" @"v1" "build-B" {} (Codec.record { name: Codec.string })
-            (Application.component \props -> pure (H.p {} props.name))
-        shouldEqual (_.props <$> Application.inspect other page.props) (Left "Application build mismatch")
+      loads = setup do
+        value /\ _ <- createAsync $ pure $ write log "loaded" $> "secret"
+        pure $ C.await (text "loading") value text
+    page <- SSR.renderToStringAsync {} $ H.p {} [ loads, clientOnly (\(_ :: Unit) -> text "client") (text "fallback") unit ]
+    logged [] log
+    { loading: has "loading" page, fallback: has "fallback" page, leaked: has "secret" page || has ">client" page }
+      `shouldEqual` { loading: true, fallback: true, leaked: false }
 
-  solidIt "renders elements, attributes and escaped text with hydration keys" do
-    html <- render $ H.div { id: "root", class: "box" } (H.span {} "<b>&</b>")
-    html `shouldSatisfy` has """id="root""""
-    html `shouldSatisfy` has """class="box""""
-    html `shouldSatisfy` has "&lt;b>&amp;&lt;/b>"
-    html `shouldSatisfy` has "_hk="
-
-  solidIt "reactive props and text render their current value; events and refs are omitted" do
-    html <- render $ Component.element
-      ( Component.component \_ -> do
-          label /\ _ <- createSignal "now"
-          active /\ _ <- createSignal true
-          pure $ H.button
-            { title: label, class: { btn: true, active }, onClick: Event.handler \_ -> pure unit, ref: \_ -> pure unit }
-            label
-      )
-      {}
-    html `shouldSatisfy` has """title="now""""
-    html `shouldSatisfy` has "active btn"
-    html `shouldSatisfy` has ">now<"
-    html `shouldSatisfy` (not <<< has "onclick")
-
-  solidIt "renders SVG elements" do
-    html <- render $ S.svg { viewBox: "0 0 1 1" } (S.circle { r: "1" } [])
-    html `shouldSatisfy` has """viewBox="0 0 1 1""""
-    html `shouldSatisfy` has "<circle"
-
-  describe "async values" do
+  catches "a serialized value is rendered but not sent, so the browser loads it again" do
     let
-      page ssrOptions = Component.element
-        ( Component.component \_ -> do
-            greeting /\ _ <- createAsyncWith ssrOptions (pure (later "hello from the server"))
-            pure (Control.await (text "loading…") greeting (H.p {}))
-        )
-        {}
-      withLoading view = Control.loading (text "loading…") view
+      view = setup do
+        value /\ _ <- createAsyncWith { ssr: serialized } $ pure $ delay (Milliseconds 1.0) $> { user: Just "ada" }
+        pure $ C.await (text "loading") value \user -> text (show <<< _.user <$> user)
+    page <- SSR.renderToStringAsync {} $ H.p {} [ view ]
+    count "ada" page `shouldEqual` 2
 
-    solidIt "load on the client by default: the server renders the fallback" do
-      html <- renderAsync $ withLoading $ Component.element
-        ( Component.component \_ -> do
-            greeting /\ _ <- createAsync (pure (later "never on the server"))
-            pure (Control.await (text "loading…") greeting text)
-        )
-        {}
-      html `shouldSatisfy` has "loading…"
-      html `shouldSatisfy` (not <<< has "never on the server")
+  catches "the stream ends before the async parts have arrived" do
+    let
+      view = setup do
+        value /\ _ <- createAsyncWith { ssr: serialized } $ pure $ delay (Milliseconds 50.0) $> "late"
+        pure $ C.await (text "loading") value text
+    stream <- liftEffect $ SSR.renderToReadableStream {} $ H.p {} [ view ]
+    page <- toAffE (readAll stream)
+    page `shouldSatisfy` \text -> has "loading" text && has "late" text
 
-    solidIt "serialized values load on the server and are sent with the page" do
-      html <- renderAsync $ withLoading $ page { ssr: serialized }
-      html `shouldSatisfy` has "<p"
-      html `shouldSatisfy` has "hello from the server"
+  catches "an inline script is sent without the CSP nonce" do
+    page <- SSR.renderToStringAsync { nonce: "n1" } $ setup do
+      value /\ _ <- createAsyncWith { ssr: serialized } $ pure $ pure "x"
+      pure $ C.await (text "") value text
+    script <- liftEffect $ SSR.hydrationScript { nonce: "n1" }
+    { page: count "<script" page - count """<script nonce="n1"""" page, script: count """nonce="n1"""" script }
+      `shouldEqual` { page: 0, script: 1 }
 
-    solidIt "renderToString renders fallbacks without waiting" do
-      html <- render $ withLoading $ page { ssr: serialized }
-      html `shouldSatisfy` has "loading…"
+  it "an error that errored handled is never reported" do
+    log <- newLog
+    page <- liftEffect $ SSR.renderToString { onError: write log <<< message } $ C.errored (\_ _ -> text "sorry") $
+      reactive (pure unit <#> \_ -> unsafeThrow "boom")
+    page.html `shouldSatisfy` has "sorry"
+    logged [ "boom" ] log
 
-    solidIt "ADTs load on the server through a codec" do
-      html <- renderAsync $ withLoading $ Component.element
-        ( Component.component \_ -> do
-            status /\ _ <- createAsyncWith { ssr: withCodec statusCodec }
-              (pure (later (Offline "maintenance")))
-            pure (Control.await (text "loading…") status (text <<< map renderStatus))
-        )
-        {}
-      html `shouldSatisfy` has "offline: maintenance"
-
-    solidIt "renderToReadableStream streams the settled HTML" do
-      stream <- liftEffect (SSR.renderToReadableStream {} (withLoading (page { ssr: serialized }))) >>= orFail
-      html <- readAll stream
-      html `shouldSatisfy` has "hello from the server"
-
-  solidIt "hydration script honours the nonce, and noScripts omits scripts" do
-    script <- liftEffect (SSR.hydrationScriptWith { nonce: "abc123" }) >>= orFail
-    script `shouldSatisfy` has "abc123"
-    html <- liftEffect (SSR.renderToStringWith { noScripts: true } (H.p {} "static")) >>= orFail
-    (has "<script" html) `shouldEqual` false
-
-  solidIt "onError sees errors the render handles" do
-    seen <- liftEffect (Ref.new [])
-    let broken = Component.component \_ -> unsafeCrashWith "boom"
-    expectDiagnostic "SSR_RENDER_ERROR_CONTAINED" do
-      html <-
-        liftEffect
-          ( SSR.renderToStringWith { onError: \e -> Scope.modifyRef (_ <> [ message e ]) seen }
-              (Control.errored (\_ _ -> pure (text "fallback")) (Component.element broken {}))
-          ) >>= orFail
-      html `shouldSatisfy` has "fallback"
-    liftEffect (Ref.read seen) >>= shouldEqual [ "boom" ]
-
-  solidIt "clientOnly components render only their fallback on the server" do
-    let chart = Component.clientOnly Chart.chart
-    html <- render (H.div {} (Component.element chart { fallback: text "chart soon", name: "lin" }))
-    html `shouldSatisfy` has "chart soon"
-
-  solidIt "streamed renders can write after the shell and at the end" do
-    html <-
-      SSR.renderToStringAsyncWith
-        { onCompleteShell: \write -> write (trustHtml "<!--shell-->"), onCompleteAll: \write -> write (trustHtml "<!--all-->") }
-        (H.p {} "body") >>= orFail
-    html `shouldSatisfy` has "<!--shell-->"
-    html `shouldSatisfy` has "<!--all-->"
-
-  solidIt "the hydration script captures the given events" do
-    script <- liftEffect (SSR.hydrationScriptWith { eventNames: [ "pointerdown" ] }) >>= orFail
-    script `shouldSatisfy` has "pointerdown"
+  catches "head tags end up in the body, or an overridden one stays" do
+    page <- liftEffect $ SSR.renderToString {} $ H.p {}
+      [ Meta.meta { name: "description", content: "first" }
+      , Meta.meta { name: "description", content: "second" }
+      , Meta.meta { name: "description", content: "other", key: "k" }
+      , Meta.style {} (unsafeTrustedHtml "a > b {}")
+      ]
+    { first: has "first" page.head, second: has "second" page.head, other: has "other" page.head, raw: has "a > b {}" page.head }
+      `shouldEqual` { first: false, second: true, other: true, raw: true }
+    page.html `shouldSatisfy` not has "description"
