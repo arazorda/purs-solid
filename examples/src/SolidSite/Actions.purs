@@ -23,7 +23,7 @@ import Solid.DOM (targetChecked, targetValue)
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, fragment, text)
 import Solid.Reactivity (flush)
-import Solid.Setup (liftSetup)
+import Solid.Setup (newRef)
 import Solid.Signal (createSignal, get, set)
 import Solid.Store (at, createAsyncStore, eachWhere, focus, items, modify, push, update, value)
 import Solid.Store as Store
@@ -35,12 +35,12 @@ type Todo = { id :: Int, text :: String, done :: Boolean, pending :: Boolean }
 -- region ex-actions
 app :: JSX
 app = setup do
-  saved <- liftSetup $ Ref.new
+  saved <- newRef
     [ { id: 1, text: "Read the docs", done: true, pending: false }
     , { id: 2, text: "Try optimistic actions", done: false, pending: false }
     ]
-  nextId <- liftSetup $ Ref.new 2
-  failNext <- liftSetup $ Ref.new false
+  nextId <- newRef 2
+  failNext <- newRef false
   draft /\ setDraft <- createSignal ""
   failure /\ setFailure <- createSignal ""
   todos <- createAsyncStore $ pure do

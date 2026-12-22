@@ -15,7 +15,7 @@ import Solid.Control as C
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, fragment)
 import Solid.Reactivity (createEffectWith, flush)
-import Solid.Setup (liftSetup)
+import Solid.Setup (newRef)
 import Solid.Signal (createSignal, set)
 import Solid.Store (createSelector)
 import Solid.Web (mountAt)
@@ -26,7 +26,7 @@ app = setup do
   selected /\ setSelected <- createSignal 0
   updates /\ setUpdates <- createSignal 1000
   isSelected <- createSelector selected
-  counter <- liftSetup $ Ref.new 0
+  counter <- newRef 0
 
   let
     select id = do

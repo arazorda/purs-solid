@@ -4,10 +4,7 @@ module Site.Guide
 
 import Prelude
 
-import Data.String (toLower)
-import Data.String.Regex (replace)
-import Data.String.Regex.Flags (global)
-import Data.String.Regex.Unsafe (unsafeRegex)
+import Data.String (Pattern(..), Replacement(..), replaceAll, toLower)
 import Data.Tuple.Nested (type (/\), (/\))
 import Site.View (code, page, prose, pursuit, sample)
 import Solid.DOM.HTML as H
@@ -21,7 +18,7 @@ guide = page { title: "Docs", description: "A guide to purs-solid: components, r
   where
   section { title, modules, body } = H.section { id: slug title } $ [ H.h2 {} title ] <> body <>
     [ H.p { class: "api" } (modules <#> \name -> H.a { href: pursuit <> "/docs/" <> name, rel: "external" } name) ]
-  slug = toLower >>> replace (unsafeRegex " " global) "-"
+  slug = toLower >>> replaceAll (Pattern " ") (Replacement "-")
 
 type Section = { title :: String, modules :: Array String, body :: Array JSX }
 
@@ -51,10 +48,12 @@ sections =
             , "HTML" /\ "putting a plain string in `innerHTML`, `srcDoc` or a script. `sanitize` makes HTML from users safe."
             , "Lists and stores" /\ "using a row's item as if it never changed, updating a field that isn't there or with another type."
             , "Routes" /\ "a link with a missing or unknown param, an optional param used as if it were always there."
-            , "Server" /\ "sending a value that can't be encoded, calling a server function or query with another type."
+            , "Server" /\ "using a function that writes as a cached query, sending a value that can't be encoded or would change on the way, calling a server function with another type."
             ]
         , p "At run time, `javascript:` URLs are dropped, server functions decode their argument before your code sees it, and cookies are `HttpOnly`, `Secure` and `SameSite=Lax` by default."
-        , p "The types can't check who may call a server function, or what your own FFI does. Three functions step around them: `liftSetup` runs any effect in a component's body, `untrack` reads without subscribing, and `unsafeTrustedHtml` accepts any string as HTML."
+        , p "Some code steps around the types: `liftSetup`, `untrack`, `unsafeTrustedHtml`, `unsafeCoerce` and your own FFI. With `strict`, the Vite plugin fails the build if your app uses any of them, or anything else called `unsafe…`, except in the modules that you have reviewed and listed. Packages you install aren't checked."
+        , code $ text "solid({ strict: true })\nsolid({ strict: { allow: [\"App.Db\"] } })"
+        , p "Nothing can check who may call a server function: do that inside it. `serverQuery` says that a function only reads, and it's up to you that it does."
         ]
     }
   , { title: "Components"

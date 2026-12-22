@@ -29,7 +29,7 @@ import Effect.Uncurried (EffectFn1, EffectFn2, runEffectFn1, runEffectFn2)
 import Solid.Internal.Serializable (class Serializable, Reply, decode, decodeEffect)
 import Solid.Internal.Setup (Setup(..))
 import Solid.Signal (Accessor)
-import Solid.Start.ServerFunction (ServerFunction)
+import Solid.Start.ServerFunction (ServerFunction, Write)
 import Web.XHR.FormData (FormData)
 
 foreign import data FormAction :: Type -> Type
@@ -41,7 +41,7 @@ formAction :: forall a. String -> (FormData -> Aff (Reply a)) -> FormAction a
 formAction name run = runFn2 formActionImpl name \input -> fromAff (liftEffect (decodeEffect input) >>= run)
 
 -- | Also works before the page's scripts have loaded.
-foreign import serverFormAction :: forall a. ServerFunction FormData (Reply a) -> FormAction a
+foreign import serverFormAction :: forall a. ServerFunction Write FormData (Reply a) -> FormAction a
 
 -- | The text of a form field.
 getField :: String -> FormData -> Effect (Maybe String)

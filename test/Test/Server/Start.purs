@@ -16,7 +16,7 @@ import Solid.Router.Query (query, queryKey)
 import Solid.Start.Middleware (MiddlewareFn, middleware)
 import Solid.Start.RequestEvent (RequestEvent, LocalKey, cookies, getLocal, getRequestEvent, localKey, setCookie, setLocal, setResponseHeader, setResponseStatus)
 import Solid.Start.Response (Reply, httpHeader, httpStatus, redirect, redirectWith, reloadWith, replyWith)
-import Solid.Start.ServerFunction (ServerFunction, call, serverFunction)
+import Solid.Start.ServerFunction (ServerFunction, call, serverMutation)
 import Solid.Web.SSR (renderToString)
 import Test.Solid (catches, logged, newLog, write)
 import Test.Spec (Spec, describe)
@@ -30,7 +30,7 @@ foreign import inRequestImpl :: forall a. EffectFn2 String (Effect (Promise a)) 
 foreign import runMiddleware :: MiddlewareFn -> Effect (Promise String)
 foreign import newRequest :: String -> Effect Request
 foreign import setHeader :: String -> String -> Response -> Effect Unit
-foreign import rawCall :: forall a b. ServerFunction a b -> String -> Effect (Promise String)
+foreign import rawCall :: forall access a b. ServerFunction access a b -> String -> Effect (Promise String)
 foreign import replyInfo :: forall a. Reply a -> { status :: Int, location :: String, revalidate :: String, value :: String }
 
 inRequest :: forall a. String -> Aff a -> Aff (Outcome a)
@@ -49,14 +49,14 @@ spec :: Spec Unit
 spec = describe "start mode" do
   catches "a malformed request reaches the function" do
     log <- newLog
-    let rename = serverFunction \(input :: { id :: Int, name :: String }) -> write log (show input.id) $> { name: Just input.name }
+    let rename = serverMutation \(input :: { id :: Int, name :: String }) -> write log (show input.id) $> { name: Just input.name }
     toAffE (rawCall rename """{"id":1,"name":"a"}""") >>= shouldEqual """{"name":"a"}"""
     bad <- toAffE (rawCall rename """{"id":"1","name":"a"}""")
     bad `shouldEqual` "error: An error occurred while decoding a JSON value:\n  At object key 'id':\n  Expected value of type 'Number'."
     logged [ "1" ] log
 
   catches "a server function called on the server changes its argument or result" do
-    let echo = serverFunction \value -> pure { value, more: [ Just 1, Nothing ] }
+    let echo = serverMutation \value -> pure { value, more: [ Just 1, Nothing ] }
     call echo { a: 1.5 } >>= shouldEqual { value: { a: 1.5 }, more: [ Just 1, Nothing ] }
 
   catches "middleware can't rewrite the request or change the response" do

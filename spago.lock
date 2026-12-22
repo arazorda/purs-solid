@@ -60,6 +60,9 @@
               "prelude": ">=6.0.2 <7.0.0"
             },
             {
+              "refs": ">=6.0.0 <7.0.0"
+            },
+            {
               "strings": ">=6.0.1 <7.0.0"
             },
             {
@@ -97,7 +100,6 @@
         "test": {
           "dependencies": [
             "partial",
-            "refs",
             "spec",
             "spec-node"
           ]

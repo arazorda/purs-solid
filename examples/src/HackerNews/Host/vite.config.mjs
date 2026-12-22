@@ -6,6 +6,6 @@ const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 
 export default defineConfig({
   root: here("."),
-  plugins: [solid({ start: { app: "Examples.HackerNews.App", nodeServer: true }, ssr: true })],
+  plugins: [solid({ start: { app: "Examples.HackerNews.App", nodeServer: true }, ssr: true, strict: true })],
   build: { outDir: here("./dist"), emptyOutDir: true },
 });

@@ -20,7 +20,7 @@ import Data.Traversable (traverse)
 import Effect.Aff (Aff, error, throwError)
 import Fetch (fetch)
 import JSURI (encodeURIComponent)
-import Solid.Start.ServerFunction (ServerFunction, serverFunction)
+import Solid.Start.ServerFunction (Read, ServerFunction, serverQuery)
 import Solid.Start.UseServer (useServer)
 
 type Story = { id :: Int, title :: String, url :: Maybe String, points :: Int, by :: String, comments :: Int }
@@ -65,13 +65,13 @@ toStory item =
   , comments: fromMaybe 0 item.descendants
   }
 
-stories :: ServerFunction { feed :: String, page :: Int } (Array Story)
-stories = serverFunction \{ feed, page } -> do
+stories :: ServerFunction Read { feed :: String, page :: Int } (Array Story)
+stories = serverQuery \{ feed, page } -> do
   ids <- getJson $ feed <> "stories"
   map toStory <$> getItems (Array.slice ((page - 1) * 30) (page * 30) ids)
 
-story :: ServerFunction Int (Maybe StoryPage)
-story = serverFunction \id -> Array.head <$> getItems [ id ] >>= traverse \item ->
+story :: ServerFunction Read Int (Maybe StoryPage)
+story = serverQuery \id -> Array.head <$> getItems [ id ] >>= traverse \item ->
   { story: toStory item, comments: _ } <$> loadComments [ item ] []
   where
   -- One level of replies at a time, up to 200 comments.
@@ -85,5 +85,5 @@ story = serverFunction \id -> Array.head <$> getItems [ id ] >>= traverse \item 
   toComment batch item = Array.filter (\kid -> kid.id == item.id) batch <#> \{ parent } ->
     { id: item.id, parent, by: fromMaybe "anonymous" item.by, html: fromMaybe "" item.text }
 
-user :: ServerFunction String (Maybe User)
-user = serverFunction \id -> getJson $ "user/" <> fromMaybe "" (encodeURIComponent id)
+user :: ServerFunction Read String (Maybe User)
+user = serverQuery \id -> getJson $ "user/" <> fromMaybe "" (encodeURIComponent id)

@@ -26,7 +26,7 @@ import Solid.Internal.Serializable (class Serializable, decodeEffect, encode)
 import Solid.Internal.Serializable (class Serializable) as Exports
 import Solid.Setup (Setup)
 import Solid.Signal (Accessor, Async)
-import Solid.Start.ServerFunction (ServerFunction)
+import Solid.Start.ServerFunction (Read, ServerFunction)
 import Unsafe.Coerce (unsafeCoerce)
 
 -- | Arguments are encoded because the cache compares them as JSON.
@@ -43,8 +43,8 @@ query name load = Query raw encode (pure <<< unsafeCoerce) onClient
   raw = runFn2 queryImpl name \argument -> fromAff (liftEffect (decodeEffect argument) >>= load)
 
 -- | Loads on the server and sends the value with the page. The browser calls
--- | the function with a `GET`, so it must only read.
-queryServer :: forall a b. Serializable a => Serializable b => ServerFunction a b -> Query a b
+-- | the function with a `GET`.
+queryServer :: forall a b. Serializable a => Serializable b => ServerFunction Read a b -> Query a b
 queryServer fn = Query (queryServerImpl fn) encode decodeEffect serialized
 
 -- | The effect reloads it.
@@ -66,7 +66,7 @@ revalidate :: Array QueryKey -> Effect Unit
 revalidate = runEffectFn1 revalidateImpl
 
 foreign import queryImpl :: forall a. Fn2 String (Json -> Effect (Promise a)) RawQuery
-foreign import queryServerImpl :: forall a b. ServerFunction a b -> RawQuery
+foreign import queryServerImpl :: forall a b. ServerFunction Read a b -> RawQuery
 foreign import runQueryImpl :: EffectFn2 RawQuery Json (Promise Json)
 foreign import queryKeyImpl :: RawQuery -> QueryKey
 foreign import revalidateImpl :: EffectFn1 (Array QueryKey) Unit

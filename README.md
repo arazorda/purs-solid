@@ -40,11 +40,13 @@ Each of these is a type error, and each has [a test](test/types/run-types.mjs) t
 | HTML | putting a plain string in `innerHTML`, `srcDoc` or a script |
 | Lists and stores | using a row's item as if it never changed, updating a field that isn't there or with another type |
 | Routes | a link with a missing or unknown param, an optional param used as if it were always there |
-| Server | sending a value that can't be encoded, calling a server function or query with another type |
+| Server | using a function that writes as a cached query, sending a value that can't be encoded or would change on the way, calling a server function with another type |
 
 At run time, `javascript:` URLs are dropped, server functions decode their argument before your code sees it, and cookies are `HttpOnly`, `Secure` and `SameSite=Lax` by default.
 
-The types can't check who may call a server function, or what your own FFI does. Three functions step around them: `liftSetup` runs any effect in a component's body, `untrack` reads without subscribing, and `unsafeTrustedHtml` accepts any string as HTML.
+Some code steps around the types: `liftSetup`, `untrack`, `unsafeTrustedHtml`, `unsafeCoerce` and your own FFI. With `solid({ strict: true })`, the [Vite plugin](#vite) fails the build if your app or a module it imports from your workspace uses any of them, or anything else called `unsafe…`. Once you have reviewed a module, list it: `strict: { allow: ["App.Db"] }`. Packages you install aren't checked.
+
+Nothing can check who may call a server function: do that inside it. `serverQuery` says that a function only reads, and it's up to you that it does.
 
 ## Install
 

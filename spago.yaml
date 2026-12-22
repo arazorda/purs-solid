@@ -28,6 +28,7 @@ package:
     - media-types: ">=6.0.0 <7.0.0"
     - nullable: ">=6.0.0 <7.0.0"
     - prelude: ">=6.0.2 <7.0.0"
+    - refs: ">=6.0.0 <7.0.0"
     - strings: ">=6.0.1 <7.0.0"
     - tailrec: ">=6.1.0 <7.0.0"
     - tuples: ">=7.0.0 <8.0.0"
@@ -44,7 +45,6 @@ package:
     pedanticPackages: false
     dependencies:
       - partial
-      - refs
       - spec
       - spec-node
 workspace:

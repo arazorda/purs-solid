@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path";
 import solid from "@solidjs/vite-plugin";
 import { parseAst } from "vite";
+import { strictChecker } from "./strict.mjs";
 import { compileViews } from "./views.mjs";
 
 const marker = "useServer";
@@ -75,7 +76,7 @@ const serverExports = (id, module, specifiers) => {
 };
 
 // A server module becomes a `"use server"` module exporting only its public
-// values. On the server each is checked to be a `serverFunction`, since the
+// values. On the server each is checked to be a server function, since the
 // client only ever sees them as server references.
 const markServerModule = (code, id, module, server) => {
   const statements = parseAst(code).body.filter((node) => node.type.startsWith("Export"));
@@ -89,7 +90,7 @@ const markServerModule = (code, id, module, server) => {
     const values = exports.map((s) => `${JSON.stringify(exportName(s.exported))}: ${s.local.name}`);
     result +=
       `for (const [name, value] of Object.entries({ ${values.join(", ")} })) {\n` +
-      `  if (!value?.[Symbol.for("purs-solid/server-function")]) throw new Error(\`purs-solid: ${module}.\${name} is exported from a server module, so it must be a serverFunction\`);\n` +
+      `  if (!value?.[Symbol.for("purs-solid/server-function")]) throw new Error(\`purs-solid: ${module}.\${name} is exported from a server module, so it must be a serverQuery or serverMutation\`);\n` +
       `}\n`;
   }
   return `"use server";\n${result}`;
@@ -98,7 +99,9 @@ const markServerModule = (code, id, module, server) => {
 // `@solidjs/vite-plugin` with PureScript defaults: server modules compiled
 // from the spago output, server functions on in start mode, and `start.app`
 // / `start.middleware` given as module names (`app` defaults to module `App`).
-export default function pursSolid(options = {}) {
+// `strict: true` fails the build if the app uses what the types can't check,
+// except in the modules listed in `strict: { allow: ["My.Module"] }`.
+export default function pursSolid({ strict, ...options } = {}) {
   const start = options.start === true ? {} : options.start;
   const serverFunctions = options.serverFunctions ?? (start ? true : undefined);
   const include = serverFunctions?.filter?.include ?? "src/**/*.{jsx,tsx,tsrx,ts,js,mjs,cjs}";
@@ -134,6 +137,17 @@ export default function pursSolid(options = {}) {
         if (!es && !code.includes(marker)) return null;
         const result = markServerModule(code, id, module, this.environment.config.consumer === "server");
         return result && { code: result, map: null };
+      },
+    },
+  };
+  const check = strictChecker(strict?.allow);
+  const strictMode = {
+    name: "purs-solid:strict",
+    enforce: "pre",
+    transform: {
+      filter: { id: compiledModule },
+      handler(_, id) {
+        if (strict) check(path.dirname(path.dirname(path.dirname(id))), path.basename(path.dirname(id)));
       },
     },
   };
@@ -214,5 +228,5 @@ export default function pursSolid(options = {}) {
       return [];
     },
   };
-  return [plugin, lazy, moduleUrl, views, shake, reload, solid(solidOptions)];
+  return [strictMode, plugin, lazy, moduleUrl, views, shake, reload, solid(solidOptions)];
 }

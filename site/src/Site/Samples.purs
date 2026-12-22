@@ -22,7 +22,7 @@ import Solid.Router (Route, createRouter, href, route, routerView)
 import Solid.Router.Query (Query, queryServer, useQuery)
 import Solid.Setup (onCleanup)
 import Solid.Signal (Accessor, createOptimisticFrom, createSignal, get, modify, set)
-import Solid.Start.ServerFunction (ServerFunction, serverFunction)
+import Solid.Start.ServerFunction (Read, ServerFunction, serverQuery)
 import Solid.Store (at, createStore, eachWhere, focus, items, push, update, value)
 import Solid.Store as Store
 import Solid.Web (hydrateAt)
@@ -175,8 +175,8 @@ likes = component \{ saved, save } -> do
 -- endregion
 
 -- region server
-greet :: ServerFunction String String
-greet = serverFunction \name -> pure $ "Hello, " <> name
+greet :: ServerFunction Read String String
+greet = serverQuery \name -> pure $ "Hello, " <> name
 
 greeting :: Query String String
 greeting = queryServer greet

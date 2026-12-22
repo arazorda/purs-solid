@@ -15,7 +15,7 @@ import Solid.Component (setup)
 import Solid.Control as C
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX, fragment, text)
-import Solid.Setup (liftSetup)
+import Solid.Setup (newRef)
 import Solid.Signal (get)
 import Solid.Store (at, createStore, eachWhere, filter, focus, items, modify, push, update, value)
 import Solid.Web (mountAt)
@@ -29,7 +29,7 @@ app = setup do
         , { id: 2, name: "T-shirt", price: 25, qty: 1 }
         ]
     }
-  nextId <- liftSetup $ Ref.new 2
+  nextId <- newRef 2
 
   let
     rows = focus @"items" cart

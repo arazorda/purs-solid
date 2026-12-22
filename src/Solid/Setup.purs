@@ -2,6 +2,7 @@
 module Solid.Setup
   ( module Exports
   , liftSetup
+  , newRef
   , onCleanup
   , onSettled
   , createRoot
@@ -13,14 +14,20 @@ module Solid.Setup
 import Prelude
 
 import Effect (Effect)
+import Effect.Ref (Ref)
+import Effect.Ref as Ref
 import Effect.Uncurried (EffectFn1, EffectFn2, mkEffectFn1, runEffectFn1, runEffectFn2)
 import Solid.Internal.Setup (Setup(..), class MonadReactive, liftReactive, runSetup)
 import Solid.Internal.Setup (Setup, class MonadReactive) as Exports
 
--- | Runs an effect during setup, e.g. `Ref.new`. Writing a signal here is an
--- | error the types can't see; Solid's dev build reports it.
+-- | Runs an effect during setup. Writing a signal here is an error the types
+-- | can't see; Solid's dev build reports it.
 liftSetup :: forall a. Effect a -> Setup a
 liftSetup = Setup
+
+-- | A mutable value that nothing tracks.
+newRef :: forall a. a -> Setup (Ref a)
+newRef = Setup <<< Ref.new
 
 -- | Runs when the owner is disposed or re-runs.
 onCleanup :: Effect Unit -> Setup Unit

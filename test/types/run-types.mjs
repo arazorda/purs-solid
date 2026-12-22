@@ -23,6 +23,7 @@ import Solid.JSX (JSX, text)
 import Solid.Meta as Meta
 import Solid.Reactivity as Reactivity
 import Solid.Router as Router
+import Solid.Router.Action as FormAction
 import Solid.Router.Query as Query
 import Solid.Setup (Setup)
 import Solid.Signal (Accessor, Async, Setter)
@@ -32,6 +33,7 @@ import Solid.Start.Response as Response
 import Solid.Start.ServerFunction as Server
 import Solid.Store as Store
 import Web.HTML.HTMLDivElement (HTMLDivElement)
+import Web.XHR.FormData (FormData)
 `;
 
 // The bug, the type and the expression that has it, and a part of the error.
@@ -73,8 +75,11 @@ const rejected = [
   ["a path names a param twice", "Router.Route", `Router.route @"/:id/:id" \\_ -> text ""`, "Lacks"],
   ["a path has a param without a name", "Router.Route", `Router.route @"/users/:" \\_ -> text ""`, "A route param needs a name"],
 
-  ["a server function takes a value that can't be sent", "Server.ServerFunction (Int -> Int) Int", `Server.serverFunction \\f -> pure (f 1)`, "EncodeJson"],
-  ["a server function is called with another type", "Server.ServerFunction Int Int -> Aff Int", `\\f -> Server.call f "1"`, "Int"],
+  ["a server function takes a value that can't be sent", "Server.ServerFunction Server.Read (Int -> Int) Int", `Server.serverQuery \\f -> pure (f 1)`, "EncodeJson"],
+  ["a server function is called with another type", "Server.ServerFunction Server.Write Int Int -> Aff Int", `\\f -> Server.call f "1"`, "Int"],
+  ["a mutation is cached and sent as a GET, which any site can link to", "Server.ServerFunction Server.Write Int Int -> Query.Query Int Int", `Query.queryServer`, "Could not match type Write with type Read"],
+  ["a form submits to a function that only reads", "Server.ServerFunction Server.Read FormData (Response.Reply Int) -> FormAction.FormAction Int", `FormAction.serverFormAction`, "Read"],
+  ["a Just Nothing arrives as Nothing", "Server.ServerFunction Server.Read Int (Array { note :: Maybe (Maybe Int) })", `Server.serverQuery \\_ -> pure []`, "Can't send a Maybe inside a Maybe"],
   ["a query's argument has another type", "Query.Query Int String -> Effect Unit", `\\q -> Query.prefetch q "1"`, "Int"],
   ["a cookie option is misspelt", "Request.RequestEvent -> Effect Unit", `Request.setCookie { httponly: true } "a" "b"`, "httponly"],
   ["a server value that can't be sent is marked as serialized", "Async.AsyncSsr (Effect Unit)", `Async.serialized`, "EncodeJson"],

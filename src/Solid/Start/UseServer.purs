@@ -8,8 +8,8 @@
 -- |
 -- | import Solid.Start.UseServer (useServer)
 -- |
--- | saveTodo :: ServerFunction NewTodo { id :: Int }
--- | saveTodo = serverFunction Db.insert
+-- | saveTodo :: ServerFunction Write NewTodo { id :: Int }
+-- | saveTodo = serverMutation Db.insert
 -- | ```
 module Solid.Start.UseServer
   ( UseServer

@@ -44,8 +44,26 @@ write("es/output/App.Api/corefn.json", JSON.stringify({ exports: ["greet'"], reE
 const exported = (code) => [code.startsWith('"use server";'), /export \{ (.*) \};/.exec(code)?.[1]];
 catches("a server module ships to the browser", exported(mark("purs/output/App.Api/index.js", pursModule, "client")), [true, "greet"]);
 catches("purs-backend-es output exposes a private binding as a server function", exported(mark("es/output-es/App.Api/index.js", esModule, "client")), [true, "greet$p"]);
-catches("exporting something else than a server function goes unnoticed", mark("purs/output/App.Api/index.js", pursModule, "server").includes("must be a serverFunction"), true);
+catches("exporting something else than a server function goes unnoticed", mark("purs/output/App.Api/index.js", pursModule, "server").includes("must be a serverQuery or serverMutation"), true);
 catches("an ordinary module becomes a server module", mark("purs/output/App.Other/index.js", "var x = 1;\nexport {\n    x\n};\n", "client"), undefined);
+
+const sources = {
+  "App.Strict": ["src/App/Strict.purs", 'module App.Strict where\nimport App.Html (bold)\nimport App.Db (find)\nimport Lib (x)\n-- untrack\n{- liftSetup -}\nquote = \'"\'\ntext = "unsafeCoerce"\nforeign import data Db :: Type\n'],
+  "App.Html": ["src/App/Html.purs", "module App.Html where\nimport Solid.DOM as DOM\n\nbold = DOM.unsafeTrustedHtml\n"],
+  "App.Db": ["src/App/Db.purs", "module App.Db where\nforeign import find :: Int\n"],
+  Lib: [".spago/p/lib-1.0.0/src/Lib.purs", "module Lib where\nx = unsafeCoerce 1\n"],
+};
+for (const [file, source] of Object.values(sources)) write(`purs/${file}`, source);
+write("purs/output/cache-db.json", JSON.stringify(Object.fromEntries(Object.entries(sources).map(([module, [file]]) => [module, { [file.replace(".purs", ".js")]: [], [file]: [] }]))));
+const strict = (option) => {
+  try {
+    return plugin("purs-solid:strict", { strict: option }).transform.handler("", join(root, "purs/output/App.Strict/index.js"));
+  } catch (error) {
+    return error.message.match(/^  .*/gm);
+  }
+};
+catches("strict misses unsafe code in an imported module, or reports a comment, a string or a dependency", strict(true), ["  src/App/Html.purs:4 unsafeTrustedHtml", "  src/App/Db.purs:2 foreign import find"]);
+catches("strict rejects a module that was reviewed", strict({ allow: ["App.Html", "App.Db"] }), undefined);
 
 const names = 'export const attributeName = (label) => label.toLowerCase();\nexport const eventName = (label) => label;\n';
 write("purs/output/Solid.Internal.Names/index.js", names);

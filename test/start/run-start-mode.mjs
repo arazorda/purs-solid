@@ -37,8 +37,11 @@ try {
 
   const { tab, problems } = await open(browser);
   const calls = [];
+  let mutation;
   tab.on("request", (request) => {
-    if (request.url().includes("/_server")) calls.push(request.method());
+    if (!request.url().includes("/_server")) return;
+    calls.push(request.method());
+    if (request.method() === "POST") mutation = request.url();
   });
   await tab.goto(origin, { waitUntil: "networkidle" });
   catches("hydration calls the server for data that came with the page", calls, []);
@@ -52,6 +55,8 @@ try {
   await tab.click("#sign-up");
   catches("a form action's redirect is ignored, or its param isn't decoded", await tab.textContent("#welcome"), "welcome Ada & Bob");
   catches("the page logs an error or warning", problems, []);
+  const asLink = await fetch(`${mutation}${mutation.includes("?") ? "&" : "?"}args=[]`, { redirect: "manual" });
+  catches("a link on another site runs a mutation", asLink.status, 403);
 } finally {
   await browser.close();
   server.kill();

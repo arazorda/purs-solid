@@ -17,7 +17,7 @@ import Solid.Component (setup)
 import Solid.Control as C
 import Solid.DOM.HTML as H
 import Solid.JSX (JSX)
-import Solid.Setup (liftSetup)
+import Solid.Setup (newRef)
 import Solid.Signal (Accessor, Setter, createSignal, get, modify, set)
 import Solid.Store (createSelector)
 import Solid.Web (mountAt)
@@ -61,8 +61,8 @@ swapAt i j rows = fromMaybe rows do
 
 app :: JSX
 app = setup do
-  seed <- liftSetup $ Ref.new 42
-  nextId <- liftSetup $ Ref.new 0
+  seed <- newRef 42
+  nextId <- newRef 0
   rows /\ setRows <- createSignal []
   selected /\ setSelected <- createSignal 0
   isSelected <- createSelector selected

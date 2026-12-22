@@ -21,7 +21,7 @@ import Effect.Class (liftEffect)
 import Effect.Ref as Ref
 import Examples.TodoMVC.Api (Change(..), Saved, changedIds, getTodos, save)
 import Solid.Action (action)
-import Solid.Setup (Setup, liftSetup)
+import Solid.Setup (Setup, newRef)
 import Solid.Store (AsyncStore, Update, at, createAsyncStore, eachWhere, filter, push, set, update)
 
 type Todo =
@@ -48,7 +48,7 @@ withFailures failures saved = Array.sortWith _.id (saved <> unsaved) <#> \todo -
 -- region ex-todo
 createTodos :: Setup { store :: AsyncStore Todos, run :: Change -> Effect Unit }
 createTodos = do
-  failures <- liftSetup $ Ref.new Map.empty
+  failures <- newRef Map.empty
   todos <- createAsyncStore $ pure do
     saved <- getTodos
     failed <- liftEffect $ Ref.read failures

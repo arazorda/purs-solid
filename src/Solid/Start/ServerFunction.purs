@@ -3,7 +3,11 @@
 -- | function: check who is asking inside it.
 module Solid.Start.ServerFunction
   ( ServerFunction
-  , serverFunction
+  , Access
+  , Read
+  , Write
+  , serverQuery
+  , serverMutation
   , call
   , module Exports
   ) where
@@ -19,19 +23,34 @@ import Effect.Uncurried (EffectFn2, runEffectFn2)
 import Solid.Internal.Serializable (class Serializable, decodeEffect, encode)
 import Solid.Internal.Serializable (class Serializable) as Exports
 
-foreign import data ServerFunction :: Type -> Type -> Type
+-- | Whether a function changes anything. The browser may run a `Read` early,
+-- | twice, or from a link on another site.
+data Access
 
-type role ServerFunction nominal nominal
+foreign import data Read :: Access
+foreign import data Write :: Access
 
--- | Define it at the top level of a module that re-exports
--- | `Solid.Start.UseServer`. Use a record for several arguments.
-serverFunction :: forall a b. Serializable a => Serializable b => (a -> Aff b) -> ServerFunction a b
+foreign import data ServerFunction :: Access -> Type -> Type -> Type
+
+type role ServerFunction nominal nominal nominal
+
+-- | A function that only reads, for `Solid.Router.Query`. Define it at the top
+-- | level of a module that re-exports `Solid.Start.UseServer`. Use a record for
+-- | several arguments.
+serverQuery :: forall a b. Serializable a => Serializable b => (a -> Aff b) -> ServerFunction Read a b
+serverQuery = serverFunction
+
+-- | A function that may change something, for `call` and `Solid.Router.Action`.
+serverMutation :: forall a b. Serializable a => Serializable b => (a -> Aff b) -> ServerFunction Write a b
+serverMutation = serverFunction
+
+serverFunction :: forall access a b. Serializable a => Serializable b => (a -> Aff b) -> ServerFunction access a b
 serverFunction run = serverFunctionImpl \input -> fromAff (encode <$> (liftEffect (decodeEffect input) >>= run))
 
-foreign import serverFunctionImpl :: forall a b. (Json -> Effect (Promise Json)) -> ServerFunction a b
+foreign import serverFunctionImpl :: forall access a b. (Json -> Effect (Promise Json)) -> ServerFunction access a b
 
 -- | On the server this is a plain call, and in the browser a request.
-call :: forall a b. Serializable a => Serializable b => ServerFunction a b -> a -> Aff b
+call :: forall access a b. Serializable a => Serializable b => ServerFunction access a b -> a -> Aff b
 call fn argument = toAffE (runEffectFn2 callImpl fn (encode argument)) >>= liftEffect <<< decodeEffect
 
-foreign import callImpl :: forall a b. EffectFn2 (ServerFunction a b) Json (Promise Json)
+foreign import callImpl :: forall access a b. EffectFn2 (ServerFunction access a b) Json (Promise Json)

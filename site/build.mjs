@@ -26,7 +26,7 @@ const config = {
   configFile: false,
   logLevel: "warn",
   plugins: [
-    solid({ ssr: true }),
+    solid({ ssr: true, strict: { allow: ["Site.View"] } }),
     {
       name: "samples",
       resolveId: (id) => (id === "virtual:samples" ? `\0${id}` : null),
