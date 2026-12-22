@@ -37,6 +37,12 @@ export const devServer = (findWorkspace, compiledOutput) => {
       const { code, output } = await run("spago", ["sources", "--quiet"], workspace, showProgress);
       if (code !== 0) throw new Error(`spago sources failed:\n${output}`);
       sources = output.trim().split(/\r?\n/);
+      const missing = () => sources.some((glob) => glob.startsWith(".spago") && !existsSync(path.resolve(workspace, glob.split("*")[0])));
+      if (missing()) {
+        // Downloads the packages, and then fails if the app has a type error.
+        const install = await run("spago", ["install"], workspace, showProgress);
+        if (missing()) throw new Error(`spago install failed:\n${install.output}`);
+      }
       if (existsSync(path.join(workspace, ".spago/BuildInfo.purs"))) sources.push(".spago/BuildInfo.purs");
       sourcesChanged = false;
       server?.watcher.add(folders());
