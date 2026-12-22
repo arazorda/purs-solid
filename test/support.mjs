@@ -27,6 +27,7 @@ export const bundle = async (module, outfile, { compiled = true, ssr = false, hy
     plugins: [entry, ...solid({ ssr: hydratable }).filter((plugin) => compiled || plugin.name !== "purs-solid:views")],
     build: {
       outDir: dirname(outfile),
+      emptyOutDir: false, // Suites build several bundles into one folder at once.
       ssr,
       rollupOptions: { input: ssr ? input : "entry", output: { format: ssr ? "es" : "iife", entryFileNames: basename(outfile) } },
     },
